@@ -1,0 +1,22 @@
+---
+source: tests/terminal.rs
+expression: "render::details(&d, 80, NOW, BASE).text()"
+---
+
+Aardwolf
+========
+telnet aardmud.org
+
+Status    Up, 212 online, checked 1 min ago, up for 12 days
+Uptime    [ #############################] 99.9% (30 days)
+          #=up  +=partly down  .=down  blank=no data
+
+Kind      mud
+Protocol  telnet
+Users     Multi-user
+Access    Open: just connect
+Codebase  Custom
+Genre     Fantasy
+Tags      fantasy, game, newbie-friendly
+Added     400 days ago
+Web       https://tty.directory/a/aardwolf

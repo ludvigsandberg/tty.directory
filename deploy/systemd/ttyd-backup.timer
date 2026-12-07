@@ -1,0 +1,11 @@
+# /etc/systemd/system/ttyd-backup.timer: runs ttyd-backup.service every night.
+[Unit]
+Description=tty.directory nightly backup
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

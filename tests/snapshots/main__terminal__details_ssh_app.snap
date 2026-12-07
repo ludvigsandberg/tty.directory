@@ -1,0 +1,28 @@
+---
+source: tests/terminal.rs
+expression: "render::details(&d, 80, NOW, BASE).text()"
+---
+
+pixelwar
+========
+ssh -p 2222 pixelwar.example
+
+Status    Up, checked 2 min ago, up for 10 days
+Uptime    [##############################] 99.9% (30 days)
+          #=up  +=partly down  .=down  blank=no data
+
+Shared 256x128 canvas. One pixel every 30 seconds. No accounts.
+
+This description is fake data for layout work (TTYD_DEV_FAKE_DATA).
+
+Tagline   Shared 256x128 canvas. One pixel every 30 seconds. No accounts.
+Kind      app
+Protocol  ssh
+Users     Multi-user
+Access    Open: just connect
+Website   pixelwar.example
+Source    git.example/pixelwar
+Tags      art, social
+Added     2 days ago
+Owner     Verified owner
+Web       https://tty.directory/a/pixelwar

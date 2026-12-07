@@ -1,0 +1,9 @@
+---
+source: tests/terminal.rs
+expression: v.text()
+---
+tty.directory - every live app you can ssh or telnet into
+=========================================================
+43 live apps . 0 up right now
+
+Nothing to show right now. [l]ist shows every listed app.

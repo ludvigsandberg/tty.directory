@@ -1,0 +1,32 @@
+---
+source: tests/terminal.rs
+expression: "render::details(&d, 80, NOW, BASE).text()"
+---
+
+The Long and Winding Realms of Eternal Twilight Shadowfall
+==========================================================
+twilight-realms.example:4443 (TLS: use a MUD client)
+
+Status    Up, 7 online, checked 1 min ago, up for 23 days
+Uptime    [ #+#####+#####+#####+#####+###] 93.0% (30 days)
+          #=up  +=partly down  .=down  blank=no data
+
+A sprawling high-fantasy world where seasons change and the dead do not stay
+buried.
+
+This description is fake data for layout work (TTYD_DEV_FAKE_DATA).
+
+Tagline   A sprawling high-fantasy world where seasons change and the dead do
+          not stay buried
+Kind      mud
+Protocol  telnet+tls
+Users     Multi-user
+Access    Open: just connect
+TLS       Use a MUD client with TLS (e.g. Mudlet, TinTin++). Note: certificate
+          is self-signed or from an unknown issuer.
+Website   twilight-realms.example
+Codebase  Custom
+Genre     Fantasy
+Tags      fantasy, game, newbie-friendly, roleplay
+Added     3 days ago
+Web       https://tty.directory/a/the-long-and-winding-realms-of-eternal-twilight

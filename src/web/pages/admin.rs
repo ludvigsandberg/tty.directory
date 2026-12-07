@@ -1,0 +1,271 @@
+//! `/admin` pages (SPEC §16). Deliberately plain: lists, small forms, no tables that
+//! need horizontal scrolling on a phone.
+
+use axum::http::StatusCode;
+use axum::response::Response;
+use maud::{Markup, html};
+
+use super::account::{html_page, time};
+use super::layout::{Site, csrf_field};
+use crate::db::admin::{Submission, UserRow};
+use crate::db::apps::App;
+use crate::db::audit::Entry;
+use crate::db::claims::Transfer;
+use crate::domain::State;
+use crate::domain::text::span;
+
+pub struct AdminData {
+    pub transfers: Vec<Transfer>,
+    pub submissions: Vec<Submission>,
+    pub found_apps: Option<Vec<Submission>>,
+    pub users: Vec<UserRow>,
+    pub audit: Vec<Entry>,
+    pub user_q: Option<String>,
+    pub app_q: Option<String>,
+}
+
+fn state_word(s: State) -> &'static str {
+    match s {
+        State::Verifying => "verifying",
+        State::Live => "live",
+        State::Rejected => "rejected",
+        State::Dormant => "dormant",
+        State::Hidden => "hidden",
+    }
+}
+
+fn post_button(action: &str, csrf: &Markup, label: &str, extra: Markup) -> Markup {
+    html! {
+        form.inline method="post" action=(action) {
+            (csrf) (extra)
+            button.linkbtn.underline type="submit" { (label) }
+        }
+    }
+}
+
+fn app_line(a: &Submission, now: i64, with_checks: bool) -> Markup {
+    html! {
+        li {
+            a href={ "/admin/a/" (a.slug) } { (a.name) }
+            " " span.quiet {
+                (state_word(a.state))
+                @if with_checks && matches!(a.state, State::Verifying | State::Rejected) {
+                    " · " (a.checks_ok) "/" (a.checks_run) " checks passed"
+                }
+                " · "
+                @match &a.submitter {
+                    Some(s) => { "@" (s) }
+                    None if a.imported => { "imported" }
+                    None => { "no submitter" }
+                }
+                " · " (time(a.created_at, now))
+            }
+            @if a.state == State::Rejected {
+                @if let Some(r) = &a.state_reason { br; span.help { (r) } }
+            }
+        }
+    }
+}
+
+pub fn admin_page(site: Site<'_>, d: &AdminData, now: i64) -> Response {
+    let csrf = site.viewer.map(csrf_field).unwrap_or_default();
+    html_page(
+        site,
+        StatusCode::OK,
+        "Admin",
+        None,
+        html! {
+            h1 { "Admin" }
+            p.quiet {
+                a href="#transfers" { "Transfers" } " · " a href="#submissions" { "Submissions" }
+                " · " a href="#users" { "Users" } " · " a href="#audit" { "Audit log" }
+            }
+            section #transfers {
+                h2 { "Pending ownership transfers" }
+                @if d.transfers.is_empty() {
+                    p.quiet { "None." }
+                } @else {
+                    ul.mylist {
+                        @for t in &d.transfers {
+                            li {
+                                a href={ "/admin/a/" (t.slug) } { (t.name) } ": "
+                                @match &t.owner { Some(o) => { "@" (o) }, None => { "no owner" } }
+                                " → @" (t.claimant)
+                                " " span.quiet { "completes in " (span(t.until - now)) }
+                                " "
+                                (post_button(&format!("/admin/transfers/{}/block", t.claim_id), &csrf, "Block", html!{}))
+                                " · "
+                                (post_button(&format!("/admin/transfers/{}/allow", t.claim_id), &csrf, "Allow now", html!{}))
+                            }
+                        }
+                    }
+                }
+            }
+            section #apps {
+                h2 { "Find an app" }
+                form.search method="get" action="/admin" {
+                    label for="f-app" { "Name or slug" }
+                    input #f-app type="search" name="app" value=[d.app_q.as_deref()] maxlength="60";
+                    " " button.linkbtn.underline type="submit" { "Find" }
+                }
+                @if let Some(found) = &d.found_apps {
+                    @if found.is_empty() {
+                        p.quiet { "No app matches." }
+                    } @else {
+                        ul.mylist { @for a in found { (app_line(a, now, false)) } }
+                    }
+                }
+            }
+            section #submissions {
+                h2 { "Recent submissions" }
+                @if d.submissions.is_empty() {
+                    p.quiet { "None." }
+                } @else {
+                    ul.mylist { @for a in &d.submissions { (app_line(a, now, true)) } }
+                }
+            }
+            section #users {
+                h2 { "Users" }
+                form.search method="get" action="/admin#users" {
+                    label for="f-user" { "Login starts with" }
+                    input #f-user type="search" name="user" value=[d.user_q.as_deref()] maxlength="39";
+                    " " button.linkbtn.underline type="submit" { "Find" }
+                }
+                @if d.users.is_empty() {
+                    p.quiet { "No users." }
+                } @else {
+                    ul.mylist {
+                        @for u in &d.users {
+                            li {
+                                "@" (u.login)
+                                " " span.quiet {
+                                    @if u.is_admin { "admin · " }
+                                    @if u.is_banned { strong { "banned" } " · " }
+                                    (u.submissions) " submitted · " (u.owned) " owned · joined " (time(u.created_at, now))
+                                }
+                                " "
+                                @if u.is_banned {
+                                    (post_button(&format!("/admin/users/{}/unban", u.id), &csrf, "Unban", html!{}))
+                                } @else if !u.is_admin {
+                                    form.inline method="post" action={ "/admin/users/" (u.id) "/ban" } {
+                                        (csrf)
+                                        label.sr for={ "ban-" (u.id) } { "Reason for banning @" (u.login) }
+                                        input.short id={ "ban-" (u.id) } type="text" name="reason" maxlength="200" placeholder="reason";
+                                        " " button.linkbtn.underline type="submit" { "Ban" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                p.help { "Banning hides the user's submissions (unless someone else owns them) and voids their likes. Unbanning restores both." }
+            }
+            section #audit {
+                h2 { "Audit log" }
+                @if d.audit.is_empty() {
+                    p.quiet { "Empty." }
+                } @else {
+                    ol.audit {
+                        @for e in &d.audit {
+                            li {
+                                (time(e.at, now)) " "
+                                strong { (e.action) } " "
+                                span.quiet { @match &e.actor { Some(a) => { "@" (a) }, None => { "system" } } }
+                                @if let Some(d) = &e.detail { " " code { (d) } }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/// One app's admin page: state, owner, Start here, hide/unhide, delete.
+pub fn app_page(
+    site: Site<'_>,
+    app: &App,
+    owner: Option<&str>,
+    submitter: Option<&str>,
+    note: Option<&str>,
+    error: Option<&str>,
+) -> Response {
+    let csrf = site.viewer.map(csrf_field).unwrap_or_default();
+    let base = format!("/admin/a/{}", app.slug);
+    let status = if error.is_some() {
+        StatusCode::UNPROCESSABLE_ENTITY
+    } else {
+        StatusCode::OK
+    };
+    html_page(
+        site,
+        status,
+        &format!("Admin: {}", app.name),
+        None,
+        html! {
+            p.crumb { a href="/admin" { "← Admin" } }
+            h1 { (app.name) }
+            @if let Some(e) = error { div.notice role="alert" { (e) } }
+            dl.meta {
+                dt { "State" } dd {
+                    (state_word(app.state))
+                    @if app.dormant_by_owner { " (set by its owner)" }
+                    @if let Some(r) = &app.state_reason { " · " (r) }
+                }
+                dt { "Endpoint" } dd { code { (app.protocol) " " (app.host) ":" (app.port) } }
+                dt { "Submitted by" } dd { @match submitter { Some(s) => { "@" (s) }, None => { "-" } } }
+                dt { "Owner" } dd {
+                    @match owner { Some(o) => { "@" (o) @if let Some(m) = &app.owner_method { " (" (m) ")" } }, None => { "-" } }
+                }
+                dt { "Links" } dd {
+                    @if matches!(app.state, State::Live | State::Dormant) { a href={ "/a/" (app.slug) } { "Public page" } " · " }
+                    a href={ "/submissions/" (app.id) } { "Verification" } " · "
+                    a href={ "/a/" (app.slug) "/edit" } { "Edit fields and owner settings" }
+                }
+            }
+            section {
+                h2 { "Start here" }
+                form.appform method="post" action={ (base) "/feature" } {
+                    (csrf)
+                    div.field {
+                        label for="f-rank" { "Rank" }
+                        input #f-rank type="text" name="rank" inputmode="numeric" maxlength="2"
+                            value=[app.featured_rank.map(|r| r.to_string())];
+                        span.help { "1–99, lowest first. Empty takes it out of Start here (and clears the note)." }
+                    }
+                    div.field {
+                        label for="f-note" { "Note" }
+                        input #f-note type="text" name="note" maxlength="32" value=[note];
+                        span.help { "Up to 32 characters, shown next to the pick." }
+                    }
+                    div.actions { button.btn type="submit" { "Save" } }
+                }
+            }
+            section {
+                h2 { "Visibility" }
+                @if app.state == State::Hidden {
+                    p { "Unhiding sends the listing through verification again (3 checks); it keeps its original date." }
+                    (post_button(&format!("{base}/unhide"), &csrf, "Unhide", html!{}))
+                } @else {
+                    form method="post" action={ (base) "/hide" } {
+                        (csrf)
+                        div.field {
+                            label for="f-reason" { "Reason (shown to the owner)" }
+                            input #f-reason type="text" name="reason" maxlength="200";
+                        }
+                        div.actions { button.btn type="submit" { "Hide" } }
+                    }
+                }
+            }
+            section {
+                h2 { "Delete" }
+                form.danger method="post" action={ (base) "/delete" } {
+                    (csrf)
+                    p { "Deletes the listing, its likes, claims and history. It can be submitted again." }
+                    label.check { input type="checkbox" name="confirm" value="yes" required; " Delete " (app.name) }
+                    div.actions { button.btn.btn-danger type="submit" { "Delete" } }
+                }
+            }
+        },
+    )
+}

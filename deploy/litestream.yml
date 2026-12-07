@@ -1,0 +1,23 @@
+# Litestream: continuous replication of the SQLite database to S3-compatible object storage.
+# See README.md "Backups". Credentials and bucket come from the environment
+# (litestream.env / systemd EnvironmentFile), never from this file.
+#
+# Retention: 7 days of snapshots and WAL. Together with the nightly snapshots (14 locally,
+# 30 days off-site) no copy outlives the 30 days promised on /privacy.
+#
+# Encryption: enable the bucket's server-side (storage-side) encryption at your provider
+# (README lists how). Transport is HTTPS.
+
+dbs:
+  # Docker: /data/ttyd.sqlite. systemd: set LITESTREAM_DB_PATH=/var/lib/ttyd/ttyd.sqlite.
+  - path: ${LITESTREAM_DB_PATH}
+    replicas:
+      - type: s3
+        bucket: ${LITESTREAM_BUCKET}
+        path: ttyd
+        endpoint: ${LITESTREAM_ENDPOINT}
+        region: ${LITESTREAM_REGION}
+        retention: 168h
+        retention-check-interval: 1h
+        snapshot-interval: 24h
+        sync-interval: 10s

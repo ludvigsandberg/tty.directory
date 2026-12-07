@@ -1,0 +1,13 @@
+# Caddy in Docker Compose: HTTPS for the website (certificates are automatic).
+tty.directory {
+	encode zstd gzip
+	reverse_proxy ttyd:8080
+	log {
+		# Access logs off: we don't keep visitors' addresses (/privacy).
+		output discard
+	}
+}
+
+www.tty.directory {
+	redir https://tty.directory{uri} permanent
+}

@@ -1,0 +1,20 @@
+---
+source: tests/terminal.rs
+expression: "render::help(80, BASE).text()"
+---
+
+Help
+====
+<number>          details for that app
+[r]andom          a random app that's up right now
+[l]ist            every live app, most popular first
+[n]ext / [p]rev   next / previous page of a list
+[s]earch <words>  names, taglines, hosts and tags
+[k]ind <kind>     mud, bbs, app, pubnix or other
+[m]ulti-user      on/off: lists and r skip single-user
+new               new this week
+[h]elp            this help
+[q]uit            leave
+
+Connect commands are plain text: copy one into a new terminal. Times are
+relative. Listing and details on the web: https://tty.directory

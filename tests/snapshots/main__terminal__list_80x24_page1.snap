@@ -1,0 +1,25 @@
+---
+source: tests/terminal.rs
+expression: "render::list(&heading, &live, 0, 80, 24).text()"
+---
+
+All live apps: 43 - page 1 of 6
+===============================
+   #  NAME                            KIND     PROTO       STATUS    ONLINE
+      CONNECT
+   1  Glasswater Shores               mud      telnet      up         1,284
+      telnet glasswater.example
+   2  pixelwar                        app      ssh         up
+      ssh -p 2222 pixelwar.example
+   3  SDF Public Access UNIX System   pubnix   ssh         up
+      ssh new@sdf.org
+   4  Aardwolf                        mud      telnet      up           212
+      telnet aardmud.org
+   5  tilde.town                      pubnix   ssh         up
+      ssh tilde.town
+   6  Discworld                       mud      telnet      up            98
+      telnet discworld.starturtle.net 4242
+   7  tilde.example                   pubnix   ssh         up
+      ssh join@tilde.example
+   8  ssh-chat                        app      ssh         degraded
+      ssh chat.shazow.net

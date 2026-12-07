@@ -1,0 +1,56 @@
+[package]
+name = "ttyd"
+version = "0.1.0"
+edition = "2024"
+# Integration tests are one binary, tests/main.rs (each file is a module).
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Smaller debug builds: line tables for our own code (readable backtraces), no debug info
+# for dependencies. The test profile inherits these.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[dependencies]
+anyhow = "1.0.104"
+axum = "0.8.9"
+clap = { version = "4.6.9", features = ["derive"] }
+csv = "1.4.0"
+getrandom = "0.4.3"
+hickory-resolver = { version = "0.26.3", features = ["tokio"] }
+hmac = "0.13"
+http-body-util = "0.1.5"
+hyper = { version = "1.12", features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+idna = "1.1.0"
+maud = { version = "0.27.0", features = ["axum"] }
+russh = { version = "0.65.4", default-features = false, features = ["ring"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "io-util", "sync"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+tower-http = { version = "0.7.1", features = ["compression-gzip", "set-header", "timeout"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+unicode-normalization = "0.1.26"
+url = "2.5.9"
+webpki-roots = "1.0.12"
+
+[dev-dependencies]
+insta = "1.49.0"
+proptest = "1.12.0"
+quick-xml = "0.42.0"
+rcgen = "0.14.10"
+serde_json = "1.0.154"
+tempfile = "3.27.0"
+tower = { version = "0.5.3", features = ["util"] }

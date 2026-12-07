@@ -1,0 +1,13 @@
+# Caddy on the host (systemd install): HTTPS for the website. /etc/caddy/Caddyfile
+tty.directory {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+	log {
+		# Access logs off: we don't keep visitors' addresses (/privacy).
+		output discard
+	}
+}
+
+www.tty.directory {
+	redir https://tty.directory{uri} permanent
+}

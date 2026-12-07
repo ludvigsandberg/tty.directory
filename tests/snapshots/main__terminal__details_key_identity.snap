@@ -1,0 +1,21 @@
+---
+source: tests/terminal.rs
+expression: "render::details(&d, 80, NOW, BASE).text()"
+---
+
+ssh-chat
+========
+ssh chat.shazow.net
+
+Status    Degraded, the last check failed, checked 5 min ago
+Uptime    [###+#####+#####+#####+#####+##] 96.4% (30 days)
+          #=up  +=partly down  .=down  blank=no data
+
+Kind      app
+Protocol  ssh
+Users     Multi-user
+Access    Open: just connect
+Identity  This app uses your SSH key as your identity.
+Tags      chat
+Added     400 days ago
+Web       https://tty.directory/a/ssh-chat

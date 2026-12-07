@@ -1,0 +1,25 @@
+---
+source: tests/terminal.rs
+expression: v.text()
+---
+tty.directory - every live app you can ssh or telnet into
+=========================================================
+2,089+ people online right now across 43 live apps
+
+BUSIEST NOW
+   1  Glasswater Shores               mud      1,284 online
+   2  Aardwolf                        mud        212 online
+   3  Achaea                          mud        156 online
+
+BACK UP
+   4  QSL Board                       bbs      back after 7 hours
+   5  Vertrauen                       bbs      back after 3 days
+
+NEW THIS WEEK
+   6  the.daily.tty                   app      added 2 days ago
+   7  pixelwar                        app      added 2 days ago
+   8  The Long and Winding...         mud      added 3 days ago
+
+START HERE
+   9  SDF Public Access UNIX System   pubnix   Free Unix shells since 1987
+  10  LambdaMOO                       mud

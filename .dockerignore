@@ -1,0 +1,10 @@
+target
+.dev
+bin
+data
+screenshots
+.env
+.git
+*.sqlite
+*.sqlite-*
+proptest-regressions

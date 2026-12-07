@@ -1,0 +1,27 @@
+---
+source: tests/terminal.rs
+expression: "render::details(&d, 80, NOW, BASE).text()"
+---
+
+Old Gods MUSH
+=============
+telnet oldgods.example 4201
+
+Status    Down for 20 days, last up 20 days ago
+Dormant   down for more than 14 days; still checked every 6 hours
+Uptime    [  ##.####.....................] 0.0% (30 days)
+          #=up  +=partly down  .=down  blank=no data
+
+Gothic horror MUSH, consent-based roleplay, staffed nightly.
+
+This description is fake data for layout work (TTYD_DEV_FAKE_DATA).
+
+Tagline   Gothic horror MUSH, consent-based roleplay, staffed nightly
+Kind      mud
+Protocol  telnet
+Users     Multi-user
+Access    Open: just connect
+Website   oldgods.example
+Tags      roleplay
+Added     400 days ago
+Web       https://tty.directory/a/old-gods-mush

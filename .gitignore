@@ -1,0 +1,11 @@
+/target
+/bin
+/.dev
+/.env
+/data
+/screenshots/
+# Deploy secrets and state (templates are *.example).
+/deploy/*.env
+/deploy/data/
+/deploy/caddy-data/
+/deploy/caddy-config/

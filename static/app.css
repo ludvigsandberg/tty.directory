@@ -1,0 +1,911 @@
+/* tty.directory: one hand-written stylesheet (SPEC §12.2, §12.3). No frameworks. */
+
+/* ---------- Fonts ---------------------------------------------------------- */
+
+/* IBM Plex Sans + Geist Mono (both OFL), variable, subset to latin + latin-ext. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/static/fonts/IBMPlexSans.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/static/fonts/GeistMono.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Metric-matched fallbacks so the swap doesn't shift layout (measured with fonttools
+   against Arial / Courier New on a weighted text sample). */
+@font-face {
+  font-family: "UI Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Helvetica");
+  size-adjust: 101.81%;
+  ascent-override: 100.68%;
+  descent-override: 27.01%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Mono Fallback";
+  src: local("Courier New"), local("Courier");
+  size-adjust: 99.98%;
+  ascent-override: 100.52%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}
+
+/* ---------- Tokens --------------------------------------------------------- */
+
+:root {
+  /* Typeface: family + its feature settings. Swapping the font = changing these lines.
+     Plex needs no stylistic features; its digits are tabular by default. */
+  --font-ui: "IBM Plex Sans", "UI Fallback", system-ui, sans-serif;
+  --font-ui-features: normal;
+  --font-mono: "Geist Mono", "Mono Fallback", ui-monospace, monospace;
+  --mono-scale: 0.92em; /* mono optically matched to the UI font */
+
+  --t-12: 12px;
+  --t-13: 13px;
+  --t-14: 14px;
+  --t-15: 15px;
+  --t-16: 16px;
+  --t-20: 20px;
+  --t-28: 28px;
+
+  --s-4: 4px;
+  --s-8: 8px;
+  --s-12: 12px;
+  --s-16: 16px;
+  --s-24: 24px;
+  --s-32: 32px;
+  --s-48: 48px;
+  --s-64: 64px;
+
+  --radius: 4px;
+  --max: 1120px;
+  --gutter: 20px;
+  --row-h: 40px;
+  /* The list grid starts this far left of the content edge: dot track (16) + gap (16).
+     In a subgrid, the row's 8px padding becomes a margin on the edge-track items, so the
+     dot track is 16px (8 padding + 8 dot) and the name column lands on the content edge. */
+  --hang: 32px;
+
+  --bg: #ffffff;
+  --fg: #0b0b0c;
+  --fg-2: #50535a;    /* 7.7:1 on --bg (was #5c5f66, 6.4:1) */
+  --fg-3: #6e727a;    /* spec #8b8f97 was 3.3:1; this is ~4.8:1 */
+  --line: #f1f1f3;    /* lighter hairline */
+  --edge: #8b8f97;    /* control borders: non-text, needs >= 3:1 */
+  --hover: #f6f6f7;
+  --focus: #0b0b0c;
+  --up: #2f7d4f;
+  --degraded: #a8761c;
+  --down: #b23b31;
+  --nodata: #d9dadd;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0b0c;
+    --fg: #ededee;
+    --fg-2: #adb0b6;  /* 9.05:1 on --bg (was #a0a3aa, 7.8:1) */
+    --fg-3: #7d8189;  /* spec #6b6f76 was 3.8:1; this is ~5.0:1 */
+    --line: #17181b;
+    --edge: #62666d;
+    --hover: #141518;
+    --focus: #ededee;
+    --up: #5fb37b;
+    --degraded: #d1a24a;
+    --down: #e0685e;
+    --nodata: #2a2b2f;
+  }
+}
+
+@media (min-width: 720px) {
+  :root { --gutter: 32px; }
+}
+
+/* ---------- Base ----------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--t-14);
+  line-height: 20px;
+  font-weight: 400;
+  /* tabular-nums only on numeric cells (below): some faces (e.g. Inter) also widen spaces
+     and punctuation with tnum. */
+  font-feature-settings: var(--font-ui-features);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Form controls don't inherit font settings by default. */
+input, select, button, summary { font: inherit; font-feature-settings: inherit; color: inherit; }
+
+a { color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+code, kbd {
+  font-family: var(--font-mono);
+  font-size: var(--mono-scale);
+  font-feature-settings: normal;
+  font-variant-ligatures: none; /* commands must look exactly as typed */
+}
+
+kbd {
+  padding: 0 var(--s-4);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+
+.num, .pl, .ut, .lk, #online-n, #live-n { font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+[hidden] { display: none !important; }
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sep { color: var(--fg-3); }
+
+.page {
+  max-width: calc(var(--max) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* ---------- Header --------------------------------------------------------- */
+
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-16);
+  padding: var(--s-16) 0 var(--s-8);
+}
+
+.wordmark {
+  font-family: var(--font-mono);
+  font-size: var(--t-15);
+  font-weight: 500;
+  font-feature-settings: normal;
+  font-variant-ligatures: none;
+}
+
+.nav { display: flex; gap: var(--s-8); color: var(--fg-2); }
+.nav a:hover { color: var(--fg); }
+
+.lede { margin: 0; color: var(--fg-2); }
+.lede strong { color: var(--fg); font-weight: 500; }
+.lede [title] { cursor: help; }
+
+/* Category pages (D40): H1, one plain paragraph, a count line. */
+.cat-h1 { margin: 0; font-size: var(--t-16); line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.cat-intro { margin: var(--s-4) 0 0; max-width: 72ch; color: var(--fg-2); }
+.cat-intro a, .first a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+.cat-count { margin: var(--s-4) 0 0; color: var(--fg-3); font-size: var(--t-13); }
+
+/* "Also in your terminal:" line */
+.term {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-4) var(--s-16);
+  margin: var(--s-4) 0 var(--s-16);
+  color: var(--fg-3);
+}
+
+.term-cmds { display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-16); }
+.term .cmd code { color: var(--fg-2); }
+.howto { margin-left: auto; color: var(--fg-2); }
+.howto:hover { color: var(--fg); }
+
+/* ---------- Controls ------------------------------------------------------- */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8) var(--s-24);
+  margin-bottom: var(--s-8);
+}
+
+.controls input[type="search"] {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 420px;
+  height: 32px;
+  padding: 0 var(--s-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.controls input[type="search"]::placeholder { color: var(--fg-3); opacity: 1; }
+
+/* Kind tabs: plain text links. */
+.tabs { display: flex; align-items: baseline; gap: var(--s-8); color: var(--fg-2); white-space: nowrap; }
+.tab:hover { color: var(--fg); }
+.tab[aria-current="true"] { color: var(--fg); font-weight: 500; }
+
+/* "Filters" disclosure: a checkbox + label, so it works without JS. */
+.ft-toggle {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+/* Row 1: search, kind tabs, [Private connect pushed right], Filters. Row 2: filter panel. */
+.pc { order: 1; margin-left: auto; }
+.fbody { order: 3; }
+
+.ft-label {
+  order: 2;
+  margin-left: 0;
+  color: var(--fg-2);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ft-label:hover { color: var(--fg); }
+.ft-label::after { content: "\00a0+"; color: var(--fg-3); }
+.ft-toggle:checked + .ft-label::after { content: "\00a0\2212"; }
+.ft-toggle:focus-visible + .ft-label { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fcount { color: var(--fg); }
+
+.fbody {
+  display: none;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8) var(--s-24);
+  padding: var(--s-4) 0;
+}
+
+.ft-toggle:checked ~ .fbody { display: flex; }
+
+.msort { display: none; }
+.msort .lbl { color: var(--fg-3); font-size: var(--t-12); font-weight: 500; letter-spacing: 0.01em; }
+
+.sel { display: inline-flex; align-items: center; gap: var(--s-8); }
+.sel .lbl { color: var(--fg-3); font-size: var(--t-12); font-weight: 500; letter-spacing: 0.01em; }
+
+.sel select {
+  height: 28px;
+  padding: 0 var(--s-4);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: var(--t-13);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  color: var(--fg-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.check input { margin: 0; accent-color: var(--fg); }
+
+.apply {
+  height: 28px;
+  padding: 0 var(--s-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+/* ---------- The list ------------------------------------------------------- */
+
+/* One grid template for the whole list. The head, the <ul> and every row use subgrid, so
+   columns align exactly across rows. The status column hangs in the left margin: the name
+   column starts on the content edge shared with the wordmark and the header sentence. */
+.dir {
+  --cols: 16px minmax(0, 1fr) 56px 64px 64px 48px minmax(0, 368px);
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: var(--s-16);
+  margin: 0 calc(-1 * var(--s-8)) 0 calc(-1 * var(--hang));
+}
+
+.head, .list, .row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.head, .row { padding: 0 var(--s-8); }
+
+.head {
+  min-height: 32px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-3);
+  font-size: var(--t-12);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.sort:hover { color: var(--fg); }
+.head .sort[aria-current="true"] { color: var(--fg-2); }
+
+/* Desktop only: the column-header row stays at the top while the list scrolls. It keeps
+   its one hairline; rows pass under it. Rows reached by deep link or j/k scroll clear of it. */
+@media (min-width: 1024px) {
+  .head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg);
+  }
+  .row { scroll-margin-top: 33px; }
+}
+.ind { display: inline-block; width: 1ch; margin-left: 2px; }
+
+.list { margin: 0; padding: 0; list-style: none; }
+
+.row {
+  min-height: var(--row-h);
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.row:hover { background: var(--hover); }
+.row:focus-visible { outline-offset: -2px; }
+
+.row > span { min-width: 0; }
+
+/* Name + tagline on one line, truncated with an ellipsis right after the last word. */
+.nm {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.nm a { font-weight: 500; color: var(--fg); }
+.tg { color: var(--fg-2); }
+.dm { color: var(--fg-3); font-weight: 400; font-size: var(--t-12); }
+
+.kd, .pl, .ut, .lk { white-space: nowrap; }
+.pl, .ut, .lk { text-align: right; }
+.row .kd, .row .pl, .row .ut, .row .lk { font-size: var(--t-13); }
+.row .kd, .row .ut, .row .lk { color: var(--fg-2); }
+.row .pl { color: var(--fg); }
+
+.cm { display: flex; align-items: center; gap: var(--s-8); min-width: 0; }
+
+.tls { flex: none; color: var(--fg-3); font-size: var(--t-12); font-weight: 500; text-decoration: none; cursor: help; }
+
+/* Copy target (SPEC §12.5): the command text itself. */
+.cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cm .cmd { flex: 1 1 auto; }
+.cmd code { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fg-2); }
+.cmd[role="button"] { cursor: pointer; }
+.cmd[role="button"]:hover code { color: var(--fg); }
+
+.cp {
+  flex: none;
+  min-width: 6ch; /* "Copy" -> "Copied" without shifting */
+  color: var(--fg-3);
+  font-size: var(--t-12);
+}
+
+/* Before JS: reserve the label's space but keep it invisible and inert. */
+.cp[hidden] { display: inline-block !important; visibility: hidden; }
+
+@media (hover: hover) {
+  /* Label appears only on row hover/focus (or while showing "Copied"). Hidden with
+     opacity, not visibility, so "Copy" stays in the button's accessible name ("<command>
+     Copy", WCAG 2.5.3) while it's invisible; it takes no clicks until it shows. */
+  .cp { opacity: 0; pointer-events: none; }
+  /* In the terminal line the label sits in the gap instead of reserving space. */
+  .term-cmds { gap: var(--s-4) var(--s-48); }
+  .term .cmd { position: relative; }
+  .term .cp { position: absolute; left: 100%; margin-left: var(--s-8); }
+  .row:hover .cp,
+  .row:focus-within .cp,
+  .row:focus .cp,
+  .term .cmd:hover .cp,
+  .cmd:focus-visible .cp,
+  .cmd.done .cp { opacity: 1; pointer-events: auto; }
+}
+
+@media (hover: none) {
+  /* Touch: command left, button right-aligned. Only the "Copy" label takes taps, so its
+     hit area never competes with the name link's (keyboard users still focus .cmd). */
+  .cm .cmd { justify-content: space-between; }
+  .cmd { pointer-events: none; }
+  .cmd .cp { pointer-events: auto; }
+  /* Touch: always visible, 44 px hit area, but visually light (text only, no border).
+     Sized the same before JS reveals it, so the reveal never shifts layout. */
+  .cp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 64px;
+    min-height: 44px;
+    /* 44 px hit area without growing the 20 px line: it extends 12 px into the space
+       above (gap + the non-interactive players/uptime cells) and below (row padding). */
+    margin: calc(-1 * var(--s-12)) 0;
+    padding: 0 0 0 var(--s-12);
+    color: var(--fg-2);
+    font-size: var(--t-14);
+  }
+}
+
+/* Status: colour plus shape, never colour alone. */
+.c-st { display: flex; justify-content: flex-start; }
+.st { display: block; flex: none; width: 8px; height: 8px; }
+.st-up { background: var(--up); clip-path: circle(50%); }
+.st-degraded { width: 10px; height: 9px; background: var(--degraded); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.st-down { background: var(--down); }
+.st-unknown { border: 1.5px solid var(--fg-3); clip-path: circle(50%); }
+
+.empty { grid-column: 2 / -1; padding: var(--s-24) 0; color: var(--fg-2); }
+.empty a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- Start here / New this week (§10) ------------------------------- */
+
+.newline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-4) var(--s-16);
+  margin: 0 0 var(--s-8);
+}
+.start { display: block; margin: 0 0 var(--s-12); }
+
+.start .lbl, .newline .lbl {
+  color: var(--fg-3);
+  font-size: var(--t-12);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* Start here: borderless cards, name then note, in rank order. 4 columns (2 rows of 8). */
+.start .lbl { display: block; margin-bottom: var(--s-4); }
+.picks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-8) var(--s-24);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.picks li { min-width: 0; }
+.picks a { display: block; color: var(--fg); overflow-wrap: anywhere; }
+.picks a, .newline a { font-weight: 500; }
+.pk { display: block; color: var(--fg-2); font-size: var(--t-13); line-height: 18px; }
+@media (max-width: 1023px) {
+  .picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.newline { color: var(--fg-2); gap: 0; }
+.newline .lbl { margin-right: var(--s-12); }
+.newline .sep { white-space: pre; }
+
+/* ---------- Private connect (§11) ------------------------------------------ */
+
+.pc { display: flex; align-items: center; gap: var(--s-8); }
+/* Before JS: keep its space so revealing it doesn't shift the controls. */
+.pc[hidden] { display: flex !important; visibility: hidden; }
+.why { color: var(--fg-3); font-size: var(--t-12); text-decoration: underline; text-underline-offset: 2px; }
+
+.kid { display: none; flex: none; color: var(--fg-3); font-size: var(--t-12); white-space: nowrap; cursor: help; }
+.private .kid { display: inline; }
+
+/* ---------- Expanded row (§12.6) ------------------------------------------- */
+
+.exp {
+  grid-column: 2 / -1;
+  padding: var(--s-4) 0 var(--s-24);
+  border-bottom: 1px solid var(--line);
+}
+
+.row[aria-expanded="true"] { border-bottom-color: transparent; }
+.row[aria-expanded="true"] .nm a { text-decoration: underline; text-underline-offset: 2px; }
+
+.xp { max-width: 760px; }
+.xp .loading { color: var(--fg-3); }
+
+.sl { margin: 0 0 var(--s-12); color: var(--fg-2); }
+.st-word { color: var(--fg); font-weight: 500; }
+.notice { margin: 0 0 var(--s-8); color: var(--fg-2); }
+
+.charts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-16) var(--s-48); margin: 0 0 var(--s-16); }
+.chart { margin: 0; }
+.chart svg { display: block; overflow: visible; }
+.chart-label { margin-bottom: 6px; color: var(--fg-3); font-size: var(--t-12); font-weight: 500; letter-spacing: 0.01em; }
+
+.u-hi { fill: var(--up); }
+.u-mid { fill: color-mix(in srgb, var(--up) 55%, var(--bg)); }
+.u-low { fill: var(--degraded); }
+.u-zero { fill: var(--down); }
+.u-none { fill: var(--nodata); }
+
+.spark { fill: none; stroke: var(--fg-2); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark-row { display: flex; align-items: center; gap: var(--s-12); }
+.spark-nums { color: var(--fg-2); font-size: var(--t-13); white-space: nowrap; }
+.spark-nums .num { color: var(--fg); font-variant-numeric: tabular-nums; }
+
+.desc p { max-width: 65ch; margin: 0 0 var(--s-8); }
+
+.meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-4) var(--s-24);
+  margin: var(--s-12) 0;
+  font-size: var(--t-13);
+}
+.meta dt { color: var(--fg-3); }
+.meta dd { margin: 0; color: var(--fg-2); overflow-wrap: anywhere; }
+.meta a, .quiet a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+.quiet { margin: 0; color: var(--fg-3); font-size: var(--t-12); }
+
+/* ---------- App page (/a/<slug>) ------------------------------------------- */
+
+.app { padding: var(--s-8) 0 var(--s-24); }
+.crumb { margin: 0 0 var(--s-16); color: var(--fg-3); font-size: var(--t-13); }
+.app h1 { margin: 0; font-size: var(--t-20); line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.tagline { margin: var(--s-4) 0 0; color: var(--fg-2); }
+/* D40: the generated first sentence, always present, below the tagline. */
+.first { margin: var(--s-4) 0 var(--s-12); max-width: 72ch; color: var(--fg-2); }
+.first code { color: var(--fg); }
+.connect { max-width: 640px; margin: 0 0 var(--s-24); }
+/* The app page has no row to hover: its Copy label is always visible. */
+.connect .cp:not([hidden]) { opacity: 1; pointer-events: auto; }
+
+/* ---------- Shortcuts panel ------------------------------------------------ */
+
+.keys {
+  position: fixed;
+  right: var(--gutter);
+  bottom: var(--gutter);
+  padding: var(--s-12) var(--s-16);
+  border: 1px solid var(--edge);
+  background: var(--bg);
+}
+
+.keys dl { display: grid; grid-template-columns: auto auto; gap: var(--s-4) var(--s-16); margin: 0; }
+.keys dt { text-align: right; }
+.keys dd { margin: 0; color: var(--fg-2); }
+
+/* ---------- Footer & plain pages ------------------------------------------ */
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-8) var(--s-16);
+  padding: var(--s-24) 0 var(--s-32);
+  color: var(--fg-3);
+  font-size: var(--t-12);
+}
+
+.foot nav { display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-16); align-items: baseline; }
+.foot a:hover { color: var(--fg); }
+.foot code { color: var(--fg-2); }
+
+.plain { max-width: 65ch; padding: var(--s-24) 0; }
+.plain h1 { margin: 0 0 var(--s-8); font-size: var(--t-20); line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.plain h2 { margin: var(--s-24) 0 var(--s-4); font-size: var(--t-14); line-height: 20px; font-weight: 600; }
+.plain p, .plain ul { margin: 0 0 var(--s-8); color: var(--fg-2); }
+.plain ul { padding-left: var(--s-16); }
+.plain li { margin-bottom: var(--s-4); }
+.plain strong { color: var(--fg); font-weight: 500; }
+.plain a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- Accounts (M7): header log-out, Like, forms, status ------------ */
+
+form.inline { display: inline; margin: 0; }
+/* Long logins (up to 39 characters) are cut, never pushing the header off screen. */
+.nav .me { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 719px) {
+  /* inline-block (not the phones' inline-flex for nav links), or the ellipsis never shows;
+     44 px tall all the same. */
+  .nav .me { display: inline-block; max-width: 10ch; min-height: 0; line-height: 44px; }
+  .nav .out { display: none; }
+}
+.linkbtn {
+  padding: 0; border: 0; background: none; color: inherit; cursor: pointer;
+}
+.linkbtn:hover, .linkbtn.underline { text-decoration: underline; text-underline-offset: 2px; }
+.plain .linkbtn.underline { color: var(--fg); }
+
+.btn {
+  display: inline-block;
+  padding: var(--s-8) var(--s-16);
+  border: 1px solid var(--fg);
+  border-radius: var(--radius);
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 500;
+  cursor: pointer;
+}
+.plain a.btn { color: var(--bg); text-decoration: none; }
+.btn:hover { text-decoration: none; opacity: 0.88; }
+.btn-danger { background: var(--bg); color: var(--down); border-color: var(--down); }
+
+.likes { margin: 0 0 var(--s-12); color: var(--fg-2); }
+.like { display: inline; margin: 0; }
+.likebtn {
+  padding: 2px var(--s-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+}
+.likebtn[aria-pressed="true"] { border-color: var(--fg); color: var(--fg); font-weight: 500; }
+.lkn { font-variant-numeric: tabular-nums; }
+
+.lede2 { color: var(--fg-2); }
+.plain .notice { padding: var(--s-8) 0; color: var(--fg); }
+.formerr, .ferr { color: var(--down); }
+.ferr { display: block; font-size: var(--t-13); }
+
+.appform { display: grid; gap: var(--s-16); margin-top: var(--s-16); }
+.field { display: grid; gap: var(--s-4); margin: 0; padding: 0; border: 0; min-width: 0; }
+.field > label, .field legend { font-weight: 500; color: var(--fg); padding: 0; }
+.field .req { color: var(--fg-3); font-weight: 400; }
+.field input[type="text"], .field select, .field textarea {
+  width: 100%;
+  max-width: 40rem;
+  padding: 6px var(--s-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font: inherit;
+  color: var(--fg);
+}
+.field textarea { resize: vertical; }
+.field [aria-invalid="true"] { border-color: var(--down); }
+.help { color: var(--fg-3); font-size: var(--t-13); line-height: 18px; }
+.field.tags { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.field.tags legend, .field.tags .help, .field.tags .ferr { grid-column: 1 / -1; }
+.actions { margin-top: var(--s-8); }
+.danger { margin-top: var(--s-12); display: grid; gap: var(--s-8); }
+
+.st-word { color: var(--fg); font-weight: 600; margin: 0; }
+.checks { margin: var(--s-12) 0; padding-left: 0; list-style: none; display: grid; gap: var(--s-4); }
+.checks .ck { display: inline-block; min-width: 5.5em; color: var(--fg-3); }
+.checks .ok { color: var(--up); font-weight: 500; }
+.checks .bad { color: var(--down); font-weight: 500; }
+.mylist { list-style: none; padding-left: 0; }
+/* Guides (M9.7): "Try one now": the name, then its command on the next line, at every
+   width (one grid, no ragged wrapping). No row to hover, so Copy is always visible. */
+.plain .trynow .mylist { padding-left: 0; }
+.plain .trynow li { margin-bottom: var(--s-8); }
+/* 24 px tall: the minimum target size (WCAG 2.5.8), clear of the command below. */
+.trynow li > a { display: block; padding: 2px 0; }
+.trynow .cmd { min-width: 0; max-width: 100%; min-height: 24px; }
+.trynow .cp:not([hidden]) { opacity: 1; pointer-events: auto; }
+.plain .mylist a { color: var(--fg); }
+
+/* ---------- Claims, owner settings, admin (M8) ----------------------------- */
+
+/* Tokens and hostnames are long and unbroken: wrap anywhere rather than overflow. */
+code.tok { overflow-wrap: anywhere; color: var(--fg); }
+.methods { padding-left: var(--s-16); }
+.methods > li { margin-bottom: var(--s-16); }
+.plain h3 { margin: 0 0 var(--s-4); font-size: var(--t-14); line-height: 20px; font-weight: 500; color: var(--fg); }
+/* Claim check results: method | status + what was found. Stacks on phones. */
+.found {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-8) var(--s-24);
+  margin: var(--s-12) 0;
+}
+.found dt { color: var(--fg); font-weight: 500; }
+.found dd { margin: 0; color: var(--fg-2); overflow-wrap: anywhere; }
+.found .ok { color: var(--up); font-weight: 500; }
+.found .bad { color: var(--down); font-weight: 500; }
+@media (max-width: 719px) {
+  .found { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .found dd { margin-bottom: var(--s-8); }
+}
+.owner { margin-top: var(--s-32); padding-top: var(--s-16); border-top: 1px solid var(--line); }
+.owner .meta dd .help { display: block; margin-top: 2px; }
+.hint { margin: var(--s-16) 0; }
+.search { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-4) var(--s-8); margin: 0 0 var(--s-12); }
+.search label { color: var(--fg-3); font-size: var(--t-13); }
+.search input, input.short {
+  padding: 2px var(--s-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font: inherit;
+  color: var(--fg);
+}
+.search input { width: 16rem; max-width: 100%; }
+input.short { width: 9rem; max-width: 40vw; }
+.audit { padding-left: 0; list-style: none; font-size: var(--t-13); }
+.audit li { margin-bottom: var(--s-4); overflow-wrap: anywhere; }
+.audit code { color: var(--fg-3); }
+
+/* ---------- Responsive (SPEC §12.9) --------------------------------------- */
+
+/* 720-1023px: drop the kind column, keep everything else. */
+@media (max-width: 1023px) {
+  .dir { --cols: 16px minmax(0, 1fr) 64px 64px 48px minmax(0, 296px); }
+  .kd { display: none; }
+}
+
+/* < 720px: three-line stack. No horizontal scroll; touch targets >= 44px. */
+@media (max-width: 719px) {
+  .keyhint { display: none !important; }
+
+  .nav a, .foot a, .howto, .tab, .ft-label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .top { padding: 0; align-items: center; }
+  .nav { align-items: center; }
+
+  /* One line: ssh command + copy button, then the how-to link. Telnet is on /about/connect. */
+  .term { flex-wrap: nowrap; align-items: center; gap: var(--s-16); margin: 0 0 var(--s-4); }
+  .term-label, .term-secondary, .howto-pre { display: none; }
+  .term-cmds { flex: 0 1 auto; min-width: 0; }
+
+  .controls { gap: 0 var(--s-16); margin-bottom: var(--s-4); }
+  .controls input[type="search"] { order: 1; flex: 1 1 0; max-width: none; height: 44px; }
+  .ft-label { order: 2; margin-left: 0; }
+  .tabs { order: 3; flex-basis: 100%; }
+  .fbody { order: 4; }
+  /* Phones: Private connect lives inside the Filters disclosure. */
+  .pc { order: 5; flex-basis: 100%; margin-left: 0; min-height: 44px; }
+  .ft-toggle:not(:checked) ~ .pc,
+  .ft-toggle:not(:checked) ~ .pc[hidden] { display: none !important; }
+  .exp { padding: 0 0 var(--s-16); }
+
+  /* Category pages on phones (D40): the H1 and the guide link only; the intro and the
+     count (the search box already says it) would push the list below 4 rows (§12.4). */
+  .cat-about, .cat-count { display: none; }
+
+  /* Start here on phones: 2 columns, the first 4 picks, names wrap (never truncated).
+     Notes are left out here so at least 4 list rows stay visible at 375×667 (§12.4). */
+  .start { margin-bottom: var(--s-8); }
+  .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4) var(--s-16); }
+  /* Only the first 4 picks shown (set by the server and, on tab switches, by app.js). */
+  .picks li[data-extra] { display: none; }
+  .picks .pk { display: none; }
+  .newline {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden;
+    margin-bottom: var(--s-4);
+  }
+  .newline .lbl { margin-right: var(--s-12); }
+  .sel select, .check { min-height: 44px; }
+
+  .dir { display: block; margin: 0; }
+  .list { display: block; }
+
+  /* No column headers on phones: sorting lives in the Filters panel. */
+  .head { display: none; }
+  .msort { display: flex; flex-basis: 100%; align-items: center; gap: var(--s-16); }
+  .msort .sort { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg-2); }
+  .msort .sort[aria-current="true"] { color: var(--fg); font-weight: 500; }
+
+  .row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "nm pl ut"
+      "tg tg tg"
+      "cm cm cm";
+    column-gap: var(--s-12);
+    /* Tight rhythm: 20 px lines, 6 px apart. Touch targets keep 44 px by extending
+       their hit areas into the row padding / neighbouring non-interactive space. */
+    row-gap: 6px;
+    padding: var(--s-12) 0;
+  }
+
+  /* No tagline: no empty middle line (and no gaps around it). */
+  .row:not(:has(.tg)) {
+    grid-template-areas:
+      "nm pl ut"
+      "cm cm cm";
+  }
+
+  .row:hover { background: none; }
+
+  /* Dot hangs in the gutter, level with the name. */
+  .c-st { position: absolute; left: -14px; top: 18px; width: 8px; }
+  .nm { display: contents; }
+  .nm a, .tg {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  /* 20 px line, 44 px hit area (12 px above into the row padding, 12 px below). */
+  .nm a { grid-area: nm; line-height: 20px; padding: var(--s-12) 0; margin: calc(-1 * var(--s-12)) 0; }
+  .tg { grid-area: tg; }
+  .pl { grid-area: pl; align-self: center; }
+  .ut { grid-area: ut; align-self: center; }
+  .row .lk { display: none; } /* the Likes sort header stays */
+  .cm { grid-area: cm; }
+}
+
+/* < 400 px (small phones): nothing may clip or overlap.
+   Header: no "·" separators, and the nav wraps below the wordmark when both don't fit
+   on one line (logged in, or at 320–360 px); it is never clipped.
+   Terminal line: "How to connect" never wraps; when it doesn't fit beside the command
+   and Copy (below ~370 px) it moves to its own line, left-aligned (space-between with
+   one item). At 375 it still fits on one line, which keeps 4 rows at 375×667 (§12.4). */
+@media (max-width: 399px) {
+  .top { flex-wrap: wrap; column-gap: var(--s-16); }
+  .nav { flex-wrap: wrap; column-gap: var(--s-16); }
+  .nav .sep { display: none; }
+  .term { flex-wrap: wrap; justify-content: space-between; row-gap: 0; }
+  .term-cmds { flex: none; flex-wrap: nowrap; }
+  .term-cmds .cmd { white-space: nowrap; }
+  .howto { flex: none; margin-left: 0; white-space: nowrap; }
+}
+
+/* < 360 px, home page only: no "Also in your terminal" line (the footer still shows
+   `ssh tty.directory`), so more of the list fits. Keyed to the visible home heading, so it
+   follows the kind tabs when they switch in place. */
+@media (max-width: 359px) {
+  .cat[data-kind=""]:not([hidden]) ~ .term { display: none; }
+}
+
+@media (hover: none) {
+  /* Where the line is already 44 px tall (the terminal line) or a list item has its own
+     line for the command ("Try one now"), Copy's 44 px hit area stays inside its own line
+     instead of reaching 12 px into the links above and below. */
+  .term .cp, .trynow .cp { margin: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

@@ -1,0 +1,5 @@
+---
+source: src/web/chart.rs
+expression: "sparkline(&samples, now).unwrap().into_string()"
+---
+<figure class="chart players"><figcaption class="chart-label" aria-hidden="true">Players · 24 h</figcaption><div class="spark-row"><svg width="160" height="24" viewBox="0 0 160 24" role="img" aria-label="Players over the last 24 hours: now 0, peak 0"><polyline class="spark" points="146.7,23.0 153.3,23.0 160.0,23.0"></polyline></svg><span class="spark-nums" aria-hidden="true"><span class="num">0</span> now · <span class="num">0</span> peak</span></div><table class="sr"><caption>Players, last 24 hours</caption><thead><tr><th scope="col">Time</th><th scope="col">Players</th></tr></thead><tbody><tr><td>2026-11-21 22:00 UTC</td><td>0</td></tr><tr><td>2026-11-21 23:00 UTC</td><td>0</td></tr><tr><td>2026-11-22 00:00 UTC</td><td>0</td></tr></tbody></table></figure>

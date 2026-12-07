@@ -1,0 +1,6 @@
+# `cargo dev-install`: build ttyd (debug) and install it to .dev/bin/ttyd(.exe).
+# Run your local server from there, never from target/: Windows locks a running .exe, so a
+# server started from target/debug blocks every later `cargo build` and `cargo test`.
+# Stop the server before running this again (a running .exe can't be replaced).
+[alias]
+dev-install = "install --path . --debug --locked --force --root .dev"

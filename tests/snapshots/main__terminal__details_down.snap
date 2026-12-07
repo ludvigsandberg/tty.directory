@@ -1,0 +1,21 @@
+---
+source: tests/terminal.rs
+expression: "render::details(&d, 80, NOW, BASE).text()"
+---
+
+Level 29
+========
+telnet bbs.fozztexx.com
+
+Status    Down for 2 h 10 min, last up 2 h ago
+Uptime    [.#####.#####.#####.#####.###..] 71.2% (30 days)
+          #=up  +=partly down  .=down  blank=no data
+
+Kind      bbs
+Protocol  telnet
+Users     Multi-user
+Access    Open: just connect
+Terminal  CP437, 80x25
+Tags      community, retro
+Added     400 days ago
+Web       https://tty.directory/a/level-29

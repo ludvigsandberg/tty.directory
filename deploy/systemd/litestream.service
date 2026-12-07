@@ -1,0 +1,24 @@
+# /etc/systemd/system/litestream.service: continuous off-site replication (README "Backups").
+# Install Litestream 0.3.13 first (the .deb from github.com/benbjohnson/litestream/releases).
+[Unit]
+Description=Litestream replication for tty.directory
+After=network-online.target ttyd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ttyd
+Group=ttyd
+EnvironmentFile=/etc/ttyd/litestream.env
+ExecStart=/usr/bin/litestream replicate -config /etc/ttyd/litestream.yml
+Restart=always
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ttyd
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+# /etc/systemd/system/ttyd-backup.service: the nightly second backup layer (README "Backups").
+# 1. a checked snapshot (14 kept locally), 2. copied off-site with rclone, 3. off-site copies
+# older than 30 days deleted (the /privacy promise). Configure the rclone remote "offsite"
+# first: rclone config (as root; stored in /root/.config/rclone/rclone.conf).
+#
+# Docker install: replace the first ExecStart with
+#   ExecStart=/usr/bin/docker compose -f /opt/ttyd/deploy/compose.yml exec -T ttyd ttyd backup /data/backups
+# and the rclone paths with /opt/ttyd/deploy/data/backups.
+[Unit]
+Description=tty.directory nightly backup
+After=ttyd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/runuser -u ttyd -- /usr/local/bin/ttyd backup /var/lib/ttyd/backups --keep 14
+ExecStart=/usr/bin/rclone copy /var/lib/ttyd/backups offsite:ttyd-backups/nightly
+ExecStart=/usr/bin/rclone delete --min-age 30d offsite:ttyd-backups/nightly
+EnvironmentFile=/etc/ttyd/env
+Environment=TTYD_DB_PATH=/var/lib/ttyd/ttyd.sqlite

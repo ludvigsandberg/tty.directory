@@ -1,0 +1,25 @@
+---
+source: tests/terminal.rs
+expression: "render::list(&heading, &live, 1, 60, 24).text()"
+---
+
+All live apps: 43 - page 2 of 6
+===============================
+   #  NAME            KIND     PROTO       STATUS    ONLINE
+      CONNECT
+   9  the.daily.tty   app      ssh         up
+      ssh daily.example
+  10  Achaea          mud      telnet      up           156
+      telnet achaea.com
+  11  keyrace         app      ssh         up
+      ssh -p 2022 keyrace.example
+  12  Deepdelve       mud      telnet+tls  up            34
+      deepdelve.example:4243 (TLS: use a MUD client)
+  13  campus.shell    pubnix   ssh         degraded
+      ssh -p 2200 apply@campus.example
+  14  LambdaMOO       mud      telnet      up            23
+      telnet lambda.moo.mud.org 8888
+  15  Orbital Decay   mud      telnet      up            56
+      telnet orbital.example 6000
+  16  ANSI Atelier    bbs      ssh         up
+      ssh -p 2323 atelier.example
