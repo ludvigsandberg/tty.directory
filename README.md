@@ -54,7 +54,8 @@ cargo test
 
 Dev-only tools (not shipped): `node scripts/browser_check.mjs <url> [out]` (headless Edge or
 Chrome; screenshots to `out`, or to a new temp dir), `node scripts/make_og_image.mjs static/og.png`,
-`scripts/check_fonts.py`. Dev tools and tests write only to paths you give them or to their
+`scripts/check_fonts.py`, `node scripts/measure_badge_font.mjs > src/web/badge_widths.rs` (status
+badge text widths; run from Git Bash or another POSIX shell, it needs Verdana). Dev tools and tests write only to paths you give them or to their
 own temp dirs; `ttyd dev-login` needs `TTYD_DB_PATH` set explicitly.
 
 ---

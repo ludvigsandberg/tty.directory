@@ -806,6 +806,43 @@ const t2 = await termShown();
 check(!t0 && t1 && !t2, `320: the terminal line follows in-place tab switches (home ${t0}, MUD ${t1}, home ${t2})`);
 check(errors.length === 0, `small phones, logged out: no console errors ${errors.join(' | ')}`);
 
+// ---- M9.8 (D42): status badges ----
+errors = [];
+for (const [width, scheme] of [[1280, 'light'], [1280, 'dark'], [768, 'light'], [375, 'light'], [375, 'dark']]) {
+  await load(BASE + '/a/aardwolf', { width, scheme, height: 900 });
+  const b = await evaluate(`(async () => {
+    const img = document.querySelector('.badge-preview img');
+    if (!img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; });
+    const box = document.querySelector('.badge-preview').getBoundingClientRect();
+    return { natural: [img.naturalWidth, img.naturalHeight], attr: [Number(img.getAttribute('width')), Number(img.getAttribute('height'))],
+             boxH: box.height, snippets: document.querySelectorAll('.snips .cmd[role="button"]').length };
+  })()`);
+  check(b.natural[0] === b.attr[0] && b.natural[1] === 20 && b.attr[1] === 20 && b.boxH === 20 && b.snippets === 2,
+    `${width} ${scheme} /a/aardwolf: badge preview loads at its declared ${b.attr[0]}x20 (no layout shift), 2 snippets (${JSON.stringify(b)})`);
+  const o = await evaluate(overflowExpr);
+  check(o.scroll <= o.client && o.off.length === 0, `${width} ${scheme} /a/aardwolf: badge section doesn't overflow ${JSON.stringify(o.off)}`);
+  await evaluate(`document.querySelector('.badge').scrollIntoView({ block: 'center' })`);
+  writeFileSync(join(OUT, `${width}-${scheme}-badge-section.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+}
+// Every state side by side at 2x, as an <img> (system fonts only), on the backgrounds badges
+// will mostly sit on: white, and GitHub's dark theme (#0d1117).
+for (const [scheme, bg] of [['light', '#ffffff'], ['dark', '#0d1117']]) {
+  await load(BASE + '/a/aardwolf', { width: 700, scheme, height: 400 });
+  await send('Emulation.setDeviceMetricsOverride', { width: 700, height: 400, deviceScaleFactor: 2, mobile: false });
+  const sizes = await evaluate(`(async () => {
+    const box = document.createElement('div'); box.id = 'badge-grid';
+    box.style.cssText = 'position:fixed;inset:0;z-index:9;padding:16px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:${bg}';
+    const slugs = ['aardwolf', 'neon-undercity', 'ssh-chat', 'level-29', 'old-gods-mush', 'nullspace', 'no-such-app'];
+    const imgs = slugs.map((s) => { const i = new Image(); i.src = '/badge/' + s + '.svg'; i.style.cssText = 'display:block;height:20px;width:auto'; box.append(i); return i; });
+    document.body.append(box);
+    await Promise.all(imgs.map((i) => i.decode().catch(() => {})));
+    return imgs.map((i) => i.naturalWidth + 'x' + i.naturalHeight);
+  })()`);
+  check(sizes.length === 7 && sizes.every((s) => s.endsWith('x20') && !s.startsWith('0')), `${scheme}: every badge state renders as an image (${sizes.join(' ')})`);
+  writeFileSync(join(OUT, `badges-${scheme}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 360, height: 220, scale: 1 } })).data, 'base64'));
+}
+check(errors.length === 0, `badges: no console or CSP errors ${errors.join(' | ')}`);
+
 // WCAG 2.5.3 on every page with copy buttons, mouse (label hidden until hover) and touch.
 errors = [];
 for (const path of ['/', '/muds', '/apps', '/a/aardwolf', '/a/sdf-public-access-unix-system', '/guides/first-mud', '/guides/ssh-apps']) {

@@ -397,6 +397,10 @@ pub fn edit_page(
             }
             @if let Some(n) = notice { div.notice role="alert" { (n) } }
             (app_form(v, errors, &format!("/a/{}/edit", app.slug), &csrf, button))
+            // D42: only public listings have a meaningful badge (others show "not listed").
+            @if matches!(app.state, State::Live | State::Dormant) {
+                (crate::web::badge::section(site.base_url, &app.slug, None))
+            }
             @if panel.can_control { (owner_controls(app, panel, &csrf)) }
         },
     )

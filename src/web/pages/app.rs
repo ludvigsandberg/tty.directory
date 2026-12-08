@@ -342,6 +342,9 @@ pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox) -> Markup 
                 @if r.uses_key_identity && r.protocol == Protocol::Ssh { span.kid title=(KEY_IDENTITY_NOTE) { "uses your SSH key" } }
             }
             (expanded(d, now, like))
+            // D42: the status badge, as served at /badge/<slug>.svg (this page is only
+            // rendered for public listings, so the preview matches what others see).
+            (crate::web::badge::section(site.base_url, &r.slug, Some(&crate::web::badge::for_row(Some(r)))))
         }
     };
     page(

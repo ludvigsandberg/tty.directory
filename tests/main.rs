@@ -5,6 +5,7 @@
 mod common;
 
 mod app_pages;
+mod badges;
 mod categories;
 mod client_parity;
 mod findability;

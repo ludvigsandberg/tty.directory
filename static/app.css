@@ -598,6 +598,27 @@ kbd {
 /* The app page has no row to hover: its Copy label is always visible. */
 .connect .cp:not([hidden]) { opacity: 1; pointer-events: auto; }
 
+/* Status badge (D42): a preview and two copy-paste snippets, on the app page and the
+   owner's edit page. The preview box is always 20 px tall, so the image never shifts the
+   layout (its width is set when known). */
+.badge { max-width: 760px; margin: var(--s-24) 0 0; }
+.badge h2 { margin: 0 0 var(--s-4); font-size: var(--t-14); line-height: 20px; font-weight: 600; }
+.badge .quiet a { color: var(--fg-2); }
+.badge-preview { height: 20px; margin: var(--s-12) 0; }
+.badge-preview img { display: block; height: 20px; }
+.snips {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-4) var(--s-16);
+  align-items: baseline;
+  margin: 0;
+}
+.snips dt { color: var(--fg-3); font-size: var(--t-13); }
+.snips dd { min-width: 0; margin: 0; }
+/* No row to hover: Copy is always visible here, like the connect command. */
+.snips .cp:not([hidden]) { opacity: 1; pointer-events: auto; }
+.snips .cmd { max-width: 100%; }
+
 /* ---------- Shortcuts panel ------------------------------------------------ */
 
 .keys {
@@ -900,10 +921,10 @@ input.short { width: 9rem; max-width: 40vw; }
 }
 
 @media (hover: none) {
-  /* Where the line is already 44 px tall (the terminal line) or a list item has its own
-     line for the command ("Try one now"), Copy's 44 px hit area stays inside its own line
-     instead of reaching 12 px into the links above and below. */
-  .term .cp, .trynow .cp { margin: 0; }
+  /* Where the line is already 44 px tall (the terminal line) or a command has its own line
+     ("Try one now", the badge snippets), Copy's 44 px hit area stays inside its own line
+     instead of reaching 12 px into the links (or the next Copy) above and below. */
+  .term .cp, .trynow .cp, .snips .cp { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

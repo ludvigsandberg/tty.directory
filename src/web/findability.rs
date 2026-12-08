@@ -240,6 +240,7 @@ pub fn llms(base: &str, live_count: usize, probe_interval_secs: u64) -> String {
          - [All listings as JSON]({base}/listings.json): one file with every public listing: name, kind, protocol, host, port, connect command, access, status, last_checked_at, uptime and more\n\
          - [Sitemap]({base}/sitemap.xml): one page per listing at {base}/a/<slug>\n\
          - [New listings feed]({base}/feed.atom): Atom\n\
+         - Status badges: {base}/badge/<slug>.svg (an SVG image: up, degraded, down, dormant, with players when reported) and {base}/badge/<slug>.json (shields.io endpoint format); both refresh every 5 minutes\n\
          \n\
          ## Pages\n\
          \n\

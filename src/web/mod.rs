@@ -4,6 +4,8 @@ pub mod account;
 pub mod admin;
 pub mod assets;
 pub mod auth;
+pub mod badge;
+mod badge_widths;
 pub mod chart;
 pub mod claim;
 pub mod findability;
@@ -338,7 +340,8 @@ pub fn router(state: AppState) -> Router {
         .route("/llms.txt", get(llms))
         .route("/listings.json", get(listings_json))
         .route("/static/{*path}", get(static_file))
-        .route("/healthz", get(healthz));
+        .route("/healthz", get(healthz))
+        .route("/badge/{file}", get(badge_file));
     // IndexNow's key file (D40): `/<key>.txt` containing the key. The key is checked to be
     // 8–128 of [A-Za-z0-9-] in config, so it is a safe path segment.
     let routes = match indexnow_key {
@@ -917,6 +920,75 @@ async fn healthz(State(state): State<AppState>) -> Response {
                     .into_response()
             }
         }
+    }
+}
+
+/// `/badge/<slug>.svg` and `/badge/<slug>.json` (D42). Always answers with a badge (200),
+/// never an error page: unknown and non-public slugs get "not listed" (the same answer, so
+/// hidden listings can't be probed), and over the badge rate limit or on a server error a
+/// gray "try later" with a short cache. Rendered from the in-memory listing. Nothing is
+/// logged per request (no IPs, §15); only a counter.
+async fn badge_file(
+    State(state): State<AppState>,
+    auth::ClientIp(ip): auth::ClientIp,
+    Path(file): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    // No session lookup: a badge is the same for everyone (and cached publicly).
+    let (slug, json) = if let Some(s) = file.strip_suffix(".svg") {
+        (s, false)
+    } else if let Some(s) = file.strip_suffix(".json") {
+        (s, true)
+    } else {
+        return not_found(State(state), Viewer(None), headers).await;
+    };
+    crate::metrics::badge_served();
+    let (b, max_age) = if state
+        .limiter
+        .check(rate_limit::Action::Badge, ip, state.rate_now())
+        .is_err()
+    {
+        (badge::try_later(), badge::TRY_LATER_MAX_AGE)
+    } else {
+        match state.listing(now()).await {
+            Ok(rows) => (
+                badge::for_row(rows.iter().find(|r| r.slug == slug)),
+                badge::MAX_AGE,
+            ),
+            Err(e) => {
+                tracing::error!(error = %e, "loading listing for a badge");
+                (badge::try_later(), badge::TRY_LATER_MAX_AGE)
+            }
+        }
+    };
+    let (content_type, body) = if json {
+        ("application/json; charset=utf-8", badge::shields_json(&b))
+    } else {
+        ("image/svg+xml; charset=utf-8", badge::svg(&b))
+    };
+    // A strong ETag from the body: identical badges revalidate with 304.
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(body.as_bytes());
+    let etag = format!(
+        "\"{}\"",
+        digest[..12]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    let not_modified = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim() == etag));
+    let resp_headers = [
+        (header::CONTENT_TYPE, content_type.to_string()),
+        (header::CACHE_CONTROL, format!("public, max-age={max_age}")),
+        (header::ETAG, etag),
+    ];
+    if not_modified {
+        (StatusCode::NOT_MODIFIED, resp_headers).into_response()
+    } else {
+        (StatusCode::OK, resp_headers, body).into_response()
     }
 }
 

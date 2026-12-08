@@ -19,6 +19,7 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.5 — Seed growth to ≥ 100 live listings | **Done, closed 2026-12-06**: 110 rows, all 110 live after a real import with probes. |
 | Design tweak (mono font, `--fg-2` contrast, empty likes, Start here grid, 24 h uptime rule) | **Done** (2026-12-06): Geist Mono applied (D39). |
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
+| M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
 
 ### Launch checklist (open: M9 deploy acceptance, do before launch)
@@ -797,6 +798,85 @@ Screenshots (release build) are in `screenshots/m5/`: `1280-expanded`, `375-expa
 - The category heading's count line and the hidden headings don't update with the 60 s status refresh; they update on the next load. The home lede's numbers still refresh in place.
 - `/?kind=other` stays a filtered home page with the home canonical (`other` has no page, as agreed).
 - `/stats` counts "submitted" by `live_at` within 30 days, imports excluded, like New this week.
+
+## M9.8 — Status badges (D42)
+
+**Acceptance:**
+- every status renders correctly, with players only when fresh;
+- hostile names render inert;
+- hidden and unknown slugs are indistinguishable;
+- the shields JSON shape is right;
+- caching headers and ETag/304 work;
+- over the limit you get `try later`, never a 429;
+- nothing is logged with an IP;
+- white text has ≥ 4.5:1 contrast on every badge color.
+
+**Met. Closed 2026-12-08** after your review.
+
+**Label tweak (your request, at closing):** the label background went from `#2b2d31` to `#3a3b40`, so badges stay distinct on dark pages. Measured (WCAG relative luminance):
+
+| | before `#2b2d31` | after `#3a3b40` |
+|---|---|---|
+| white text on the label | 13.8:1 | 11.2:1 |
+| label vs GitHub dark `#0d1117` | 1.37:1 | 1.69:1 |
+| label vs a white page | 15.2:1 | 11.2:1 |
+
+- A new unit test asserts white text ≥ 4.5:1, ≥ 4.5:1 against white and ≥ 1.6:1 against `#0d1117` (and lighter than before), and ≥ 1.5:1 against every status color, so the two halves stay separate.
+- Not reached on purpose: WCAG's 3:1 for non-text edges against `#0d1117`. A gray that light is almost the gray status color, and "dormant" and "not listed" would turn into one block.
+- The browser check now renders every state on `#ffffff` and on `#0d1117` (instead of our own theme backgrounds); screenshots `badges-light.png` and `badges-dark.png`. 894/894.
+
+Decisions (yours, 2026-12-08): a separate badge bucket of 3600/IP/hour with a gray `try later` (200, max-age 60) when exceeded; `dormant` for dormant listings; `not checked yet` for never-checked apps; darker badge-only shades, with a contrast test.
+
+### Verified
+- fmt and clippy clean; **376 tests pass** (255 unit, 121 integration; 17 new: 6 unit in `web/badge.rs`, 11 in `tests/badges.rs`, plus edit-page assertions in two flow tests).
+- **Statuses** (fixture apps through the real routes, SVG and JSON):
+  - Aardwolf `up · 212 online` (fresh MSSP); Neon Undercity `up` (its 88 players are 5 h old); pixelwar `up` (SSH, D23);
+  - ssh-chat `degraded`, Level 29 `down`, Old Gods `dormant`, nullspace `not checked yet`, an unknown slug `not listed`;
+  - colors per status in both formats.
+  - Unit tests also cover `0` players (`up`, not "0 online"), players with degraded (not shown) and the title text.
+- **Not listed:** hidden, verifying and rejected listings give a byte-identical SVG to a slug that never existed, with no slug or name in it.
+- **Hostile name** (stored raw, to test the output side): no `<script>`, no second `<svg>`, exactly one `<title>`, and the escaped text in the title only. The drawn message is unaffected, and the JSON has no name at all.
+- **SVG shape:**
+  - an `<svg>` root, height 20, `role="img"`;
+  - no `<script>`, `<style>`, `href`, `<image>`, `<foreignObject>`, `url(`, `@import` or event-handler attributes;
+  - the width matches the measured layout;
+  - every message we produce uses only measured characters.
+- **JSON:** exactly `cacheSeconds`, `color` (hex without `#`), `label`, `message`, `schemaVersion: 1`.
+- **Caching:** `public, max-age=300` for the SVG, the JSON and `not listed`. A strong ETag (24 hex digits of SHA-256) gives 304 with an empty body; different badges have different ETags. No `Set-Cookie`, no `Vary: Cookie`, `nosniff` set.
+- **Rate limit** (with a pinned rate-limit clock: 3600 requests take seconds, and a real clock refills one token per second): 3600 badges, then `try later` as SVG and JSON with 200 and `max-age=60`. `/listings.json` still answers (its own bucket).
+- **Privacy:** badge requests carrying a client address (203.0.113.77) were run with a TRACE-level log capture; the address never appears. The handler does no session lookup and logs nothing per request; `counters (last 5 min)` gains `badges=`.
+- **Contrast** (computed in a test): white on `#3a3b40` (label; `#2b2d31` before the tweak), `#2f7d4f` (up), `#8a5f12` (degraded), `#b23b31` (down) and `#62666e` (gray) are all ≥ 4.5:1. The site's `#a8761c` is asserted to fail, which is why the badge has its own shade.
+- **Pages:**
+  - The app page Badge section has the preview at its exact size, with the served title as alt text, plus the Markdown and HTML snippets (exact text) and the JSON link.
+  - The owner's edit page shows the section for a live listing (preview in a fixed 20 px box), and not for a verifying one.
+  - `/about` has a "Status badges" section; `llms.txt` lists both URLs.
+- **Browser check 894/894:**
+  - The preview loads at its declared size (194×20) at 1280/768/375 in light and dark, with no overflow.
+  - All 7 states render as `<img>` on light and dark pages; screenshots `badges-{light,dark}.png`.
+  - Small phones (320/340/360) caught overlapping Copy tap areas between the two snippet rows; fixed as in "Try one now".
+  - The WCAG 2.5.3 audit covers the snippet buttons too.
+- **Lighthouse** on `/a/aardwolf`: 100/100/100/100 on mobile and desktop, CLS 0, no failing audits.
+
+### What exists
+- `src/web/badge.rs`: `for_row`, `not_listed`, `try_later`, `svg`, `shields_json`, `width`, `section` (the Badge section), and the colors.
+- `src/web/badge_widths.rs`: generated by `scripts/measure_badge_font.mjs` (Verdana 11 px per character, Geist Mono 11 px advance). The table is `#[rustfmt::skip]`, so regenerating gives a byte-identical file (checked).
+- Route `GET /badge/{file}` (`.svg` / `.json`; any other name is the normal 404 page).
+- `rate_limit::Action::Badge` (`BADGE_PER_HOUR` = 3600) and `metrics::badge_served`.
+- The Badge section on `/a/<slug>` and on `/a/<slug>/edit` (live and dormant only); CSS `.badge`, `.badge-preview`, `.snips`.
+- `/about` "Status badges"; the `llms.txt` line; SPEC §12.1, §14.3, §21 (M9.8), D42; README dev tools.
+- No new crates (the ETag uses `sha2`, already a dependency).
+
+### Assumptions
+- `up · N online` only when N > 0; with 0 the badge says `up`.
+- Players are shown only with `up`, never with `degraded`.
+- The badge title uses the name after `clean_line`, cut at 80 characters.
+- The label sits on a neutral gray (`#3a3b40`), square corners, no gradient (our design rules); shields.io styles are available through the JSON.
+- The edit page preview has no width attribute (the page has no listing row); its box is a fixed 20 px tall, so nothing shifts.
+- Any file name under `/badge/` other than `.svg`/`.json` is the normal 404 page (it isn't a slug question).
+
+### Known gaps
+- **The badge fonts are system fonts.** An `<img>` can't use our web fonts: the label shows in the viewer's monospace font and the message in Verdana or similar, with `textLength` keeping the layout exact. That's why the preview differs slightly from the site's typography.
+- **GitHub's image proxy (camo) caches on its own terms.** In READMEs a badge can lag a status change by more than our 5 minutes. That's outside our control.
 
 ## Pre-launch fixes (your list, 2026-12-07, after closing M9.7)
 

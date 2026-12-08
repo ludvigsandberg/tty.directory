@@ -972,6 +972,30 @@ async fn edit_rules() {
     )
     .await;
 
+    // A verifying submission's edit page has no badge (it would only say "not listed").
+    let port2 = ssh_server().await; // its own endpoint (dedupe refuses a second listing)
+    let other =
+        submission_id(&submit(&h, &s, ssh_app("Pending", "127.0.0.1", port2, &s.csrf)).await);
+    let pending: String = sqlx::query_scalar("SELECT slug FROM apps WHERE id = ?")
+        .bind(other)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    let p = send(
+        &h,
+        "GET",
+        &format!("/a/{pending}/edit"),
+        Some(&s.cookie),
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(p.status, StatusCode::OK);
+    assert!(
+        !p.body.contains("<section class=\"badge\""),
+        "no badge before the listing is public"
+    );
+
     // The form is prefilled.
     let f = send(&h, "GET", "/a/editable/edit", Some(&s.cookie), None, &[]).await;
     assert!(f.body.contains("value=\"Editable\"") && f.body.contains(&format!("value=\"{port}\"")));
@@ -1408,6 +1432,20 @@ async fn owner_controls() {
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("Owner settings"));
     assert!(page.body.contains("Verified owner: @octo (dns)"));
+    // D42: a live listing's edit page has the Badge section (preview in a fixed 20 px box,
+    // snippets linking to the app page).
+    assert!(
+        page.body.contains("<section class=\"badge\""),
+        "badge section"
+    );
+    assert!(
+        page.body
+            .contains("<img src=\"/badge/x.svg\" alt=\"tty.directory status\" height=\"20\">")
+    );
+    assert!(
+        page.body
+            .contains("/badge/x.svg)](http://localhost:8080/a/x)")
+    );
     assert!(page.body.contains(
         "Publish your verification on the new address first, or you&#39;ll lose verified ownership."
     ) || page.body.contains(

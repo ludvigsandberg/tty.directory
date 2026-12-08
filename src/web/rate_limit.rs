@@ -25,12 +25,17 @@ pub enum Action {
     Verify,
     /// `/listings.json` downloads per IP (D35).
     Export,
+    /// Status badges per IP (D42). Their own, much larger bucket: GitHub's image proxy and
+    /// shields.io fetch badges for every visitor of every README from a few addresses.
+    Badge,
 }
 
 /// §9.1: verify attempts per claim per hour.
 pub const VERIFY_PER_HOUR: u32 = 10;
 /// D35: `/listings.json` downloads per IP per hour. The file changes at most every minute.
 pub const EXPORT_PER_HOUR: u32 = 60;
+/// D42: badge requests per IP per hour (rendered from memory, so this only stops abuse).
+pub const BADGE_PER_HOUR: u32 = 3600;
 
 impl Action {
     fn per_hour(self, l: &Limits) -> u32 {
@@ -40,6 +45,7 @@ impl Action {
             Action::Login => l.login_per_hour,
             Action::Verify => VERIFY_PER_HOUR,
             Action::Export => EXPORT_PER_HOUR,
+            Action::Badge => BADGE_PER_HOUR,
         }
     }
 }

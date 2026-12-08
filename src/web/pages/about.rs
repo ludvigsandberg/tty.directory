@@ -92,6 +92,14 @@ pub fn about(site: Site<'_>, config: &Config, live_count: usize) -> Markup {
                 "; every listing says when it was last checked, so quote status with that time. "
                 "AI tools can start at " a href="/llms.txt" { "/llms.txt" } "."
             }
+            h2 #badges { "Status badges" }
+            p {
+                "Every listing has a small status badge for READMEs and websites, at "
+                code { "/badge/<slug>.svg" } " (and as shields.io endpoint JSON at "
+                code { "/badge/<slug>.json" } "). It shows whether the app is up, with the "
+                "number of players when the server reports it, and links back to the listing. "
+                "Each app page has copy-paste snippets."
+            }
             p { "No ads, no tracking, no third-party scripts. Contact " (contact(config)) "." }
         },
     )
