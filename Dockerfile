@@ -17,6 +17,10 @@ RUN mkdir -p src tests \
  && cargo build --release --locked \
  && rm -rf src tests
 
+# `ttyd --version`: docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) …
+ARG GIT_COMMIT=unknown
+ENV TTYD_GIT_COMMIT=$GIT_COMMIT
+COPY build.rs ./
 COPY src src
 COPY migrations migrations
 COPY static static

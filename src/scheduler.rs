@@ -551,7 +551,15 @@ mod tests {
                 state_of(&pool, b).await.0,
                 state_of(&pool, c).await.0,
             ];
-            if states.iter().all(|s| s != "verifying") || Instant::now() > deadline {
+            // The daily aggregation (asserted below) runs 1.5 s after the start, which can be
+            // later than the last verdict: Linux refuses a closed port at once.
+            let aggregated: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM daily_uptime")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            if (states.iter().all(|s| s != "verifying") && aggregated > 0)
+                || Instant::now() > deadline
+            {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;

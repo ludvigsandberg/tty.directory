@@ -30,12 +30,12 @@ In order for the **systemd** install (your choice), following only the README.
   - `tty.directory` A/AAAA, `www` CNAME, `probe.tty.directory` A/AAAA;
   - at the VPS provider, the PTR of the VPS addresses set to `probe.tty.directory`, and it resolves back.
   - Do this first: it can take hours to propagate.
-- [ ] **2. Move the VPS's own sshd to port 2200** (README step 1), with your provider's web console open. Don't continue until `ssh -p 2200` works from a second terminal.
+- [ ] **2. Move the VPS's own sshd to port 2200** (README step 1), with your provider's web console open. Check the mode first (`systemctl is-active ssh.socket`): on Ubuntu 22.10+ (incl. 24.04) the port changes only with `systemctl daemon-reload && systemctl restart ssh.socket`. Don't continue until `ss -tlnp` shows 2200 and `ssh -p 2200` works from a second terminal. After dropping 22, `ss -tlnp` must show only 2200.
 - [ ] **3. Secrets** (README step 2):
   - a production GitHub OAuth app (callback `https://tty.directory/auth/github/callback`);
   - `TTYD_SESSION_KEY` (`openssl rand -hex 64`), `TTYD_ADMIN_GITHUB_IDS`, `TTYD_ADMIN_CONTACT`, `TTYD_SELF_IPS`, and `TTYD_INDEXNOW_KEY` (`openssl rand -hex 16`);
   - all in `/etc/ttyd/env`, `chmod 600`.
-- [ ] **4. Install with systemd** (README step 3): build and install the binary, user, unit files, Caddyfile; `ttyd init`, then `ttyd import /usr/share/ttyd/seed/sample.csv`, then `systemctl enable --now ttyd`. `systemctl status ttyd` should be active.
+- [ ] **4. Release and install** (README "Releasing", then step 3): push, tag `v0.1.0`, and wait for the Release workflow (the first run ever, so watch it); on the server `update.sh 0.1.0`, then the user, settings and Caddyfile; `ttyd --version` shows the tagged commit. Then `ttyd init`, then `ttyd import /usr/share/ttyd/seed/sample.csv`, then `systemctl enable --now ttyd`. `systemctl status ttyd` should be active.
 - [ ] **5. The missing-database stop**, checked once:
   - Run `sudo systemctl edit ttyd`, add `[Service]` / `Environment=TTYD_DB_PATH=/var/lib/ttyd/nope.sqlite`, then `sudo systemctl restart ttyd`.
   - `systemctl status ttyd` must show **failed** (not restarting), with `database not found at /var/lib/ttyd/nope.sqlite; run `ttyd init` for a first deploy` and exit status 78.
@@ -798,6 +798,37 @@ Screenshots (release build) are in `screenshots/m5/`: `1280-expanded`, `375-expa
 - The category heading's count line and the hidden headings don't update with the 60 s status refresh; they update on the next load. The home lede's numbers still refresh in place.
 - `/?kind=other` stays a filtered home page with the home canonical (`other` has no page, as agreed).
 - `/stats` counts "submitted" by `live_at` within 30 days, imports excluded, like New this week.
+
+## Release builds via GitHub Actions (D43, your request, 2026-12-13)
+
+### What exists
+- `.github/workflows/ci.yml`: fmt, clippy, tests (cached dependencies) and the `update.sh` tests, on every branch push and PR.
+- `.github/workflows/release.yml`: on a tag `v*`, CI, then native builds on `ubuntu-22.04-arm` and `ubuntu-22.04`, the test suite on ARM64, `deploy/smoke.sh` (starts the binary: SQLite, ring, web, ssh, telnet), `deploy/package.sh` (tarball, checksum, glibc ≤ 2.35), and a GitHub Release.
+- `deploy/update.sh <version>` and `deploy/tests/update_test.sh`.
+- `build.rs`: `ttyd --version` prints e.g. `ttyd 0.1.0 (43a09d6)`. Docker takes the commit as a build argument.
+- `.gitattributes`: LF everywhere (shell scripts, and the exact bytes sqlx checksums in migrations).
+- README: install and upgrade through releases, the token, "Releasing", and building from source as the alternative.
+- No new crates.
+
+### Decisions and findings
+- **Native ARM runners apply.** The repository is public, where they are free; since January 2026 they also work in private ones (counted against the plan's minutes). No cross-compiling.
+- **GitHub retires both `ubuntu-22.04` images on 2027-04-17**, with planned failures from 2027-03-23. How to switch is at the top of `release.yml`.
+- **Rollback also restores the database after a migration** (beyond the request): sqlx refuses a database with migrations the binary doesn't know, so the old binary alone wouldn't start. The migrated file is kept aside.
+- **Rollback restores the unit files too**, and runs on Ctrl-C or a lost SSH connection.
+- **The suite had never run on Linux; two tests failed there**, always, because Linux refuses a closed port at once while Windows takes ~2 s. Both relied on that delay and now wait for the condition they need; no assertion was loosened:
+  - `verifying_apps_go_live_or_get_rejected` stopped before the daily aggregation it checks;
+  - `closed_port_is_rejected_with_a_readable_reason` resubmitted within the same second as the old failures (rounds are tracked in whole seconds; real checks are minutes apart).
+
+### Verified
+- Windows and Linux (Debian 12 container): fmt, clippy, **378 tests** (256 unit, 122 integration).
+- `update_test.sh`: 15 scenarios, among them checksum mismatch, unhealthy release, rollback after a migration, interruption, wrong architecture, private repository and token handling. Sabotaging the script (no checksum comparison, no rollback, no database restore, unit files not restored, token in the arguments) fails the matching tests each time.
+- **End to end with real binaries**, built on Ubuntu 22.04, on Ubuntu 24.04 with real systemd and the real unit (no network, a local stand-in for GitHub's API): first install; a release that migrates and then fails `/healthz` (rolled back in 35 s, data intact); a tampered download; a good upgrade with a migration (3 s).
+  - It found a bug the stubbed tests had missed: without a `backups/` directory (every new server), the script stopped silently before updating. Fixed, with a test, and unexpected errors are now always reported.
+- shellcheck and actionlint are clean.
+
+### Not verified
+- **The workflows have never run on GitHub**, and nothing has been built for ARM64 yet. The first push and the first tag are the real test.
+- A download from the real GitHub API, with or without a token.
 
 ## M9.8 — Status badges (D42)
 

@@ -1,0 +1,48 @@
+# fmt, clippy, tests and the deploy-script tests, on every branch push and pull request.
+# The release workflow calls this too, so nothing is released that doesn't pass.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned: a new stable clippy must not break the build on its own. Also in release.yml.
+  RUST_VERSION: "1.94.1"
+
+jobs:
+  rust:
+    name: fmt, clippy, test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST_VERSION"
+      # Third-party action, so pinned to a commit (v2.9.3).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      # Node is on the runner image (the client/server parity test needs it).
+      - run: cargo test --locked
+
+  deploy-scripts:
+    name: update.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: shellcheck deploy/update.sh deploy/package.sh deploy/smoke.sh deploy/tests/update_test.sh
+      - run: bash deploy/tests/update_test.sh

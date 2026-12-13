@@ -17,7 +17,10 @@ networks:
 
 services:
   ttyd:
-    build: ..
+    build:
+      context: ..
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}   # for `ttyd --version`
     image: ttyd:latest
     # At most 3 restarts after a failing exit, so a missing database ("database not found",
     # exit 78; first deploy: `ttyd init`) stops instead of looping. Check after a reboot

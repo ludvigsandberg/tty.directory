@@ -12,7 +12,7 @@ website and as read-only `ssh` and `telnet` interfaces. One Rust binary, SQLite.
   [first data](#4-first-data-and-checks), [monitoring](#5-uptime-monitoring),
   [search engines](#6-search-engines)
 - [Backups and restore](#backups-and-restore)
-- [Upgrading](#upgrading), [logs](#logs), [performance check](#performance-check)
+- [Upgrading](#upgrading), [releasing](#releasing), [building from source](#building-from-source-instead), [logs](#logs), [performance check](#performance-check)
 - [Configuration reference](#configuration-reference), [troubleshooting](#troubleshooting)
 
 ---
@@ -52,6 +52,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+GitHub Actions runs the same three on every push and pull request (`.github/workflows/ci.yml`),
+plus the tests of `deploy/update.sh` (`bash deploy/tests/update_test.sh`, Linux).
+
 Dev-only tools (not shipped): `node scripts/browser_check.mjs <url> [out]` (headless Edge or
 Chrome; screenshots to `out`, or to a new temp dir), `node scripts/make_og_image.mjs static/og.png`,
 `scripts/check_fonts.py`, `node scripts/measure_badge_font.mjs > src/web/badge_widths.rs` (status
@@ -71,8 +74,8 @@ rest of this guide shows systemd commands, with Docker variants noted.
 
 ### Before you start
 
-- A VPS with a public IPv4 (and ideally IPv6) address, Debian 12 or Ubuntu 24.04, 1 GB RAM
-  is plenty. Root or sudo access, and **console access from your provider** (in case you
+- A VPS (ARM64 or x86-64) with a public IPv4 (and ideally IPv6) address, Debian 12 or Ubuntu
+  22.04+, 1 GB RAM is plenty. Root or sudo access, and **console access from your provider** (in case you
   lock yourself out of SSH; see step 1).
 - The domain `tty.directory` (or yours) with DNS you control.
 - An S3-compatible bucket for backups (Backblaze B2, Cloudflare R2, AWS S3, Wasabi,
@@ -93,29 +96,57 @@ DNS records:
 tty.directory serves `ssh tty.directory` on port 22, so the VPS's own SSH server must move
 **first**. Do it carefully: a mistake here locks you out.
 
-```sh
-# a. Allow the new port in the firewall BEFORE changing anything.
-sudo ufw allow 2200/tcp          # if you use ufw; or your provider's firewall
+a. **Find out who owns the port**, because it decides how a port change is applied:
 
-# b. Make sshd listen on 2200 as well as 22 (keep 22 for now).
-echo -e 'Port 22\nPort 2200' | sudo tee /etc/ssh/sshd_config.d/10-port.conf
-sudo sshd -t && sudo systemctl restart ssh    # "sshd" on some systems
+```sh
+systemctl is-active ssh.socket
 ```
 
-c. **Keep your current session open.** From your computer, open a *second* session:
+| Answer | Mode | Apply a port change with |
+|---|---|---|
+| `active` | Socket activation (Ubuntu 22.10 and later, incl. 24.04): systemd holds the port, so restarting `ssh` does **not** change it | `sudo systemctl daemon-reload && sudo systemctl restart ssh.socket` |
+| `inactive` (or anything else) | Classic (Debian 12, older Ubuntu): sshd holds the port | `sudo systemctl restart ssh` |
+
+```sh
+# b. Allow the new port in the firewall BEFORE changing anything.
+sudo ufw allow 2200/tcp          # if you use ufw; or your provider's firewall
+
+# c. Listen on 2200 as well as 22 (keep 22 for now).
+printf 'Port 22\nPort 2200\n' | sudo tee /etc/ssh/sshd_config.d/10-port.conf
+
+# Check the config, then apply it the way this server needs (the table above).
+sudo sshd -t && if systemctl is-active --quiet ssh.socket; then
+  sudo systemctl daemon-reload && sudo systemctl restart ssh.socket
+else
+  sudo systemctl restart ssh
+fi
+
+# Verify: both :22 and :2200 must be listed (held by "systemd" and/or "sshd").
+sudo ss -tlnp | grep -E ':(22|2200)\b'
+```
+
+d. **Keep your current session open.** From your computer, open a *second* session:
 `ssh -p 2200 you@your-vps`. Only continue if it works.
 
 ```sh
-# d. Now drop port 22 from sshd.
+# e. Now drop port 22.
 echo 'Port 2200' | sudo tee /etc/ssh/sshd_config.d/10-port.conf
-sudo sshd -t && sudo systemctl restart ssh
-# Ubuntu 24.04 uses socket activation: also run
-#   sudo systemctl daemon-reload && sudo systemctl restart ssh.socket
+
+# Check and apply, as before.
+sudo sshd -t && if systemctl is-active --quiet ssh.socket; then
+  sudo systemctl daemon-reload && sudo systemctl restart ssh.socket
+else
+  sudo systemctl restart ssh
+fi
+
+# Verify: only :2200 may be listed. If :22 is still there, tty.directory can't start.
+sudo ss -tlnp | grep -E ':(22|2200)\b'
 ```
 
-e. Test again from a third terminal: `ssh -p 2200 you@your-vps`. Put `Port 2200` in your
-local `~/.ssh/config` for this host. If anything fails, use your provider's web console to
-undo `/etc/ssh/sshd_config.d/10-port.conf`.
+f. Test again from a third terminal: `ssh -p 2200 you@your-vps`. Put `Port 2200` in your
+local `~/.ssh/config` for this host. If anything fails, use your provider's web console:
+`sudo rm /etc/ssh/sshd_config.d/10-port.conf`, then apply it with the command for your mode
+from the table.
 
 Open the public ports: `sudo ufw allow 22/tcp && sudo ufw allow 23/tcp && sudo ufw allow 80,443/tcp && sudo ufw allow 443/udp`.
 
@@ -132,32 +163,56 @@ commit it.
 
 ### 3. Deploy with systemd (recommended)
 
-```sh
-# Build on the server (or copy a release binary built elsewhere for the same CPU).
-sudo apt install -y build-essential curl git caddy rclone
-curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
-git clone https://github.com/<you>/tty.directory && cd tty.directory
-cargo build --release --locked
-sudo install -m 755 target/release/ttyd /usr/local/bin/ttyd
+Releases are built by GitHub Actions and installed with `deploy/update.sh`, which picks the
+right binary for the server (ARM64 or x86-64), checks its SHA-256 and installs it. **The
+server needs no Rust toolchain**, compiler or clone of the repository. It needs Ubuntu 22.04+
+or Debian 12 (glibc 2.35 or newer). If there's no release yet, [make one](#releasing) first.
 
+```sh
+sudo apt install -y curl caddy rclone
+
+# Download the install script from the release's tag, then run it.
+V=0.1.0
+curl -fsSLO "https://raw.githubusercontent.com/ludvigsandberg/tty.directory/v$V/deploy/update.sh"
+sudo bash update.sh "$V"        # "Installed, not started": there is no database yet
+ttyd --version                  # e.g. ttyd 0.1.0 (43a09d6)
+
+# Settings. The examples are now in /usr/share/ttyd/deploy.
 sudo useradd --system --home /var/lib/ttyd --shell /usr/sbin/nologin ttyd
 sudo mkdir -p /etc/ttyd
-sudo install -m 600 deploy/ttyd.env.example /etc/ttyd/env      # then edit it (step 2)
+sudo install -m 600 /usr/share/ttyd/deploy/ttyd.env.example /etc/ttyd/env
 echo 'TTYD_TRUSTED_PROXIES=127.0.0.1' | sudo tee -a /etc/ttyd/env
-sudo install -m 644 deploy/systemd/*.service deploy/systemd/*.timer /etc/systemd/system/
-sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
-sudo systemctl daemon-reload
+sudo nano /etc/ttyd/env         # fill in (step 2)
+sudo install -m 644 /usr/share/ttyd/deploy/Caddyfile /etc/caddy/Caddyfile
 
 # First deploy only: create the database, then import the seed.
 sudo install -d -o ttyd -g ttyd -m 750 /var/lib/ttyd
 sudo -u ttyd env TTYD_ENV=prod TTYD_DB_PATH=/var/lib/ttyd/ttyd.sqlite ttyd init
-sudo install -D -m 644 seed/sample.csv /usr/share/ttyd/seed/sample.csv
 sudo -u ttyd env TTYD_ENV=prod TTYD_DB_PATH=/var/lib/ttyd/ttyd.sqlite ttyd import /usr/share/ttyd/seed/sample.csv
 
 sudo systemctl enable --now ttyd       # applies any pending migrations on start
 sudo systemctl reload caddy
 systemctl status ttyd --no-pager && journalctl -u ttyd -n 30 --no-pager
 ```
+
+**If the repository is private**, the server needs a read-only token (a public one needs
+none; skip this):
+
+1. On GitHub: Settings → Developer settings → Personal access tokens → **Fine-grained
+   tokens** → Generate new token.
+2. Repository access: **Only select repositories** → this repository only. Permissions →
+   Repository permissions → **Contents: Read-only**. Nothing else (Metadata: Read-only is
+   added by itself). Pick an expiry date and note it: updates fail when the token expires.
+3. On the server, store it so that only root can read it:
+
+   ```sh
+   sudo install -d /etc/ttyd && sudo install -m 600 /dev/null /etc/ttyd/github-token
+   sudo nano /etc/ttyd/github-token      # paste the token, save
+   ```
+
+`update.sh` uses that file by itself, and refuses to run if others can read it. The script
+itself can't be fetched with a plain `curl` either in that case; copy it from your computer:
+`scp -P 2200 deploy/update.sh you@your-vps:`.
 
 The unit runs as user `ttyd` with only `CAP_NET_BIND_SERVICE` (for ports 22/23) and a
 locked-down filesystem: it can write only `/var/lib/ttyd`. `enable` makes it start at boot.
@@ -183,7 +238,7 @@ sudo cp ttyd.env.example ttyd.env && sudo cp litestream.env.example litestream.e
 sudo chmod 600 ttyd.env litestream.env
 sudo nano ttyd.env litestream.env          # fill in (step 2 and "Backups")
 sudo mkdir -p data && sudo chown 10001:10001 data   # the app's unprivileged user
-sudo docker compose build
+sudo GIT_COMMIT=$(git rev-parse HEAD) docker compose build
 sudo docker compose run --rm ttyd init      # creates /data/ttyd.sqlite; refuses if one exists
 sudo docker compose run --rm ttyd import /usr/share/ttyd/seed/sample.csv
 sudo docker compose up -d
@@ -348,36 +403,89 @@ kill %1
 
 ## Upgrading
 
-systemd (recommended):
+systemd (recommended): [tag a release](#releasing), then on the server:
 
 ```sh
-cd ~/tty.directory && git pull && cargo build --release --locked
-sudo install -m 755 target/release/ttyd /usr/local/bin/ttyd
-# Unit files can change between releases (e.g. RestartPreventExitStatus=78): reinstall them.
-sudo install -m 644 deploy/systemd/*.service deploy/systemd/*.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl restart ttyd
-journalctl -u ttyd -n 30 --no-pager      # any pre-migration backup, then "web listening"
+sudo bash /usr/share/ttyd/deploy/update.sh 0.2.0
 ```
+
+It downloads and verifies the release, checks that the new binary runs on this server, keeps
+the old one as `/usr/local/bin/ttyd.prev`, installs the binary and the unit files, restarts
+`ttyd` and waits up to 30 seconds for `/healthz`. It prints the old and the new version.
+
+**If the new version doesn't become healthy, it rolls back by itself** and exits non-zero: the
+previous binary and unit files return, and `ttyd` is started again. If the release had also
+migrated the database, the [pre-migration backup](#migrations) is put back too, because an
+older `ttyd` refuses a newer database. The migrated file stays as
+`/var/lib/ttyd/ttyd.sqlite.failed-<time>`: anything written in those seconds is only there.
+Delete it (with its `-wal` and `-shm`) within 30 days, the `/privacy` promise. See why it
+failed with `journalctl -u ttyd -n 100`.
+
+The checksum protects against a broken download. It is published next to the file, so it
+doesn't protect against someone who controls the GitHub repository.
 
 Docker Compose (alternative):
 
 ```sh
-cd /opt/ttyd && sudo git pull && cd deploy && sudo docker compose build && sudo docker compose up -d
+cd /opt/ttyd && sudo git pull && cd deploy && sudo GIT_COMMIT=$(git rev-parse HEAD) docker compose build && sudo docker compose up -d
 ```
 
 Upgrades never use `ttyd init` (it refuses an existing database anyway); in production
 `serve` and `migrate` work only on an existing database.
+
+### Migrations
 
 Migrations run automatically on start (`ttyd serve`) and with `ttyd migrate`. **Before
 applying any pending migration, `ttyd` writes a checked snapshot** to
 `backups/pre-migrate-<version>-<UTC time>.sqlite` next to the database (the same
 `VACUUM INTO` + `PRAGMA integrity_check` as `ttyd backup`). If that snapshot can't be written,
 `ttyd` refuses to migrate and doesn't start: fix the cause (usually disk space or permissions
-on the data directory) and start again. To undo a migration, stop `ttyd`, restore that file as
-in [Restore](#restore), and run the previous release.
+on the data directory) and start again. To undo a migration by hand later, stop `ttyd`, restore
+that file as in [Restore](#restore), and run the previous release.
 
 Pre-migration snapshots are deleted after 30 days by the nightly `ttyd backup` run (the
 `/privacy` promise). A brand-new database has nothing to back up, so none is written.
+
+### Releasing
+
+On your computer, with everything committed and pushed:
+
+```sh
+# 1. Set the new version in Cargo.toml, then update Cargo.lock and commit both.
+#    (The first release is the 0.1.0 already in Cargo.toml: skip to 2.)
+cargo check && git commit -am "Release 0.2.0" && git push
+# 2. Tag it. The tag must be "v" plus the version in Cargo.toml.
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The Release workflow (`.github/workflows/release.yml`) runs the same checks as CI, builds
+natively for ARM64 and x86-64 on Ubuntu 22.04, runs the test suite on ARM64 too, starts each
+binary once, and publishes a GitHub Release with
+`ttyd-<version>-{aarch64,x86_64}-linux.tar.gz` and their `.sha256` files. Follow it under the
+repository's Actions tab. If it fails, nothing is published.
+
+GitHub removes its Ubuntu 22.04 runners on **17 April 2027** (with planned failures from 23
+March). Before then, switch the two runners as described at the top of `release.yml`.
+
+### Building from source instead
+
+You can build on the server or any Linux machine with the same CPU type and the same or an
+older distribution. It needs Rust and, for the release build, a few GB of disk and memory.
+
+```sh
+sudo apt install -y build-essential curl git
+curl https://sh.rustup.rs -sSf | sh -s -- -y && . ~/.cargo/env
+git clone https://github.com/ludvigsandberg/tty.directory && cd tty.directory   # later: git pull
+cargo build --release --locked
+sudo install -m 755 target/release/ttyd /usr/local/bin/ttyd
+sudo install -m 644 deploy/systemd/*.service deploy/systemd/*.timer /etc/systemd/system/
+sudo install -D -m 644 -t /usr/share/ttyd/deploy deploy/Caddyfile deploy/*.example deploy/*.yml deploy/update.sh
+sudo install -D -m 644 seed/sample.csv /usr/share/ttyd/seed/sample.csv
+sudo systemctl daemon-reload
+```
+
+For a first install, continue in step 3 at "Settings". For an upgrade,
+`sudo systemctl restart ttyd`; there is no automatic rollback this way.
 
 ## Logs
 
@@ -442,7 +550,9 @@ Litestream reads `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY`,
 
 - **`missing required configuration in prod: …`**: a required variable is empty in the
   settings file.
-- **Port 22 already in use**: the VPS's own sshd still listens there (step 1).
+- **Port 22 already in use**: the VPS's own sshd still listens there (step 1). Check with
+  `sudo ss -tlnp | grep ':22\b'`; if it's held by `systemd`, the server uses socket
+  activation and needs `sudo systemctl daemon-reload && sudo systemctl restart ssh.socket`.
 - **Logging in fails with "That didn't work"**: the site was opened at an address other than
   `TTYD_BASE_URL`, or the GitHub app's callback URL doesn't match.
 - **Everyone shares one rate limit**: `TTYD_TRUSTED_PROXIES` doesn't name your proxy, so all

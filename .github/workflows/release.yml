@@ -1,0 +1,96 @@
+# Pushing a tag v* builds ttyd for ARM64 and x86-64 Linux and publishes a GitHub Release:
+#
+#   ttyd-<version>-aarch64-linux.tar.gz   + .sha256
+#   ttyd-<version>-x86_64-linux.tar.gz    + .sha256
+#
+# Servers install it with deploy/update.sh <version>. The tag must match Cargo.toml.
+#
+# Runners: native, on Ubuntu 22.04 (glibc 2.35), so the binaries run on 22.04 and later.
+# GitHub removes the ubuntu-22.04 images on 2027-04-17 (brownouts from 2027-03-23). Before
+# then, change both runners to ubuntu-24.04 / ubuntu-24.04-arm: the binaries then need
+# Ubuntu 24.04+ (raise MAX_GLIBC to 2.39), or keep 22.04 with `container: ubuntu:22.04`.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.94.1"
+  # The newest glibc the binaries may need; deploy/package.sh fails the build above it.
+  MAX_GLIBC: "2.35"
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: build ${{ matrix.arch }}
+    needs: ci
+    strategy:
+      matrix:
+        include:
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+          - arch: x86_64
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      # No cache on purpose: release binaries are built from scratch.
+      - run: cargo build --release --locked
+      # The suite also runs on ARM, the server's architecture (CI runs it on x86-64).
+      - name: Tests on ARM64
+        if: matrix.arch == 'aarch64'
+        run: cargo test --locked
+      - name: Start the binary (SQLite, ring, web, ssh, telnet)
+        run: bash deploy/smoke.sh target/release/ttyd
+      - name: Package
+        run: bash deploy/package.sh target/release/ttyd "$VERSION" "${{ matrix.arch }}" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ttyd-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify the checksums and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist && sha256sum --check ./*.sha256
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          # All assets go up with the release, so it never exists half-filled.
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $prerelease \
+            --title "$GITHUB_REF_NAME" ttyd-*

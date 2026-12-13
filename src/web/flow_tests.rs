@@ -676,6 +676,11 @@ async fn closed_port_is_rejected_with_a_readable_reason() {
     let own = send(&h, "GET", "/a/nobody-home", Some(&s.cookie), None, &[]).await;
     assert!(own.body.contains("Only you can see this"));
 
+    // Rounds are tracked in whole seconds (`checked_at >= verify_started_at`). With checks
+    // 200 ms apart here instead of minutes, the old failures would count towards a new round
+    // started in the same second, so let the second pass.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+
     // Fix the port and resubmit: a new round, and it goes live.
     let good = ssh_server().await;
     let r = send(

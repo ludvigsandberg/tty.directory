@@ -284,3 +284,20 @@ fn serve_warns_loudly_about_an_empty_database() {
     let _ = child.wait();
     assert!(warned, "no warning on stderr:\n{}", seen.join("\n"));
 }
+
+#[test]
+fn version_has_the_release_and_the_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let o = ttyd(dir.path(), &[], &["--version"]);
+    assert!(o.status.success());
+    let out = String::from_utf8(o.stdout).unwrap();
+    // "ttyd 0.1.0 (43a09d6)": deploy/update.sh relies on this shape.
+    let commit = out
+        .strip_prefix(concat!("ttyd ", env!("CARGO_PKG_VERSION"), " ("))
+        .and_then(|r| r.strip_suffix(")\n"))
+        .unwrap_or_else(|| panic!("{out:?}"));
+    assert!(
+        commit == "unknown" || (commit.len() == 7 && commit.chars().all(|c| c.is_ascii_hexdigit())),
+        "{commit}"
+    );
+}

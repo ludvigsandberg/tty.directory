@@ -12,7 +12,7 @@ use ttyd::net_guard::{Guard, SystemResolver};
 #[derive(Parser)]
 #[command(
     name = "ttyd",
-    version,
+    version = env!("TTYD_VERSION"),
     about = "tty.directory: every live app you can ssh or telnet into"
 )]
 struct Cli {

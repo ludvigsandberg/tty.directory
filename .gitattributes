@@ -1,2 +1,4 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# LF everywhere, on every platform: shell scripts must run on Linux as checked out, and sqlx
+# checksums the migration files' exact bytes, so a CRLF checkout would build a binary that
+# refuses databases migrated by an LF one.
+* text=auto eol=lf
