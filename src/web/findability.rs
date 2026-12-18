@@ -241,12 +241,14 @@ pub fn llms(base: &str, live_count: usize, probe_interval_secs: u64) -> String {
          - [Sitemap]({base}/sitemap.xml): one page per listing at {base}/a/<slug>\n\
          - [New listings feed]({base}/feed.atom): Atom\n\
          - Status badges: {base}/badge/<slug>.svg (an SVG image: up, degraded, down, dormant, with players when reported) and {base}/badge/<slug>.json (shields.io endpoint format); both refresh every 5 minutes\n\
+         - History of one listing: {base}/a/<slug>/history.json?range=24h|7d|30d|1y|all: uptime per period (hourly for 24h, 6-hourly for 7d, daily, weekly or monthly beyond) and, for servers that report them, player counts (every sample up to 30 days, daily figures beyond); CC BY 4.0\n\
+         - History of the directory: {base}/stats/history.json?range=24h|7d|30d|1y|all: people online (counted from servers that report player numbers, with how many did) and live apps over time; CC BY 4.0\n\
          \n\
          ## Pages\n\
          \n\
          - [The directory]({base}/): searchable list with filters\n\
          - [MUDs]({base}/muds), [BBSes]({base}/bbs), [Terminal apps]({base}/apps), [Pubnixes]({base}/pubnix): the directory by kind\n\
-         - [Stats]({base}/stats): how many apps are live and up, and how many people are online\n\
+         - [Stats]({base}/stats): how many apps are live and up, and how many people are online, now and over time\n\
          - [Guides]({base}/guides): short newcomer guides to MUDs, BBSes, pubnixes and SSH apps (CC BY 4.0)\n\
          - [How to connect]({base}/about/connect): ssh, telnet and MUD clients\n\
          - [About]({base}/about): what gets listed and how listings stay current\n\

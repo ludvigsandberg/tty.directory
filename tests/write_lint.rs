@@ -33,6 +33,11 @@ const WRITES: &[&str] = &[
     "db::init(",
     "backup::run(",
     "VACUUM INTO",
+    // D44: unpacking and compressing write files too.
+    "restore(",
+    "check_file(",
+    "compress_checked(",
+    "unpack(",
 ];
 
 /// Whether `line` calls a write. `backup::run` is also called unqualified as `run(` inside

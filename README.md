@@ -318,29 +318,63 @@ account disappears from every backup within that window).
 | Layer | What | Where | Kept |
 |---|---|---|---|
 | Continuous | Litestream streams every change | your bucket, `ttyd/` | 7 days (`retention: 168h`) |
-| Nightly | `ttyd backup`: a checked snapshot | the server, `backups/` | newest 14 |
-| Nightly off-site | the same snapshots, rclone | your bucket, `ttyd-backups/nightly/` | 30 days (`rclone delete --min-age 30d`) |
+| Nightly | `ttyd backup`: a checked, zstd-compressed snapshot | the server, `backups/` | newest 3 |
+| Nightly off-site | the same snapshots, rclone | your bucket, `ttyd-backups/nightly/` | 14 days (`rclone delete --min-age 14d`) |
+
+Pre-migration copies (`backups/pre-migrate-*.sqlite`, uncompressed so `update.sh` can roll
+back quickly) are deleted after 30 days.
 
 **Encryption:** turn on server-side encryption for the bucket at your provider (B2: "Default
 Encryption" on the bucket; R2: always on; AWS S3: SSE-S3, the default; Wasabi/Hetzner: on by
 default). All transfers use HTTPS. Use an access key that can only reach this bucket.
 
+**Expected size** (D44; measured with the real table layout, assuming every app reports
+players, so an upper bound). History is kept: checks for 90 days (about 640 MB at 500 apps,
+reached after 90 days, then flat), player counts and daily figures forever (about 135 MB a
+year at 500 apps). A nightly copy compresses about 2.7×.
+
+| At 500 apps | Year 1 | Year 3 | Year 5 |
+|---|---|---|---|
+| Database | 0.8 GB | 1.05 GB | 1.3 GB |
+| Server, with 3 nightly copies | ~1.7 GB | ~2.2 GB | ~2.8 GB |
+| Bucket: 14 nightly copies + 7 days of Litestream | ~7 GB | ~9 GB | ~12 GB |
+
+Add one uncompressed database for 30 days after a release that migrates, and one more while
+a restore runs. Litestream's WAL uploads depend on how often the server writes, not on how
+long history is kept: look at the bucket's size after a week to see what they add.
+
 **Litestream** (continuous). Settings in `/etc/ttyd/litestream.env` (systemd) or
 `deploy/litestream.env` (Docker), template `deploy/litestream.env.example`; config
-`deploy/litestream.yml`.
+`deploy/litestream.yml`. Use Litestream **0.3.13**: the config and commands here are for
+0.3, and 0.5 changed both.
 
-- systemd: install Litestream 0.3.13 (`.deb` from github.com/benbjohnson/litestream/releases),
-  then `sudo install -m 600 deploy/litestream.env.example /etc/ttyd/litestream.env` (edit;
-  `LITESTREAM_DB_PATH=/var/lib/ttyd/ttyd.sqlite`), `sudo install -m 644 deploy/litestream.yml /etc/ttyd/`,
-  `sudo chown ttyd /etc/ttyd/litestream.env`, `sudo systemctl enable --now litestream`.
+- systemd: install the 0.3.13 `.deb` for your CPU (`uname -m`: `x86_64` → `amd64`,
+  `aarch64` → `arm64`) from github.com/benbjohnson/litestream/releases, then:
+
+  ```sh
+  sudo install -m 600 -o ttyd /usr/share/ttyd/deploy/litestream.env.example /etc/ttyd/litestream.env
+  sudo install -m 644 /usr/share/ttyd/deploy/litestream.yml /etc/ttyd/litestream.yml
+  sudo nano /etc/ttyd/litestream.env   # bucket, keys; LITESTREAM_DB_PATH=/var/lib/ttyd/ttyd.sqlite
+  sudo systemctl enable --now litestream
+  ```
+
 - Docker: already running as the `litestream` service.
-- Check: `litestream snapshots -config /etc/ttyd/litestream.yml /var/lib/ttyd/ttyd.sqlite`
-  (Docker: `docker compose exec litestream litestream snapshots /data/ttyd.sqlite`).
+- Check (the commands need the settings file loaded; the service loads it itself):
 
-**Nightly snapshot** (`ttyd backup <dir> --keep 14`): `VACUUM INTO` a temporary file
-(safe while the server runs), `PRAGMA integrity_check`, rename to
-`ttyd-YYYYMMDDTHHMMSSZ.sqlite`, delete all but the newest 14. The timer also copies them
-off-site and deletes off-site copies older than 30 days.
+  ```sh
+  sudo -u ttyd sh -c 'set -a; . /etc/ttyd/litestream.env; litestream snapshots -config /etc/ttyd/litestream.yml /var/lib/ttyd/ttyd.sqlite'
+  ```
+
+  (Docker: `docker compose exec litestream litestream snapshots /data/ttyd.sqlite`.)
+  A `401 Unauthorized` means the key pair is wrong: the access key ID is not the account ID
+  in the endpoint URL.
+
+**Nightly snapshot** (`ttyd backup <dir> --keep 3`): `VACUUM INTO` a temporary file (safe
+while the server runs), `PRAGMA integrity_check`, compress with zstd, unpack the result once
+to check it matches, then `ttyd-YYYYMMDDTHHMMSSZ.sqlite.zst`; all but the newest 3 copies
+are deleted (older uncompressed `.sqlite` copies count too, so the first run after upgrading
+clears them). The timer also copies them off-site and deletes off-site copies older than 14
+days.
 
 ```sh
 sudo rclone config        # create a remote named "offsite" for your bucket
@@ -366,18 +400,28 @@ From Litestream (to the latest moment):
 
 ```sh
 sudo systemctl stop ttyd litestream          # Docker: docker compose stop ttyd litestream
-sudo -u ttyd litestream restore -config /etc/ttyd/litestream.yml \
-  -o /var/lib/ttyd/restore.sqlite /var/lib/ttyd/ttyd.sqlite
+sudo -u ttyd sh -c 'set -a; . /etc/ttyd/litestream.env; litestream restore -config /etc/ttyd/litestream.yml -o /var/lib/ttyd/restore.sqlite /var/lib/ttyd/ttyd.sqlite'
+sudo -u ttyd ttyd check /var/lib/ttyd/restore.sqlite   # → "integrity ok"
 #   Docker: docker compose run --rm litestream restore -o /data/restore.sqlite /data/ttyd.sqlite
 ```
 
-From a nightly snapshot: `rclone copy offsite:ttyd-backups/nightly/ttyd-<stamp>.sqlite /tmp/`
-(or take one from `backups/`).
+From a nightly snapshot (compressed; `ttyd restore` unpacks it, checks it, and refuses to
+overwrite anything):
+
+```sh
+sudo systemctl stop ttyd litestream
+ls /var/lib/ttyd/backups/                                       # or, off-site:
+sudo rclone copy offsite:ttyd-backups/nightly/ttyd-<stamp>.sqlite.zst /var/lib/ttyd/backups/
+sudo chown ttyd:ttyd /var/lib/ttyd/backups/*
+sudo -u ttyd ttyd restore /var/lib/ttyd/backups/ttyd-<stamp>.sqlite.zst /var/lib/ttyd/restore.sqlite
+```
+
+`ttyd check <file>` also reads a `.sqlite.zst` as it is (it unpacks to a temporary file next
+to it and deletes that afterwards), and `ttyd restore` takes an uncompressed `.sqlite` too.
 
 Then, for either:
 
 ```sh
-ttyd check /var/lib/ttyd/restore.sqlite      # PRAGMA integrity_check → "integrity ok"
 sudo mv /var/lib/ttyd/ttyd.sqlite /var/lib/ttyd/ttyd.sqlite.broken
 sudo rm -f /var/lib/ttyd/ttyd.sqlite-wal /var/lib/ttyd/ttyd.sqlite-shm
 sudo mv /var/lib/ttyd/restore.sqlite /var/lib/ttyd/ttyd.sqlite
@@ -387,16 +431,20 @@ sudo systemctl start ttyd litestream         # migrations run on start
 
 On a new server: restore the host key file first, then the database, then start.
 
-**Practise it.** Restore into a scratch directory now and then, and check it serves:
+**Practise it.** Restore both kinds into a scratch directory now and then, and check one
+serves (as root; nothing here touches the live database):
 
 ```sh
 mkdir /tmp/restore-test && cd /tmp/restore-test
-litestream restore -config /etc/ttyd/litestream.yml -o ./ttyd.sqlite /var/lib/ttyd/ttyd.sqlite
+# The newest nightly copy, compressed:
+ttyd restore "$(ls /var/lib/ttyd/backups/ttyd-*.sqlite.zst | tail -n 1)" ./nightly.sqlite
+# Litestream, to the latest moment:
+sh -c 'set -a; . /etc/ttyd/litestream.env; litestream restore -config /etc/ttyd/litestream.yml -o ./ttyd.sqlite /var/lib/ttyd/ttyd.sqlite'
 ttyd check ./ttyd.sqlite
 TTYD_ENV=dev TTYD_DB_PATH=./ttyd.sqlite TTYD_HTTP_ADDR=127.0.0.1:18080 \
-  TTYD_SSH_ADDR=127.0.0.1:12222 TTYD_TELNET_ADDR=127.0.0.1:12323 ttyd serve &
+  TTYD_SSH_ADDR=127.0.0.1:12222 TTYD_TELNET_ADDR=127.0.0.1:12323 TTYD_PROBES=off ttyd serve &
 curl -s http://127.0.0.1:18080/healthz && curl -s http://127.0.0.1:18080/ | grep -c 'class="row"'
-kill %1
+kill %1; cd / && rm -rf /tmp/restore-test
 ```
 
 ---
