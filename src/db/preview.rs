@@ -97,13 +97,18 @@ pub async fn record_capture(
         .unwrap_or(true);
     match result {
         Capture::Screen(p) if !opted_out => {
+            let (cols, rows) = p.size();
             sqlx::query(
-                "INSERT INTO app_previews (app_id, kind, body, updated_at) VALUES (?, 'capture', ?, ?)
-                 ON CONFLICT(app_id, kind) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at",
+                "INSERT INTO app_previews (app_id, kind, body, updated_at, used_cols, used_rows)
+                 VALUES (?, 'capture', ?, ?, ?, ?)
+                 ON CONFLICT(app_id, kind) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at,
+                   used_cols = excluded.used_cols, used_rows = excluded.used_rows",
             )
             .bind(app_id)
             .bind(p.body())
             .bind(now)
+            .bind(cols as i64)
+            .bind(rows as i64)
             .execute(&mut *tx)
             .await?;
         }
@@ -129,13 +134,18 @@ pub async fn set_owner(
     let mut tx = pool.begin().await?;
     match preview {
         Some(p) => {
+            let (cols, rows) = p.size();
             sqlx::query(
-                "INSERT INTO app_previews (app_id, kind, body, updated_at) VALUES (?, 'owner', ?, ?)
-                 ON CONFLICT(app_id, kind) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at",
+                "INSERT INTO app_previews (app_id, kind, body, updated_at, used_cols, used_rows)
+                 VALUES (?, 'owner', ?, ?, ?, ?)
+                 ON CONFLICT(app_id, kind) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at,
+                   used_cols = excluded.used_cols, used_rows = excluded.used_rows",
             )
             .bind(app.id)
             .bind(p.body())
             .bind(now)
+            .bind(cols as i64)
+            .bind(rows as i64)
             .execute(&mut *tx)
             .await?;
         }

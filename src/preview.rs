@@ -486,6 +486,31 @@ impl Preview {
         (!p.rows.is_empty()).then_some(p)
     }
 
+    /// The used size, (columns, rows), each at least 1 (D47): rows up to the last one with
+    /// something visible, columns up to the last visible cell in any row. A cell is visible
+    /// when it isn't a space or has a background colour.
+    pub fn size(&self) -> (usize, usize) {
+        let mut cols = 0;
+        let mut rows = 0;
+        for (y, row) in self.rows.iter().enumerate() {
+            let mut x = 0;
+            let mut used = 0;
+            for (_, bg, _, text) in row {
+                for c in text.chars() {
+                    x += 1;
+                    if c != ' ' || *bg >= 0 {
+                        used = x;
+                    }
+                }
+            }
+            if used > 0 {
+                rows = y + 1;
+                cols = cols.max(used);
+            }
+        }
+        (cols.clamp(1, COLS), rows.clamp(1, ROWS))
+    }
+
     /// The stored form.
     pub fn body(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
@@ -777,6 +802,23 @@ mod tests {
         let p = from_paste("\\e[31mred\\033[0m ^[[32mgreen").unwrap();
         assert_eq!(p.rows[0][0], (1, -1, 0, "red ".into()));
         assert_eq!(p.rows[0].last().unwrap(), &(2, -1, 0, "green".into()));
+    }
+
+    #[test]
+    fn used_size_counts_visible_cells_only() {
+        // D47: trailing spaces don't count; a coloured background does; blank rows below
+        // the last visible one don't either.
+        let p = Preview {
+            rows: vec![
+                vec![(-1, -1, 0, "ab   ".into())],
+                vec![(-1, 4, 0, "  ".into()), (-1, -1, 0, "c     ".into())],
+                vec![(-1, -1, 0, "     ".into())],
+            ],
+        };
+        assert_eq!(p.size(), (3, 2));
+        let wide = Preview::from_text(&"x".repeat(200)).unwrap();
+        assert_eq!(wide.size().0, COLS);
+        assert_eq!(Preview { rows: vec![vec![]] }.size(), (1, 1), "never 0");
     }
 
     #[test]

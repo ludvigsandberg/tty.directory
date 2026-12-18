@@ -31,7 +31,7 @@ pub enum Action {
     /// History JSON and chart partials per IP (D44): one request per range click, or one
     /// per app for someone collecting every app's history.
     History,
-    /// Text preview fragments per IP (D46): one per row hovered for 350 ms.
+    /// Text preview fragments per IP (D46): one per row the mouse enters, once per page.
     Preview,
 }
 
@@ -44,9 +44,12 @@ pub const BADGE_PER_HOUR: u32 = 3600;
 /// D44: history JSON and chart partials per IP per hour. Enough to fetch every app's
 /// history in an hour at 500 apps; each answer is cached for a minute.
 pub const HISTORY_PER_HOUR: u32 = 600;
-/// D46: text preview fragments per IP per hour (a fetch per row hovered, each cached by
-/// the browser for 5 minutes and by the page for its lifetime).
-pub const PREVIEW_PER_HOUR: u32 = 1200;
+/// D46: text preview fragments per IP per hour. The fetch starts when the mouse enters a
+/// row (no dwell), so sweeping the whole list (~500 rows) a few times, or a few people
+/// behind one address, must fit; each answer is cached by the browser for 5 minutes and by
+/// the page for its lifetime, and rendered from one small row, so this only stops abuse.
+/// The bucket holds an hour's worth, so a burst never hits it.
+pub const PREVIEW_PER_HOUR: u32 = 3600;
 
 impl Action {
     fn per_hour(self, l: &Limits) -> u32 {
