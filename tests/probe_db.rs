@@ -240,25 +240,48 @@ async fn daily_aggregation_and_retention() {
         ]
     );
 
-    // Retention: checks older than 7 days go; daily rows within 400 days stay.
-    let deleted = probe::retention(&pool, today + 8 * day).await.unwrap();
-    assert!(deleted >= 5, "{deleted}");
-    let checks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM checks")
-        .fetch_one(&pool)
+    // Retention (D44): checks are kept 90 days; daily figures, player samples and status
+    // transitions forever; the audit log a year.
+    let count = |sql: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(sql)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    sqlx::query("INSERT INTO player_samples (app_id, sampled_at, players) VALUES (?, ?, 7)")
+        .bind(id)
+        .bind(today - 100)
+        .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(checks, 0);
-    let daily: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM daily_uptime")
-        .fetch_one(&pool)
+    sqlx::query("INSERT INTO audit_log (at, action, detail) VALUES (?, 'hide', 'slug=x')")
+        .bind(today)
+        .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(daily, 2);
-    probe::retention(&pool, today + 401 * day).await.unwrap();
-    let daily: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM daily_uptime")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(daily, 0);
+    let transitions = count("SELECT COUNT(*) FROM status_transitions").await;
+    assert!(transitions >= 2, "{transitions}");
+    assert_eq!(probe::retention(&pool, today + 89 * day).await.unwrap(), 0);
+    assert_eq!(
+        count("SELECT COUNT(*) FROM checks").await,
+        5,
+        "89 days: all kept"
+    );
+    let deleted = probe::retention(&pool, today + 91 * day).await.unwrap();
+    assert_eq!(deleted, 5, "after 90 days the checks go, nothing else");
+    assert_eq!(count("SELECT COUNT(*) FROM checks").await, 0);
+    // Ten years on: everything but the checks and the audit log is still there.
+    probe::retention(&pool, today + 3650 * day).await.unwrap();
+    assert_eq!(count("SELECT COUNT(*) FROM daily_uptime").await, 2);
+    assert_eq!(count("SELECT COUNT(*) FROM player_samples").await, 1);
+    assert_eq!(
+        count("SELECT COUNT(*) FROM status_transitions").await,
+        transitions
+    );
+    assert_eq!(count("SELECT COUNT(*) FROM audit_log").await, 0, "a year");
 }
 
 #[tokio::test]

@@ -36,9 +36,9 @@ const PORT = 9333;
 const profile = mkdtempSync(join(tmpdir(), 'ttyd-check-'));
 const proc = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars',
   `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
-// Never leave a headless browser behind, and never hang: the whole run gets 4 minutes.
+// Never leave a headless browser behind, and never hang: the whole run gets 6 minutes.
 process.on('exit', () => { try { proc.kill(); } catch {} });
-setTimeout(() => { console.log('FAIL whole run exceeded 4 minutes (a step is stuck)'); process.exit(2); }, 240000).unref();
+setTimeout(() => { console.log('FAIL whole run exceeded 6 minutes (a step is stuck)'); process.exit(2); }, 360000).unref();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function json(path) {
@@ -403,7 +403,8 @@ const headBefore = await evaluate(`(() => { const r = document.querySelector('.h
 await evaluate(`window.scrollTo(0, 1500)`);
 await sleep(100);
 const stuck = await evaluate(`(() => { const h = document.querySelector('.head'); const cs = getComputedStyle(h); const r = h.getBoundingClientRect();
-  const others = [...document.querySelectorAll('body *')].filter(e => e !== h && ['sticky', 'fixed'].includes(getComputedStyle(e).position) && !e.closest('#keys')).map(e => e.className);
+  // Visible ones only: the hover preview panel (D46) is fixed but hidden unless a row is hovered.
+  const others = [...document.querySelectorAll('body *')].filter(e => e !== h && ['sticky', 'fixed'].includes(getComputedStyle(e).position) && getComputedStyle(e).display !== 'none' && !e.closest('#keys')).map(e => e.className);
   return { pos: cs.position, top: Math.round(r.top), bg: cs.backgroundColor, border: cs.borderBottomWidth + ' ' + cs.borderBottomStyle, others }; })()`);
 check(stuck.pos === 'sticky' && stuck.top === 0 && stuck.border === '1px solid' && stuck.bg !== 'rgba(0, 0, 0, 0)', `1280: column headers stick to the top with their hairline (${JSON.stringify(stuck)})`);
 check(stuck.others.length === 0, `1280: nothing else is sticky (${stuck.others.join(', ')})`);
@@ -587,7 +588,7 @@ check(errors.length === 0, `private connect: no console errors ${errors.join(' |
 // App page and expanded row on a phone, plus app pages without JS.
 await load(BASE + '/a/glasswater-shores', { width: 1280, height: 1000 });
 writeFileSync(join(OUT, '1280-app-page.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-check(await evaluate(`!!document.querySelector('.chart.players svg') && !!document.querySelector('.chart.uptime svg') && document.title === 'Glasswater Shores · tty.directory'`), 'app page renders charts and title');
+check(await evaluate(`!!document.querySelector('.sc.players .sc-plot') && !!document.querySelector('.sc-up .sc-ribbon') && document.title === 'Glasswater Shores · tty.directory'`), 'app page renders charts and title');
 await load(BASE + '/a/old-gods-mush', { width: 375, height: 900 });
 writeFileSync(join(OUT, '375-app-page-dormant.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 const o375 = await evaluate(overflowExpr);
@@ -842,6 +843,363 @@ for (const [scheme, bg] of [['light', '#ffffff'], ['dark', '#0d1117']]) {
   writeFileSync(join(OUT, `badges-${scheme}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 360, height: 220, scale: 1 } })).data, 'base64'));
 }
 check(errors.length === 0, `badges: no console or CSP errors ${errors.join(' | ')}`);
+
+// ---- M9.9 (D44) and D45: history charts (stock-chart style) on the app page and /stats ----
+errors = [];
+const histState = () => evaluate(`(() => {
+  const s = document.querySelector('section.history');
+  const cur = s && s.querySelector('.ranges a[aria-current="true"]');
+  return {
+    links: s ? s.querySelectorAll('.ranges a[data-range]').length : 0,
+    current: cur && cur.dataset.range,
+    focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.range || null : null,
+    path: location.pathname + location.search,
+    labels: [...document.querySelectorAll('section.history .sc-lbl, section.history .sc-up .chart-label')].map(e => e.textContent),
+    figures: document.querySelectorAll('section.history figure[data-tip]').length,
+    same: window.__noReload === 1,
+    linkH: s ? Math.min(...[...s.querySelectorAll('.ranges a')].map(a => a.getBoundingClientRect().height)) : 0,
+  };
+})()`);
+// The crosshair of the first stock chart in `root`: what's visible, the tags' text, and
+// whether everything drawn stays inside the viewport.
+const crossState = (root = 'section.history') => evaluate(`(() => {
+  const f = document.querySelector('${root} figure.sc');
+  const vis = (e) => !!e && e.getAttribute('visibility') === 'visible';
+  const lines = [...f.querySelectorAll('.sc-plot .sc-cross')];
+  const tags = [...f.querySelectorAll('.sc-ctag')];
+  const out = tags.filter(vis).map(t => t.getBoundingClientRect()).filter(r => r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5);
+  return { lines: lines.filter(vis).length, dot: vis(f.querySelector('.sc-cdot')),
+    value: vis(tags[0]) ? tags[0].textContent : null, time: vis(tags[1]) ? tags[1].textContent : null,
+    outside: out.length, announce: document.getElementById('announce').textContent };
+})()`);
+for (const path of ['/a/aardwolf', '/stats']) {
+  for (const width of [320, 375, 768, 1280]) {
+    for (const scheme of ['light', 'dark']) {
+      await load(BASE + path + '#history', { width, scheme, height: 900 });
+      const o = await evaluate(overflowExpr);
+      const h = await histState();
+      check(o.scroll <= o.client && o.off.length === 0, `${width} ${scheme} ${path}: history section doesn't overflow ${JSON.stringify(o.off)}`);
+      check(h.links === 5 && h.figures === 2, `${width} ${scheme} ${path}: range bar with 5 links and 2 charts (${JSON.stringify(h)})`);
+      if (width < 720) check(h.linkH >= 44, `${width} ${scheme} ${path}: range links are 44 px touch targets (${h.linkH})`);
+      const n = await evaluate(narrowExpr);
+      check(n.overlaps.length === 0, `${width} ${scheme} ${path}: nothing in the history section overlaps ${JSON.stringify(n.overlaps)}`);
+      // The plot spans the content width; the header line and labels fit.
+      const g = await evaluate(`(() => { const f = document.querySelector('section.history figure.sc'); const p = f.querySelector('.sc-plot').getBoundingClientRect();
+        const m = document.querySelector('main').getBoundingClientRect();
+        const xs = [...f.querySelectorAll('.sc-x > text')].filter(t => getComputedStyle(t).display !== 'none');
+        const boxes = xs.map(t => t.getBoundingClientRect());
+        let overlap = 0; for (let i = 1; i < boxes.length; i++) if (boxes[i].left < boxes[i - 1].right - 0.5) overlap++;
+        return { plotW: p.width, plotH: p.height, mainW: m.width, xLabels: xs.length, overlap,
+                 yLabels: f.querySelectorAll('.sc-y > svg:not(.sc-tag) > text').length,
+                 font: getComputedStyle(f.querySelector('.sc-y text')).fontFamily.split(',')[0] }; })()`);
+      check(g.plotW >= g.mainW - 56 - 2 && g.plotH === (width <= 600 ? 160 : 200),
+        `${width} ${scheme} ${path}: plot spans the content width at ${width <= 600 ? 160 : 200} px (${JSON.stringify(g)})`);
+      check(g.xLabels >= 2 && g.xLabels <= 6 && g.overlap === 0 && g.yLabels >= 3 && g.yLabels <= 5 && g.font.includes('Geist Mono'),
+        `${width} ${scheme} ${path}: 2–6 x labels without overlap, 3–5 y ticks, Geist Mono (${JSON.stringify(g)})`);
+      // Crosshair at every width: the last point, its tags inside the viewport.
+      await evaluate(`document.querySelector('section.history figure.sc').focus()`);
+      await key('End', 'End', 35);
+      const c = await crossState();
+      check(c.lines === 2 && c.dot && c.value && c.time && c.outside === 0,
+        `${width} ${scheme} ${path}: keyboard crosshair with both tags, inside the viewport (${JSON.stringify(c)})`);
+      await evaluate(`document.querySelector('section.history').scrollIntoView({ block: 'start' })`);
+      writeFileSync(join(OUT, `${width}-${scheme}-history${path.replace(/\//g, '-')}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
+  }
+}
+// The screenshots you asked for: 24h, 30d and All on an app page and /stats, light and dark.
+for (const path of ['/a/aardwolf', '/stats']) {
+  for (const r of ['24h', '30d', 'all']) {
+    for (const scheme of ['light', 'dark']) {
+      for (const width of [1280, 375]) {
+        await load(`${BASE}${path}?range=${r}#history`, { width, scheme, height: 900 });
+        const clip = await evaluate(`(() => { const r = document.querySelector('section.history').getBoundingClientRect();
+          return { x: 0, y: Math.max(0, r.top + scrollY - 16), width: document.documentElement.clientWidth, height: Math.ceil(r.height) + 32, scale: 1 }; })()`);
+        writeFileSync(join(OUT, `chart-${path.replace(/^\/(a\/)?/, '').replace(/\//g, '-')}-${r}-${scheme}-${width}.png`),
+          Buffer.from((await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true })).data, 'base64'));
+      }
+    }
+  }
+}
+// An app with outages, to see down and degraded buckets.
+for (const scheme of ['light', 'dark']) {
+  await load(`${BASE}/a/level-29?range=7d#history`, { width: 1280, scheme, height: 900 });
+  const clip = await evaluate(`(() => { const r = document.querySelector('section.history').getBoundingClientRect();
+    return { x: 0, y: Math.max(0, r.top + scrollY - 16), width: document.documentElement.clientWidth, height: Math.ceil(r.height) + 32, scale: 1 }; })()`);
+  writeFileSync(join(OUT, `chart-level-29-7d-${scheme}-1280.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true })).data, 'base64'));
+}
+// Every range renders, with and without JS, and the right one is current.
+for (const path of ['/a/aardwolf', '/stats', '/a/sdf-public-access-unix-system']) {
+  for (const r of ['24h', '7d', '30d', '1y', 'all']) {
+    for (const js of [true, false]) {
+      await load(`${BASE}${path}?range=${r}`, { width: 375, height: 900, js });
+      const h = await histState();
+      const want = path.includes('sdf') ? 1 : 2; // SSH apps: uptime only
+      check(h.current === r && h.figures === want, `${path}?range=${r} ${js ? 'JS' : 'no-JS'}: current ${h.current}, ${h.figures} charts`);
+    }
+  }
+}
+// No JS: the range links are plain links that load the page at #history.
+await load(BASE + '/a/aardwolf', { width: 1280, height: 900, js: false });
+const noJsHref = await evaluate(`document.querySelector('.ranges a[data-range="30d"]').getAttribute('href')`);
+check(noJsHref === '/a/aardwolf?range=30d#history', `no-JS: range links are real links (${noJsHref})`);
+await load(BASE + noJsHref, { width: 1280, height: 900, js: false });
+check((await histState()).current === '30d', 'no-JS: following a range link shows that range');
+// JS: in place, URL follows, focus stays on the chosen range, the labels change.
+await load(BASE + '/a/aardwolf', { width: 1280, height: 900 });
+await evaluate(`window.__noReload = 1`);
+let hs = await histState();
+check(hs.current === '24h' && hs.labels.join('|') === 'players · 24h|Uptime · 24h ' + (await evaluate(`document.querySelector('.sc-pct').textContent`)),
+  `app page opens on 24h (${JSON.stringify(hs.labels)})`);
+const head = await evaluate(`(() => { const h = document.querySelector('section.history .sc-head');
+  const v = h.querySelector('.sc-val'), c = h.querySelector('.sc-chg'), r = h.querySelector('.ranges');
+  return { val: v.textContent, valFont: getComputedStyle(v).fontFamily.split(',')[0], valSize: getComputedStyle(v).fontSize,
+    chg: c && c.textContent, chgColor: c && getComputedStyle(c).color, cls: c && c.className,
+    up: getComputedStyle(document.documentElement).getPropertyValue('--up').trim(),
+    sameLine: Math.abs(r.getBoundingClientRect().top - v.getBoundingClientRect().top) < 12,
+    right: Math.abs(r.getBoundingClientRect().right - h.getBoundingClientRect().right) < 1,
+    stats: document.querySelector('section.history .sc-stats').textContent }; })()`);
+check(head.valFont.includes('Geist Mono') && parseFloat(head.valSize) >= 20 && /^(\+|−|±)/.test(head.chg) && head.sameLine && head.right,
+  `header: large mono value, change, range buttons right-aligned on the same line (${JSON.stringify(head)})`);
+check(/^peak [\d,]+ · low [\d,]+ · avg [\d,]+ · [\d,]+ (samples|days)$/.test(head.stats), `stats line (${head.stats})`);
+await evaluate(`document.querySelector('.ranges a[data-range="7d"]').focus(); document.querySelector('.ranges a[data-range="7d"]').click()`);
+await sleep(500);
+hs = await histState();
+check(hs.same && hs.current === '7d' && hs.path === '/a/aardwolf?range=7d' && hs.focus === '7d' && hs.labels[0] === 'players · 7d',
+  `7d switches in place, URL and focus follow (${JSON.stringify(hs)})`);
+await evaluate(`document.querySelector('.ranges a[data-range="all"]').click()`);
+await sleep(500);
+hs = await histState();
+check(hs.same && hs.current === 'all' && hs.path === '/a/aardwolf?range=all', `All in place (${hs.path})`);
+check((await evaluate(`document.getElementById('announce').textContent`)) === 'Showing All of history', 'the switch is announced');
+// Crosshair by keyboard: snaps to real points, both tags, announced; Escape clears it.
+await evaluate(`document.querySelector('section.history figure.sc').focus()`);
+check(await evaluate(`document.activeElement.matches('figure.sc[tabindex="0"]')`), 'the chart is keyboard-focusable');
+let c0 = await crossState();
+check(c0.lines === 0 && !c0.dot, 'no crosshair until asked');
+await key('ArrowLeft', 'ArrowLeft', 37);
+const lastX = await crossState();
+const lastVal = await evaluate(`document.querySelector('section.history .sc-tag text').textContent`);
+check(lastX.lines === 2 && lastX.dot && lastX.value === `${lastVal} · up` && /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(lastX.time),
+  `←: crosshair on the latest point, value tag = last-value tag, time tag (${JSON.stringify(lastX)} vs ${lastVal})`);
+check(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2} UTC)? · [\d,]+ players?( \(daily average\))? · uptime: (up|degraded|down|no data)$/.test(lastX.announce), `the step is announced, with the bucket's uptime (${lastX.announce})`);
+await key('Home', 'Home', 36);
+const firstX = await crossState();
+check(firstX.time !== lastX.time && firstX.lines === 2, `Home: the first point (${firstX.time})`);
+await key('ArrowRight', 'ArrowRight', 39);
+const secondX = await crossState();
+check(secondX.time !== firstX.time, `→: the next real point (${secondX.time})`);
+await key('Escape', 'Escape', 27);
+c0 = await crossState();
+check(c0.lines === 0 && !c0.value && !c0.time, 'Escape clears the crosshair');
+// Uptime bars by keyboard: the period in the header, restored on blur.
+const barLabel = () => evaluate(`document.querySelector('section.history .sc-up .chart-label').textContent`);
+const idleBars = await barLabel();
+await evaluate(`document.querySelector('section.history .sc-up').focus()`);
+await key('End', 'End', 35);
+const lastBar = await barLabel();
+check(lastBar !== idleBars && /: (no data|[\d.]+% uptime)/.test(lastBar), `bars: End shows the last period (${lastBar})`);
+await evaluate(`document.activeElement.blur()`);
+check((await barLabel()) === idleBars && (await evaluate(`!!document.querySelector('section.history .sc-up .chart-label .sc-pct')`)), 'blur restores the bar header');
+// The uptime ribbon spans exactly the plot's x range (not the y-axis column), and nothing
+// drawn in it reaches past either edge.
+const ribbonGeo = (root = 'section.history') => evaluate(`(() => { const f = document.querySelector('${root}');
+  const p = f.querySelector('.sc-plot'), r = f.querySelector('.sc-ribbon');
+  const pb = p ? p.getBoundingClientRect() : null, rb = r.getBoundingClientRect();
+  const rects = [...r.querySelectorAll('rect:not(.sc-hit)')].map(e => e.getBoundingClientRect());
+  return { pl: pb && pb.left, pr: pb && pb.right, rl: rb.left, rr: rb.right, h: rb.height,
+    minL: Math.min(...rects.map(x => x.left)), maxR: Math.max(...rects.map(x => x.right)),
+    covered: rects.length ? Math.max(...rects.map(x => x.right)) - Math.min(...rects.map(x => x.left)) : 0,
+    runs: rects.length, hits: r.querySelectorAll('rect.sc-hit').length }; })()`);
+const align = await ribbonGeo();
+check(Math.abs(align.pl - align.rl) < 1 && Math.abs(align.pr - align.rr) < 1 && align.h === 6,
+  `the ribbon spans exactly the plot's x range, 6 px under the players chart (${JSON.stringify(align)})`);
+check(align.minL >= align.rl - 0.5 && align.maxR <= align.rr + 1.5 && align.covered >= align.rr - align.rl - 1,
+  `the ribbon reaches both edges and nothing overflows (${JSON.stringify(align)})`);
+// Crosshair by mouse: follows the pointer, snapped; leaving clears it.
+const plotBox = await evaluate(`(() => { const r = document.querySelector('section.history .sc-plot').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: plotBox.x + plotBox.w * 0.3, y: plotBox.y + plotBox.h / 2 });
+await sleep(50);
+const hov1 = await crossState();
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: plotBox.x + plotBox.w * 0.7, y: plotBox.y + plotBox.h / 2 });
+await sleep(50);
+const hov2 = await crossState();
+check(hov1.lines === 2 && hov2.lines === 2 && hov1.time !== hov2.time, `hover: the crosshair follows the pointer (${hov1.time} → ${hov2.time})`);
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+await sleep(50);
+check((await crossState()).lines === 0, 'leaving the plot clears the crosshair');
+writeFileSync(join(OUT, '1280-crosshair.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+// /stats: default 30d, in place, the caption and the reporting count in the crosshair.
+await load(BASE + '/stats', { width: 1280, height: 900 });
+await evaluate(`window.__noReload = 1`);
+hs = await histState();
+check(hs.current === '30d' && hs.labels.join('|') === 'people online · 30d|live apps · 30d', `/stats opens on 30d (${JSON.stringify(hs.labels)})`);
+check(/^Counted from apps that report player numbers \(avg \d+ apps?\)\.$/.test(await evaluate(`document.querySelector('.history .cap').textContent`)), 'people online carries the reporting caption');
+await evaluate(`document.querySelector('.ranges a[data-range="24h"]').click()`);
+await sleep(500);
+hs = await histState();
+check(hs.same && hs.current === '24h' && hs.path === '/stats?range=24h', `/stats 24h in place (${JSON.stringify(hs)})`);
+await evaluate(`document.querySelector('section.history figure.online').focus()`);
+await key('End', 'End', 35);
+const onl = await crossState();
+check(/^[\d,]+ · [\d,]+ apps reporting$/.test(onl.value) && / UTC · [\d,]+ (people|person) online · [\d,]+ apps reporting$/.test(onl.announce),
+  `online crosshair has the reporting count (${onl.value} / ${onl.announce})`);
+// Touch: press and drag moves the crosshair; lifting the finger clears it; the page still
+// scrolls vertically (touch-action: pan-y).
+await load(BASE + '/a/aardwolf', { width: 375, height: 900 });
+await evaluate(`document.querySelector('section.history').scrollIntoView({ block: 'start' })`);
+const tb = await evaluate(`(() => { const r = document.querySelector('section.history .sc-plot').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, ta: getComputedStyle(document.querySelector('.sc-plot')).touchAction }; })()`);
+await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tb.x + tb.w * 0.25, y: tb.y + tb.h / 2 }] });
+await sleep(50);
+const tc1 = await crossState();
+await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: tb.x + tb.w * 0.75, y: tb.y + tb.h / 2 }] });
+await sleep(50);
+const tc2 = await crossState();
+writeFileSync(join(OUT, '375-touch-crosshair.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await sleep(50);
+const tc3 = await crossState();
+check(tb.ta === 'pan-y' && tc1.lines === 2 && tc2.lines === 2 && tc1.time !== tc2.time && tc2.outside === 0 && tc3.lines === 0,
+  `375 touch: press and drag moves the crosshair, lifting clears it (${JSON.stringify({ ta: tb.ta, t1: tc1.time, t2: tc2.time, end: tc3.lines })})`);
+// The expanded row: the same style, compact, 24h; a quiet link to the full history; no range bar.
+await load(BASE + '/', { width: 1280, height: 1000 });
+await evaluate(`document.querySelector('#aardwolf .nm a').click()`);
+await sleep(500);
+const xp = await evaluate(`(() => { const e = document.getElementById('exp-aardwolf'); return {
+  link: e.querySelector('.fullh a')?.getAttribute('href'), ranges: !!e.querySelector('.ranges'),
+  compact: !!e.querySelector('.history.compact figure.sc.compact') && !!e.querySelector('.sc-up.compact'),
+  plotH: e.querySelector('.sc-plot')?.getBoundingClientRect().height,
+  labels: [...e.querySelectorAll('.sc-lbl, .sc-up .chart-label')].map(l => l.textContent) }; })()`);
+check(xp.link === '/a/aardwolf#history' && !xp.ranges && xp.compact && xp.plotH === 72 && xp.labels[0] === 'players · 24h' && xp.labels[1].startsWith('Uptime · 24h'),
+  `expanded row: compact 24h charts, Full history link, no range bar (${JSON.stringify(xp)})`);
+await evaluate(`document.querySelector('#exp-aardwolf figure.sc').focus()`);
+await key('End', 'End', 35);
+check((await crossState('#exp-aardwolf')).lines === 2, 'expanded row: the crosshair works there too');
+await evaluate(`document.getElementById('exp-aardwolf').scrollIntoView({ block: 'center' })`);
+writeFileSync(join(OUT, '1280-expanded-compact.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+check(errors.length === 0, `history: no console or CSP errors ${errors.join(' | ')}`);
+
+// ---- D45 ribbon: outages on the ribbon, bands behind the line, state in the crosshair ----
+errors = [];
+// Doorway BBS has daily outages (down periods); Achaea is at 100 %; Glasswater Shores has
+// only stray single failures (99.9 %), which never colour the ribbon.
+for (const [slug, outages] of [['doorway-bbs', true], ['glasswater-shores', false], ['achaea', false]]) {
+  for (const r of ['24h', '30d']) {
+    for (const scheme of ['light', 'dark']) {
+      await load(`${BASE}/a/${slug}?range=${r}#history`, { width: 1280, scheme, height: 900 });
+      const g = await ribbonGeo();
+      const st = await evaluate(`(() => ({
+        bands: document.querySelectorAll('section.history .sc-plot .sc-band').length,
+        bad: document.querySelectorAll('section.history .sc-ribbon .r-down, section.history .sc-ribbon .r-deg').length,
+        up: getComputedStyle(document.querySelector('section.history .sc-ribbon .r-up') || document.body).fill }))()`);
+      check(Math.abs(g.pl - g.rl) < 1 && Math.abs(g.pr - g.rr) < 1 && g.h === 6 && g.covered >= g.rr - g.rl - 1,
+        `${slug} ${r} ${scheme}: ribbon on the plot's x range, 6 px, edge to edge (${JSON.stringify(g)})`);
+      check(outages ? st.bad > 0 && st.bands === st.bad : st.bands === 0,
+        `${slug} ${r} ${scheme}: ${outages ? 'outages on the ribbon match the bands behind the line' : 'no outages, no bands'} (${JSON.stringify(st)})`);
+      const clip = await evaluate(`(() => { const r = document.querySelector('section.history').getBoundingClientRect();
+        return { x: 0, y: Math.max(0, r.top + scrollY - 16), width: document.documentElement.clientWidth, height: Math.ceil(r.height) + 32, scale: 1 }; })()`);
+      writeFileSync(join(OUT, `ribbon-${slug}-${r}-${scheme}-1280.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true })).data, 'base64'));
+    }
+  }
+}
+// The crosshair over an outage says so.
+await load(`${BASE}/a/doorway-bbs?range=24h#history`, { width: 1280, height: 900 });
+const band = await evaluate(`(() => { const b = document.querySelector('section.history .sc-plot .sc-band'); if (!b) return null;
+  const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, cls: b.getAttribute('class') }; })()`);
+if (band) {
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: band.x, y: band.y });
+  await sleep(60);
+  const c = await crossState();
+  const want = band.cls.includes('r-down') ? 'down' : 'degraded';
+  check(c.lines === 2 && c.value.endsWith(` · ${want}`), `crosshair over a ${want} band names it (${c.value})`);
+} else {
+  check(false, 'doorway-bbs 24h has an outage band to hover');
+}
+// Without a players chart the ribbon is 8 px.
+await load(`${BASE}/a/level-29#history`, { width: 1280, height: 900 });
+const solo = await ribbonGeo();
+check(solo.h === 8 && solo.pl === null, `ribbon alone: 8 px (${JSON.stringify(solo)})`);
+// The compact row: the same ribbon, 6 px under the players chart, on the plot's x range.
+await load(BASE + '/', { width: 1280, height: 1000 });
+await evaluate(`document.querySelector('#doorway-bbs .nm a').click()`);
+await sleep(500);
+const rowRib = await ribbonGeo('#exp-doorway-bbs');
+check(Math.abs(rowRib.pl - rowRib.rl) < 1 && Math.abs(rowRib.pr - rowRib.rr) < 1 && rowRib.h === 6, `expanded row: the same ribbon (${JSON.stringify(rowRib)})`);
+await evaluate(`document.getElementById('exp-doorway-bbs').scrollIntoView({ block: 'center' })`);
+writeFileSync(join(OUT, 'ribbon-expanded-doorway-bbs.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+check(errors.length === 0, `ribbon: no console or CSP errors ${errors.join(' | ')}`);
+
+// ---- D46: text previews (hover panel, expanded row, app page) ----
+errors = [];
+const popState = () => evaluate(`(() => { const p = document.querySelector('.tp-pop');
+  if (!p) return { exists: false };
+  const r = p.getBoundingClientRect();
+  return { exists: true, shown: !p.hidden && getComputedStyle(p).display !== 'none', text: p.textContent.slice(0, 40),
+    left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: document.documentElement.clientWidth, vh: innerHeight,
+    font: p.querySelector('.tp') ? getComputedStyle(p.querySelector('.tp')).fontSize : null }; })()`);
+const rowsTop = () => evaluate(`[...document.querySelectorAll('#list > li.row')].slice(0, 12).map(e => Math.round(e.getBoundingClientRect().top))`);
+const hoverOn = async (id) => {
+  // On screen first (scrolling closes any open panel, as it should).
+  await evaluate(`(() => { const r = document.querySelector('#${id}').getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 20) document.getElementById('${id}').scrollIntoView({ block: 'center' }); })()`);
+  await sleep(60);
+  const b = await evaluate(`(() => { const r = document.querySelector('#${id} .nm').getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x, y: b.y });
+};
+for (const [width, scheme] of [[1280, 'light'], [1280, 'dark'], [768, 'light']]) {
+  await load(BASE + '/', { width, scheme, height: 900 });
+  const before = await rowsTop();
+  check(!(await evaluate(`document.documentElement.innerHTML.includes('class="tp"')`)), `${width} ${scheme}: no preview data in the list HTML`);
+  await hoverOn('glasswater-shores');
+  await sleep(150);
+  check(!(await popState()).shown, `${width} ${scheme}: no panel before 350 ms`);
+  await sleep(500);
+  const p = await popState();
+  check(p.shown && p.text.includes('Glasswater') === false && p.text.length > 10 && p.left >= 0 && p.right <= p.vw && p.top >= 0 && p.bottom <= p.vh,
+    `${width} ${scheme}: the preview shows after the delay, inside the viewport (${JSON.stringify(p)})`);
+  check(parseFloat(p.font) <= 11 && parseFloat(p.font) >= 6, `${width} ${scheme}: 11 px, or scaled down to fit (${p.font})`);
+  check(JSON.stringify(await rowsTop()) === JSON.stringify(before), `${width} ${scheme}: no layout shift`);
+  writeFileSync(join(OUT, `${width}-${scheme}-preview-hover.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  // A row without a preview: nothing; Esc and leaving the list close it.
+  await hoverOn('pixelwar');
+  await sleep(600);
+  check(!(await popState()).shown, `${width} ${scheme}: a row without a preview shows none`);
+  await hoverOn('qsl-board');
+  await sleep(600);
+  check((await popState()).shown, `${width} ${scheme}: the next row's preview (CP437 BBS)`);
+  if (width === 1280 && scheme === 'light') writeFileSync(join(OUT, `1280-light-preview-hover-bbs.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  await key('Escape', 'Escape', 27);
+  check(!(await popState()).shown, `${width} ${scheme}: Esc closes it`);
+  await hoverOn('glasswater-shores');
+  await sleep(600);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  await sleep(50);
+  check(!(await popState()).shown, `${width} ${scheme}: leaving the list closes it`);
+}
+// Touch screens: no hover panel at all.
+await load(BASE + '/', { width: 375, height: 800 });
+check(!(await popState()).exists, '375 touch: no hover panel');
+// The expanded row and the app page show the preview, scaled to fit, in both themes.
+for (const [width, scheme] of [[1280, 'light'], [1280, 'dark'], [375, 'light'], [375, 'dark'], [320, 'dark']]) {
+  await load(BASE + '/a/glasswater-shores', { width, scheme, height: 900 });
+  const t = await evaluate(`(() => { const box = document.querySelector('.tpv .tp-box'); const r = box.getBoundingClientRect();
+    return { right: r.right, vw: document.documentElement.clientWidth, font: getComputedStyle(box.querySelector('.tp')).fontSize,
+      bg: getComputedStyle(box).backgroundColor, cap: document.querySelector('.tp-cap').textContent }; })()`);
+  check(t.right <= t.vw && /^Preview · first screen, captured /.test(t.cap) && parseFloat(t.font) <= 11,
+    `${width} ${scheme} app page: the preview fits (${JSON.stringify(t)})`);
+  const o = await evaluate(overflowExpr);
+  check(o.scroll <= o.client && o.off.length === 0, `${width} ${scheme} app page with preview: no horizontal overflow ${JSON.stringify(o.off)}`);
+  await evaluate(`document.querySelector('.tpv').scrollIntoView({ block: 'center' })`);
+  writeFileSync(join(OUT, `${width}-${scheme}-preview-app.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+}
+await load(BASE + '/a/orbital-decay', { width: 1280, scheme: 'dark', height: 900 });
+check((await evaluate(`document.querySelector('.tp-cap').textContent`)) === 'Preview · from the owner', 'an owner preview says so');
+await evaluate(`document.querySelector('.tpv').scrollIntoView({ block: 'center' })`);
+writeFileSync(join(OUT, `1280-dark-preview-owner.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+await load(BASE + '/', { width: 1280, height: 1000 });
+await evaluate(`document.querySelector('#glasswater-shores .nm a').click()`);
+await sleep(500);
+check(await evaluate(`!!document.querySelector('#exp-glasswater-shores .tpv .tp')`), 'the expanded row shows the preview');
+check(errors.length === 0, `previews: no console or CSP errors ${errors.join(' | ')}`);
 
 // WCAG 2.5.3 on every page with copy buttons, mouse (label hidden until hover) and touch.
 errors = [];

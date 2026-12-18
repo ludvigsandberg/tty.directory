@@ -12,8 +12,11 @@ pub mod findability;
 #[cfg(test)]
 mod flow_tests;
 pub mod github;
+pub mod history;
 pub mod pages;
+pub mod preview;
 pub mod rate_limit;
+pub mod stockchart;
 
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -78,6 +81,8 @@ pub struct AppState {
     pub heartbeat: Option<Arc<AtomicI64>>,
     cache: Arc<Mutex<Cached>>,
     export_cache: Arc<Mutex<CachedText>>,
+    /// App and directory histories (D44), reused for a minute.
+    history_cache: Arc<history::HistoryCache>,
     /// Address checks for submissions (§8 step 3). `None`: submissions are unavailable.
     pub guard: Option<Arc<Guard<DynResolver>>>,
     /// GitHub login (M7). `None` without `TTYD_GITHUB_CLIENT_ID` / `_SECRET`.
@@ -116,6 +121,7 @@ impl AppState {
             heartbeat,
             cache: Arc::new(Mutex::new(None)),
             export_cache: Arc::new(Mutex::new(None)),
+            history_cache: Arc::default(),
             guard: None,
             github: None,
             limiter,
@@ -296,6 +302,12 @@ pub fn router(state: AppState) -> Router {
         .route("/about/private-connect", get(about_private_connect))
         .route("/a/{slug}", get(app_page))
         .route("/a/{slug}/fragment", get(app_fragment))
+        .route("/a/{slug}/charts", get(history::app_charts))
+        .route(
+            "/a/{slug}/preview",
+            get(preview::fragment).post(account::preview_post),
+        )
+        .route("/a/{slug}/history.json", get(history::app_json))
         .route("/a/{slug}/like", post(account::like))
         .route(
             "/a/{slug}/edit",
@@ -333,6 +345,8 @@ pub fn router(state: AppState) -> Router {
         .route("/apps", get(apps_page))
         .route("/pubnix", get(pubnix_page))
         .route("/stats", get(stats_page))
+        .route("/stats/charts", get(history::stats_charts))
+        .route("/stats/history.json", get(history::stats_json))
         .route("/guides", get(guides_index))
         .route("/guides/{slug}", get(guide))
         .route("/sitemap.xml", get(sitemap))
@@ -505,10 +519,11 @@ category_route!(bbs_page, crate::domain::Kind::Bbs);
 category_route!(apps_page, crate::domain::Kind::App);
 category_route!(pubnix_page, crate::domain::Kind::Pubnix);
 
-/// `/stats` (D40).
+/// `/stats` (D40), with the directory's history for `?range=` (D44, default 30 days).
 async fn stats_page(
     State(state): State<AppState>,
     Viewer(v): Viewer,
+    RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Response {
     let now = now();
@@ -517,7 +532,15 @@ async fn stats_page(
         Err(e) => return server_error("loading listing for /stats", e),
     };
     let s = pages::stats::compute(&rows, now);
-    let body = pages::stats::page_for(state.site_for(v.as_ref()), &s, now).into_string();
+    let range = crate::domain::history::Range::from_query(
+        raw.as_deref(),
+        crate::domain::history::STATS_DEFAULT,
+    );
+    let hist = match state.directory_history(range, now).await {
+        Ok(h) => h,
+        Err(e) => return server_error("loading history for /stats", e),
+    };
+    let body = pages::stats::page_for(state.site_for(v.as_ref()), &s, now, &hist).into_string();
     html_response(&headers, StatusCode::OK, body, v.as_ref())
 }
 
@@ -555,18 +578,29 @@ async fn app_page(
     State(state): State<AppState>,
     Viewer(viewer): Viewer,
     Path(slug): Path<String>,
+    RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Response {
     let now = now();
     match state.detail(&slug, now).await {
         Ok(Some(d)) => {
+            let range = crate::domain::history::Range::from_query(
+                raw.as_deref(),
+                crate::domain::history::APP_DEFAULT,
+            );
+            let hist = match state.app_history(&d.row, range, now).await {
+                Ok(Some(h)) => h,
+                Ok(None) => return not_found(State(state), Viewer(viewer), headers).await,
+                Err(e) => return server_error("loading app history", e),
+            };
             let lb = state
                 .like_box(viewer.as_ref(), &slug, d.row.likes, format!("/a/{slug}"))
                 .await;
             html_response(
                 &headers,
                 StatusCode::OK,
-                pages::app::page_for(state.site_for(viewer.as_ref()), &d, now, &lb).into_string(),
+                pages::app::page_for(state.site_for(viewer.as_ref()), &d, now, &lb, &hist)
+                    .into_string(),
                 viewer.as_ref(),
             )
         }
@@ -595,13 +629,21 @@ async fn app_fragment(
     let now = now();
     match state.detail(&slug, now).await {
         Ok(Some(d)) => {
+            let day = match state
+                .app_history(&d.row, crate::domain::history::Range::Day, now)
+                .await
+            {
+                Ok(Some(h)) => h,
+                Ok(None) => return (StatusCode::NOT_FOUND, "Not found").into_response(),
+                Err(e) => return server_error("loading app history for a fragment", e),
+            };
             let lb = state
                 .like_box(viewer.as_ref(), &slug, d.row.likes, format!("/#{slug}"))
                 .await;
             html_response(
                 &headers,
                 StatusCode::OK,
-                pages::app::expanded(&d, now, &lb).into_string(),
+                pages::app::expanded(&d, now, &lb, &day).into_string(),
                 viewer.as_ref(),
             )
         }

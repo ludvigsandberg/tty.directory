@@ -328,6 +328,242 @@
   }
   applyPc(readPc());
 
+  // ---- History charts (D44): app pages and /stats --------------------------------------
+  // The charts are server-rendered SVG. This adds a readout (hover, or focus the chart and
+  // use ←/→, Home, End) that replaces the chart's label and marks the point, and switches
+  // ranges in place by fetching the server-rendered section. Without the script the range
+  // links load the page and the hidden tables carry the values.
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  function ymdOf(t) {
+    var d = new Date(t * 1000);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+  function stampOf(t) {
+    var d = new Date(t * 1000);
+    return ymdOf(t) + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ' UTC';
+  }
+  function num(n) { return Number(n).toLocaleString('en-US'); }
+
+  // "2026-12-17 14:00 UTC · 212 players", "2026-12-13 · 1,284 people online (daily average) · 23 apps reporting".
+  function pointText(fig, p) {
+    var daily = fig.getAttribute('data-res') === 'daily';
+    var unit = p[1] === 1 ? fig.getAttribute('data-one') : fig.getAttribute('data-many');
+    var s = (daily ? ymdOf(p[0]) : stampOf(p[0])) + ' · ' + num(p[1]) + ' ' + unit + (daily ? ' (daily average)' : '');
+    var n = fig.getAttribute('data-n');
+    if (n && p.length > 2) s += ' · ' + num(p[2]) + ' ' + n;
+    return s;
+  }
+
+  function svgEl(name, attrs, parent) {
+    var e = document.createElementNS(SVG_NS, name);
+    Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    parent.appendChild(e);
+    return e;
+  }
+  function pctOf(f) { return (Math.min(1, Math.max(0, f)) * 100).toFixed(3) + '%'; }
+
+  // A filled label (D45): a nested <svg> placed in percent, a rect sized to its text.
+  function makeTag(parent) {
+    var g = svgEl('svg', { 'class': 'sc-ctag', overflow: 'visible', visibility: 'hidden' }, parent);
+    return { g: g, r: svgEl('rect', { y: '-8', height: '16' }, g), t: svgEl('text', { y: '4' }, g) };
+  }
+  // `side`: 'right' or 'left' of x (with a gap), or 'center'.
+  function placeTag(tag, text, x, y, side) {
+    tag.t.textContent = text;
+    var w = Math.ceil(tag.t.getComputedTextLength()) + 10;
+    var left = side === 'left' ? -w - 8 : side === 'center' ? -w / 2 : 8;
+    tag.g.setAttribute('x', x);
+    tag.g.setAttribute('y', y);
+    tag.r.setAttribute('x', String(left));
+    tag.r.setAttribute('width', String(w));
+    tag.t.setAttribute('x', String(left + 5));
+    tag.g.setAttribute('visibility', 'visible');
+  }
+
+  // Steps through `n` items with the keys; `show(i)` / `hide()` draw.
+  function chartKeys(fig, n, state, show, hide) {
+    fig.addEventListener('keydown', function (e) {
+      var next = null;
+      if (e.key === 'ArrowRight') next = state.cur < 0 ? n - 1 : state.cur + 1;
+      else if (e.key === 'ArrowLeft') next = state.cur < 0 ? n - 1 : state.cur - 1;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = n - 1;
+      else if (e.key === 'Escape' && state.cur >= 0) { e.preventDefault(); e.stopPropagation(); hide(); return; }
+      if (next === null) return;
+      e.preventDefault();
+      show(Math.max(0, Math.min(n - 1, next)), true);
+    });
+    fig.addEventListener('blur', hide);
+  }
+
+  function nearestIndex(items, frac) {
+    var best = 0;
+    for (var i = 1; i < items.length; i++) {
+      if (Math.abs(items[i].fx - frac) < Math.abs(items[best].fx - frac)) best = i;
+    }
+    return best;
+  }
+
+  // The crosshair (D45): dotted vertical and horizontal lines snapped to a real point, the
+  // time in a filled tag on the x axis, the value in a tag beside the point. Mouse: hover.
+  // Touch and pen: press and drag (the plot keeps vertical scrolling, touch-action: pan-y).
+  // Keyboard: focus the chart, ←/→, Home, End; Escape or leaving clears it.
+  function setupStock(fig) {
+    var raw = fig.getAttribute('data-pts');
+    var plot = fig.querySelector('.sc-plot');
+    var xax = fig.querySelector('.sc-x');
+    if (!raw || !plot || !xax) return;
+    var start = Number(fig.getAttribute('data-start'));
+    var span = Math.max(1, Number(fig.getAttribute('data-end')) - start);
+    var lo = Number(fig.getAttribute('data-lo'));
+    var hi = Number(fig.getAttribute('data-hi'));
+    var daily = fig.getAttribute('data-res') === 'daily';
+    var nLabel = fig.getAttribute('data-n');
+    // The uptime bucket each point falls in (D45 ribbon): `start,end,state` per bucket.
+    var UP_WORDS = { u: 'up', g: 'degraded', d: 'down', n: 'no data' };
+    var buckets = (fig.getAttribute('data-up') || '').split(';').filter(Boolean).map(function (s) {
+      var b = s.split(',');
+      return { a: Number(b[0]), z: Number(b[1]), w: UP_WORDS[b[2]] || '' };
+    });
+    var upAt = function (t) {
+      for (var i = 0; i < buckets.length; i++) {
+        if (t >= buckets[i].a && (t < buckets[i].z || i === buckets.length - 1)) return buckets[i].w;
+      }
+      return '';
+    };
+    var items = raw.split(';').map(function (s) {
+      var p = s.split(',').map(Number);
+      var up = buckets.length ? upAt(p[0]) : '';
+      return { fx: (p[0] - start) / span, fy: (hi - p[1]) / Math.max(1e-9, hi - lo), p: p, up: up,
+        text: pointText(fig, p) + (up ? ' · uptime: ' + up : '') };
+    });
+    fig.setAttribute('tabindex', '0');
+    var vline = svgEl('line', { 'class': 'sc-cross', y1: '0', y2: '100%', visibility: 'hidden' }, plot);
+    var hline = svgEl('line', { 'class': 'sc-cross', x1: '0', x2: '100%', visibility: 'hidden' }, plot);
+    var dot = svgEl('circle', { 'class': 'sc-cdot', r: '3', visibility: 'hidden' }, plot);
+    var vtag = makeTag(plot);
+    var ttag = makeTag(xax);
+    var state = { cur: -1 };
+    var dragging = false;
+    function show(i, speak) {
+      state.cur = i;
+      var it = items[i];
+      var x = pctOf(it.fx), y = pctOf(it.fy);
+      vline.setAttribute('x1', x); vline.setAttribute('x2', x);
+      hline.setAttribute('y1', y); hline.setAttribute('y2', y);
+      dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+      [vline, hline, dot].forEach(function (e) { e.setAttribute('visibility', 'visible'); });
+      var value = num(it.p[1]) + (nLabel && it.p.length > 2 ? ' · ' + num(it.p[2]) + ' ' + nLabel : '') + (it.up ? ' · ' + it.up : '');
+      placeTag(vtag, value, x, y, it.fx > 0.6 ? 'left' : 'right');
+      var when = daily ? ymdOf(it.p[0]) : stampOf(it.p[0]).replace(' UTC', '');
+      placeTag(ttag, when, x, '9', it.fx < 0.12 ? 'right' : it.fx > 0.88 ? 'left' : 'center');
+      if (speak) announce.textContent = it.text;
+    }
+    function hide() {
+      state.cur = -1;
+      [vline, hline, dot, vtag.g, ttag.g].forEach(function (e) { e.setAttribute('visibility', 'hidden'); });
+    }
+    function at(e) {
+      var r = plot.getBoundingClientRect();
+      return nearestIndex(items, (e.clientX - r.left) / Math.max(1, r.width));
+    }
+    plot.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return;
+      dragging = true;
+      try { plot.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
+      show(at(e), false);
+    });
+    plot.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'mouse' || dragging) show(at(e), false);
+    });
+    ['pointerup', 'pointercancel'].forEach(function (t) {
+      plot.addEventListener(t, function () { if (dragging) { dragging = false; hide(); } });
+    });
+    plot.addEventListener('pointerleave', function (e) {
+      if (e.pointerType === 'mouse' && document.activeElement !== fig) hide();
+    });
+    chartKeys(fig, items.length, state, show, hide);
+  }
+
+  // The uptime ribbon: hover or the keys show a bucket's period and uptime in place of the
+  // header (each bucket has an invisible rect with its title).
+  function setupBars(fig) {
+    var label = fig.querySelector('.chart-label');
+    var svg = fig.querySelector('.sc-ribbon');
+    if (!label || !svg) return;
+    var items = Array.prototype.map.call(svg.querySelectorAll('rect.sc-hit'), function (r) {
+      var t = r.querySelector('title');
+      return { fx: (parseFloat(r.getAttribute('x')) + parseFloat(r.getAttribute('width')) / 2) / 100, text: t ? t.textContent : '' };
+    });
+    if (!items.length) return;
+    fig.setAttribute('tabindex', '0');
+    var idle = Array.prototype.map.call(label.childNodes, function (n) { return n.cloneNode(true); });
+    var mark = svgEl('line', { 'class': 'sc-cross', y1: '0', y2: '100%', visibility: 'hidden' }, svg);
+    var state = { cur: -1 };
+    function show(i, speak) {
+      state.cur = i;
+      var x = pctOf(items[i].fx);
+      mark.setAttribute('x1', x); mark.setAttribute('x2', x);
+      mark.setAttribute('visibility', 'visible');
+      label.textContent = items[i].text;
+      if (speak) announce.textContent = items[i].text;
+    }
+    function hide() {
+      state.cur = -1;
+      mark.setAttribute('visibility', 'hidden');
+      label.replaceChildren.apply(label, idle.map(function (n) { return n.cloneNode(true); }));
+    }
+    function at(e) {
+      var r = svg.getBoundingClientRect();
+      return nearestIndex(items, (e.clientX - r.left) / Math.max(1, r.width));
+    }
+    svg.addEventListener('pointermove', function (e) { show(at(e), false); });
+    svg.addEventListener('pointerleave', function () { if (document.activeElement !== fig) hide(); });
+    chartKeys(fig, items.length, state, show, hide);
+  }
+
+  function setupCharts(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('figure[data-tip]'), function (fig) {
+      if (fig.getAttribute('data-ready')) return;
+      fig.setAttribute('data-ready', '1');
+      if (fig.getAttribute('data-tip') === 'stock') setupStock(fig); else setupBars(fig);
+    });
+  }
+  setupCharts(document);
+
+  // Range links: load the section for that range in place, keep the URL in step (so it can
+  // be shared and reloads show the same range), and keep focus on the chosen range.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('.ranges a[data-range]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var sec = a.closest('section.history');
+    var url = sec && sec.getAttribute('data-charts');
+    if (!url || !window.fetch) return;
+    e.preventDefault();
+    var range = a.getAttribute('data-range');
+    var href = a.getAttribute('href').split('#')[0];
+    sec.setAttribute('aria-busy', 'true');
+    fetch(url + '?range=' + encodeURIComponent(range), { cache: 'no-store' })
+      .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
+      .then(function (html) {
+        // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
+        var tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        var fresh = tpl.content.querySelector('section.history');
+        if (!fresh) throw new Error('no history section');
+        sec.parentNode.replaceChild(fresh, sec);
+        setupCharts(fresh);
+        history.replaceState(null, '', href + location.hash);
+        var link = fresh.querySelector('.ranges a[data-range="' + range + '"]');
+        if (link) link.focus();
+        announce.textContent = 'Showing ' + a.textContent + ' of history';
+      })
+      .catch(function () { location.href = a.getAttribute('href'); });
+  });
+
   // ---- DOM ---------------------------------------------------------------------------
 
   var form = document.getElementById('controls');
@@ -581,6 +817,7 @@
       .then(function (html) {
         // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
         cell.innerHTML = html;
+        setupCharts(cell);
         r.fetchedAt = Date.now();
       })
       .catch(function () {
@@ -649,6 +886,74 @@
       if (openSlug(a.getAttribute('data-slug'), true)) e.preventDefault();
     });
   });
+
+  // ---- Text previews on hover (D46) ----------------------------------------------------
+  // Desktop only (a mouse that hovers). After 350 ms over a row, the row's preview loads
+  // from /a/<slug>/preview (once per page; 204 = none) and shows in a fixed panel beside
+  // the row, so nothing moves. Mouse-out, Esc or scrolling closes it. Previews are never in
+  // the list HTML.
+
+  var HOVER_MS = 350;
+  if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    var pop = document.createElement('div');
+    pop.className = 'tp-pop';
+    pop.hidden = true;
+    pop.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(pop);
+    var previews = {};
+    var hoverRow = null;
+    var hoverTimer = null;
+    var closePop = function () {
+      clearTimeout(hoverTimer);
+      hoverRow = null;
+      pop.hidden = true;
+    };
+    var placePop = function (row) {
+      var r = row.getBoundingClientRect();
+      var listBox = list.getBoundingClientRect();
+      var vw = document.documentElement.clientWidth;
+      // 80 columns at 11 px, or smaller when the window can't fit them.
+      var size = Math.max(6, Math.min(11, (Math.min(vw - 32, listBox.width) - 26) / 48.2));
+      pop.style.setProperty('--tp-size', size + 'px');
+      pop.style.left = '0px';
+      pop.style.top = '0px';
+      pop.style.visibility = 'hidden';
+      pop.hidden = false;
+      var w = pop.offsetWidth, h = pop.offsetHeight;
+      var left = Math.max(16, Math.min(listBox.right - w, vw - 16 - w));
+      var top = r.bottom + 6;
+      if (top + h > window.innerHeight - 8) top = r.top - 6 - h;
+      if (top < 8) top = Math.max(8, window.innerHeight - 8 - h);
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+      pop.style.visibility = '';
+    };
+    var openPop = function (row) {
+      var slug = row.id;
+      var show = function () {
+        if (hoverRow !== row || !previews[slug]) return;
+        // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
+        pop.innerHTML = previews[slug];
+        placePop(row);
+      };
+      if (slug in previews) { show(); return; }
+      fetch('/a/' + encodeURIComponent(slug) + '/preview')
+        .then(function (res) { return res.status === 200 ? res.text() : ''; })
+        .then(function (html) { previews[slug] = html; show(); })
+        .catch(function () { /* no preview this time */ });
+    };
+    list.addEventListener('mouseover', function (e) {
+      var row = e.target.closest && e.target.closest('li.row');
+      if (row === hoverRow) return;
+      closePop();
+      if (!row) return;
+      hoverRow = row;
+      hoverTimer = setTimeout(function () { openPop(row); }, HOVER_MS);
+    });
+    list.addEventListener('mouseleave', closePop);
+    window.addEventListener('scroll', closePop, { passive: true });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePop(); });
+  }
 
   // ---- Private connect: the toggle (SPEC §11) -----------------------------------------
   // Only the directory has the toggle; applying the setting happens on every page (above).

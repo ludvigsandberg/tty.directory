@@ -462,6 +462,22 @@ pub fn details(d: &Detail, w: usize, now: i64, base_url: &str) -> View {
         }
     }
 
+    // D46: the text preview, plain (no colours), cut to the terminal's width.
+    if let Some(p) = &d.preview {
+        lines.push(String::new());
+        lines.push(
+            if p.owner {
+                "Preview (from the owner):"
+            } else {
+                "Preview (first screen, captured):"
+            }
+            .into(),
+        );
+        for l in for_terminal(&p.preview.ascii()).split('\n') {
+            lines.push(crate::sanitize::truncate_chars(l, w.saturating_sub(1)).to_string());
+        }
+    }
+
     lines.push(String::new());
     if let Some(tl) = &r.tagline {
         lines.extend(kv("Tagline", &one_line(tl), w));

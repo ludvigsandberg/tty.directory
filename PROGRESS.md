@@ -21,6 +21,8 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
+| D46 — Text previews | **Built 2026-12-18, waiting for your hand check.** fmt, clippy and 431 tests pass; every functional browser check passes. Not released. See "D46" below. |
+| M9.9 — Long-term history (D44), stock-chart redesign (D45) | **Built 2026-12-17, waiting for your hand check.** fmt, clippy and 407 tests pass; the browser check's history checks all pass (see "M9.9" below for the one unrelated failure). Not released yet: needs a version bump, a tag and `update.sh`. |
 
 ### Launch checklist (open: M9 deploy acceptance, do before launch)
 
@@ -48,9 +50,9 @@ In order for the **systemd** install (your choice), following only the README.
 - [ ] **7. Caddy** serves valid certificates for `tty.directory` and redirects `www`.
 - [ ] **8. Start here picks**, once the imports are live (M9.5, yours; commands below).
 - [ ] **9. The SSH host key** (`/var/lib/ttyd/ssh_host_ed25519`) is backed up once, encrypted, with the secrets. Note its fingerprint from the start log.
-- [ ] **10. Litestream** replicates to the encrypted bucket (`litestream snapshots -config /etc/ttyd/litestream.yml /var/lib/ttyd/ttyd.sqlite` lists one).
-- [ ] **11. The nightly timer:** `systemctl enable --now ttyd-backup.timer`; `systemctl start ttyd-backup.service` writes a snapshot and copies it off-site.
-- [ ] **12. The restore drill** from the README passes on the VPS (restore to a scratch dir, `ttyd check`, serve, count rows).
+- [ ] **10. Litestream 0.3.13** replicates to the encrypted bucket (the README's `snapshots` command, which loads `/etc/ttyd/litestream.env` first, lists one).
+- [ ] **11. The nightly timer** (after installing M9.9, which changes the unit): `systemctl enable --now ttyd-backup.timer`; `systemctl start ttyd-backup.service` writes a `.sqlite.zst` snapshot and copies it off-site.
+- [ ] **12. The restore drill** from the README passes on the VPS (`ttyd restore` of a nightly copy and a Litestream restore to a scratch dir, `ttyd check`, serve, count rows).
 - [ ] **13. An external uptime monitor** watches `/healthz` (and TCP port 22 if it can).
 - [ ] **14. Reboot the VPS once:** `ttyd`, Caddy and Litestream come back by themselves (`enable`d units), and `/healthz` is `ok` again.
 - [ ] **15. Render time on the VPS:** the README command gives p95 ≤ 20 ms. Optionally Lighthouse against the live site.
@@ -78,6 +80,17 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
 
 ## Spec changes log
+
+- **2026-12-18, D46 (text previews):** §4 (`app_previews`, three `apps` columns), §6.4a (screen capture), §12.1 (`/a/<slug>/preview`), §12.6 (preview in the row, hover panel), §14.3 (rate limit), §15 (privacy), §21 (the backlog item marked built, D46 entry), §22 D46.
+
+- **2026-12-17, D45 (stock-chart redesign):** §12.6 (the expanded row's compact 24h charts), §12.7 (the stock-chart style), §22 D45 (incl. the D28 exception for UTC axis times).
+
+- **2026-12-17, M9.9 (D44):**
+  - §4: retention (checks 90 days; player samples, daily uptime, status transitions forever), `players_daily`, `directory_hourly`, `directory_daily`, the dropped `player_samples_time` index.
+  - §6.1: the hourly history job.
+  - §12.1, §12.6, §12.7: range bar, history charts, partials and JSON; the expanded row's average and "Full history →".
+  - §14.3: the history rate limit. §15: backup windows and history retention. §19: compressed backups, `ttyd restore`, Litestream 0.3.13.
+  - §21: the M9.9 entry. §22: D44.
 
 - **2026-12-07, during M9.7 review:**
   - §12.9: the < 400 px rules, and the home page hides the terminal line below 360 px.
@@ -798,6 +811,127 @@ Screenshots (release build) are in `screenshots/m5/`: `1280-expanded`, `375-expa
 - The category heading's count line and the hidden headings don't update with the 60 s status refresh; they update on the next load. The home lede's numbers still refresh in place.
 - `/?kind=other` stays a filtered home page with the home canonical (`other` has no page, as agreed).
 - `/stats` counts "submitted" by `live_at` within 30 days, imports excluded, like New this week.
+
+## M9.9 — Long-term history (D44, your request, 2026-12-17)
+
+### What exists
+- `migrations/0009_history.sql`: drops `player_samples_time`; adds `players_daily`, `directory_hourly`, `directory_daily`. The first start of this release writes a pre-migration backup as usual.
+- Retention (`db::probe::retention`): checks 90 days, audit log 1 year; nothing else is deleted.
+- `src/domain/history.rs` (pure): ranges, the source and bars per range, thinning, the online total by the fresh rule, `AppHistory`, `DirectoryHistory`.
+- `src/db/history.rs`: the hourly job (snapshot, yesterday and today, missing days), loaders for the app page and `/stats`. `player_samples` is always read through its primary key (`CROSS JOIN` fixes `apps` as the outer loop).
+- Scheduler: the history job runs hourly in its own task (never two at once), 5 minutes after start the first time.
+- `src/web/chart.rs`: range-aware uptime bars and lines; `src/web/history.rs`: the `/charts` partials, `history.json`, a 60-second cache, the `History` rate limit (600/IP/hour).
+- App page: the history section replaces the row's charts. Expanded row: unchanged charts plus the average and "Full history →". `/stats`: "Over time".
+- `static/app.js`: in-place range switching and the readout (hover, ←/→/Home/End, Escape; announced). `static/app.css`: range bar (44 px on touch), chart layout.
+- Backups: `ttyd backup` writes `.sqlite.zst` (verified by unpacking), keeps 3; `ttyd check` reads `.zst`; new `ttyd restore <backup> <dest>`. `ttyd-backup.service`: `--keep 3`, off-site 14 days.
+- `/privacy`, `llms.txt`, `/about` ("Using the data"), README (sizes, Litestream 0.3.13 with working commands and paths, restore and drill), SPEC.
+- Fixture histories for `TTYD_DEV_FAKE_DATA`, so the browser check and screenshots cover every range.
+
+### Crates added
+- `zstd` 0.14 (default features off): the reference zstd library's Rust bindings, widely used; compresses the nightly backups 2.7× in seconds. Builds its C code like `libsqlite3-sys` already does, so CI and releases need nothing new.
+
+### Verified
+- `cargo fmt`, `clippy -D warnings`, `cargo test`: 275 unit + 131 integration, all pass (Windows).
+- New tests: `tests/history.rs` (9: summaries idempotent, missing days refilled, live/up averages, query plans, source per range, short-history notes, partials and JSON shape, 404s, rate limit, fake-data mode), `domain::history` (12), chart snapshots for all 5 ranges × app and `/stats` plus size/accessibility checks, backup tests (compression, pruning across old and new copies, `check`/`restore` on good and damaged files).
+- Query plans printed once and checked: every `player_samples` read is `SEARCH … USING PRIMARY KEY`.
+- Browser check (Edge, fake data): 680 ok. All M9.9 checks pass: 320/375/768/1280 × light/dark on `/a/aardwolf` and `/stats` (no overflow, no overlaps, 44 px range links on touch), every range with and without JS, in-place switching (URL, focus, announcement), keyboard and hover readout, the expanded row. Screenshots checked by eye at 1280 dark and 375 light/dark.
+- Found by the tests and fixed: a failed integrity check left its connection open, so a damaged restore couldn't be deleted on Windows; the "· avg" made the expanded row overflow at 375 px; on `/stats` the range links picked up the page's underline.
+
+### Tests changed, and why
+- `probe_db::daily_aggregation_and_retention`: asserted deletion after 7 and 400 days, which D44 removes; now asserts the new rules (90 days for checks, everything else kept for 10 years, audit log a year).
+- `migrations::migration_0008…`: the backup is named after the newest pending migration, now 9; the version is read from the migrator instead of hard-coded.
+- `findability::uptime_needs_24_hours_of_checks`: the app page opens on 24h now; the same rule is checked on the 30-day view, the expanded row and the default range.
+- `findability::restored_backup_serves`: restores with `ttyd restore` (compressed copies) instead of a file copy.
+- `findability::privacy_page_says_what_and_how_long`: the new retention wording.
+- `chart` sparkline snapshots: the added average.
+
+### Assumptions
+- Players and online totals count only apps publicly listed now (live/dormant, not hidden by a ban); past states aren't recorded. `players_daily` is kept for every app; visibility applies when it's shown.
+- `directory_daily.live_count`/`up_count` are the day's average of the hourly snapshots.
+- The players peak shown is never below "now".
+- The `/charts` partials share the history rate limit with the JSON (600/IP/hour); over it the script falls back to loading the page.
+- `daily_uptime` gaps longer than a day (server down) aren't refilled from the 90 days of checks; unchanged from before.
+
+### Known gaps
+- ~~Every browser-check failure (21) is the same pre-existing console message~~ about `interest-cohort` and `browsing-topics` in `Permissions-Policy`. Fixed in the D45 rule revision below: both names were removed.
+- Not run on Linux or against a real database with a year of data; render time with 13 M checks is estimated, not measured.
+
+## D45 addendum — The uptime ribbon (your brief, 2026-12-18)
+
+### What changed
+- `chart.rs`: `UpState` (four states; rule revised below), `bucket_spans` (each bucket's part of `[start, now]`, the last ending at now) and `runs` (equal neighbours merged). The ribbon draws runs (no-data outlines first, so neighbours cover their outer half) plus an invisible `sc-hit` rect per bucket with its title. `solo` (8 px) when there's no players chart. The players chart gets `sc-band` rects for down/degraded runs behind the line and `data-up` (`start,end,state` per bucket) for the crosshair.
+- `app.css`: `.sc-ribbon` (6/8 px, `overflow: hidden`, crisp edges), `--ribbon-up` (`#d4d6db` light, `#45484f` dark), bands at 10 % / 7 %; the old `u-*` bar colours are gone.
+- `app.js`: the crosshair's value tag and announcement add the bucket's state; the ribbon readout uses the hit rects.
+- Fixed: bars no longer overflow the plot (the 2 px `--bg` stroke drew past both edges), and the last bucket isn't cut short: it ends at now, flush with the plot.
+
+### Verified
+- 294 unit + 137 integration tests pass; fmt and clippy clean; snapshots updated (a ribbon test covers states, merging, both edges and no gaps).
+- Browser check: 794 ok. The ribbon has the plot's left and right edges at every width checked, is 6 px under the players chart, 8 px alone (Level 29), and the same in the expanded row. Its runs reach both edges and nothing overflows. On Doorway BBS (outages) the bands match the outage runs; on Achaea (100 %) there are none. The crosshair over a band names the state. The only failures are the 23 `Permissions-Policy` console messages.
+- Tests changed for the new markup (same rules): the chart tests (`sc-hit` per bucket, `solo`), `app_pages` (two), `history` (one), and the browser check (selectors; the readout now ends with the state).
+
+### Assumptions
+- One rule at every range replaces the old 5 shades. (The first rule, up ≥ 99.5 % of checks, turned Glasswater Shores' 99.9 % month amber; superseded below.)
+- The outline for no data uses `--edge`, the control-border grey.
+
+### Rule revision (your brief, 2026-12-18)
+- States now come from down periods, not the check percentage. `domain::history::down_periods` turns `status_transitions` into `(start, end)` spans (a down transition opens one, the next non-down transition closes it, an open one ends at now). `db::history::app` loads the transitions from the last one before the range onwards, so an outage that started before the range still counts. `AppHistory.down` carries them.
+- `UpState::of`: no checks → no data; no down time in the bucket → up; down time < 50 % of the bucket's span → degraded; ≥ 50 % → down. Isolated failed checks (which never make a transition: down needs 2 in a row, §5) never colour the ribbon or bands. The header and tooltip percentages are still the raw check share.
+- Bands use the same per-bucket states, so they match the ribbon exactly.
+- Fixture: apps below 99 % get one outage a day (`fail_rate × 24 h`, at a seeded hour); apps currently down get one open outage (2 days, 21 for dormant ones). Glasswater Shores (99.9 %) has none, so its ribbon is clean.
+- `Permissions-Policy` no longer lists `interest-cohort` or `browsing-topics` (current Edge rejects both names with a console error on every page; neither does anything in a current browser). The browser check is now fully green.
+- Tests: `ribbon_states_and_runs` rewritten (isolated failures → up; 40 % down → degraded; 50 % → down; no checks → no data even inside an outage), `down_periods_from_transitions` (unit), `down_periods_come_from_status_transitions` (integration). The browser check takes ribbon screenshots for Doorway BBS, Glasswater Shores and Achaea.
+
+## D46 — Text previews (your decisions, 2026-12-18)
+
+### What exists
+- `migrations/0010_previews.sql`: `app_previews` (capture/owner, ≤ 16 KB), `apps.capture_opt_out`, `apps.preview_hidden`, `apps.capture_tried_at`.
+- `src/preview.rs` (pure): decode (UTF-8 or CP437), the 80×25 screen interpreter (SGR 16/256/truecolor kept, safe movement applied, everything else dropped, deferred wrap, scrolling), spans as JSON with a 16 KB cap and re-checking on read, HTML (classes only), plain and ASCII text, pasted `\e[` / `^[[` forms. `sanitize::screen_char` decides which characters may be stored.
+- `src/probe/mssp.rs`: `probe_with_capture` (MSSP and/or capture on one connection; telnet answers only with negotiation; raw TCP is only read); `MetaTimeouts.capture` (4 s).
+- Scheduler: the meta job now also runs for capture-eligible apps (raw TCP, telnet without MSSP); it connects only when MSSP applies or a capture is due (`db::preview::capture_due`: live, not opted out, not hidden, not tried in 24 h).
+- `src/db/preview.rs`: shown (owner > capture, none if hidden), record_capture (replace / remove / keep on failure; dropped if opted out meanwhile), owner set/remove, opt-out (deletes the capture), hide (all audit-logged).
+- Web: `/a/<slug>/preview` (GET fragment, 200/204/404, `public, max-age=300`, rate-limited; POST owner paste), the preview block in the expanded row and app page, the edit page's "Text preview" section (status, capture on/off, paste/remove), the admin "Text preview" hide/show. `app.js`: the desktop hover panel (350 ms, lazy, cached per page, fixed, scaled to fit, Esc/mouse-out/scroll). `app.css`: the panel, a dark `--tp-bg` in both themes, the generated 256-colour palette.
+- Terminal: plain-ASCII preview in the details view (box drawing to `+-|#`), cut to the width.
+- `/about/crawler` (what is captured, how, opting out; also fixed: checks are kept 90 days, not 7, missed in M9.9), `/privacy`, `/about` (previews aren't CC BY).
+- Fixture previews for three fictional apps (Glasswater Shores, QSL Board in CP437, Orbital Decay as an owner preview in 256 colours).
+
+### Verified
+- fmt, clippy (`-D warnings`), 294 unit + 137 integration tests, all pass.
+- Capture never sends input: fake servers record every byte; telnet with MSSP gets exactly `DO MSSP` plus refusals, telnet without MSSP only refusals, raw TCP nothing, SSH no connection, and no connection at all when no capture is due.
+- Parser: colours (16/256/truecolor), bold-bright, reverse; movement applied and never stored; OSC/OSC 8/DCS/queries/private modes/charsets/C1/bidi/zero-width removed; hostile input (huge parameters, endless CSI, unterminated OSC) and 200 rounds of random bytes stay inert and inside 80×25 and 16 KB; tampered bodies re-checked; HTML escaped, no `style=`.
+- Storage and controls (`tests/previews.rs`): once a day, latest only, failed keeps, empty removes, owner wins, live only, cascade on delete, opt-out deletes and blocks late captures, hide hides everything, all audit-logged; endpoint 200/204/404, caching, 1,200/h limit; previews never in the list, `/listings.json`, history JSON, feed or sitemap.
+- Snapshots of the three fixture previews; the terminal view is ASCII only and fits 60 columns.
+- Browser check (Edge, fake data): 774 ok. No preview data in the list; no panel before 350 ms; shows after, inside the viewport, 11 px or scaled; no layout shift; rows without a preview show none; Esc and leaving the list close it; none on touch; app page and expanded row at 1280/375/320 in light and dark with no overflow. The 22 failures are the pre-existing `Permissions-Policy` console messages only.
+- JS 12.5 KB and CSS 13.4 KB gzipped (budgets 15 KB each).
+
+### Changed checks, and why
+- Browser check "nothing else is sticky" now ignores hidden elements: the hover panel is fixed but hidden unless a row is hovered; anything visible and fixed still fails.
+
+### Assumptions
+- The owner's paste is for the verified owner and admins (the owner controls), not the submitter.
+- When a capture finds nothing visible, the stored capture is removed (the latest state shows nothing); a failed connection keeps it.
+- Wide characters (CJK, emoji) take one cell; servers in GBK/Big5 (not UTF-8) decode as CP437 and look wrong. Owners can paste a preview, and admins can hide.
+- Bold with colours 0–7 shows the bright colour, as BBS terminals do.
+
+### Known gaps
+- Not run against real MUDs and BBSes yet; the first daily captures on the server will show how often screens need cursor movement, wait for input, or use encodings other than UTF-8/CP437.
+
+## D45 — History charts in a stock-chart style (your design, 2026-12-17)
+
+### What exists
+- `src/web/stockchart.rs` (pure): the padded y range (from zero only near zero), round y ticks, UTC time ticks per range, the change text. Unit-tested.
+- `src/web/chart.rs` rewritten: header (large mono value, coloured change, label, range bar right-aligned), stats line, full-width plot (line SVG scaled with a non-scaling stroke; gridlines, ticks, last-value dot/line/tag placed in percent), x axis with "UTC", uptime bars on the same x axis, hidden tables. Compact form for the expanded row (24h players and uptime). The old sparkline and 30-day strip are gone (and their snapshots).
+- `static/app.js`: the crosshair (hover, touch press-and-drag, ←/→/Home/End, Escape), snapped to real points, with filled time and value tags; uptime bars keep a header readout. `static/app.css`: the chart styles, a `--grid` token for light and dark, 200/160/72 px plots, every other x label hidden ≤ 600 px; the app page's and `/stats`' history sections span the content width.
+- Fixture curves end at the current value with smoother daily/weekly/seasonal shapes, so screenshots look like real data.
+
+### Verified
+- 276 unit + 131 integration tests pass; fmt and clippy clean. New: 5 geometry tests, chart tests (sizes, accessibility, the line ends at "now", SSH and empty cases), snapshots for every range on the app page and `/stats` plus the compact row.
+- Browser check (Edge, fake data): 734 ok. At 320/375/768/1280 in light and dark on `/a/aardwolf` and `/stats`: no overflow or overlaps, plot at the full content width and 200/160 px, 2–6 non-overlapping x labels, 3–5 y ticks, Geist Mono, a keyboard crosshair with both tags inside the viewport. Header layout, stats line, bars aligned with the plot, crosshair by keys/hover/touch drag (`touch-action: pan-y`), Escape and blur, `/stats` reporting counts, the compact expanded row. The only failures are the 21 pre-existing `Permissions-Policy` console messages (below).
+- Tests changed for the new markup (same rules checked): `app_pages` (two), `findability::uptime_needs_24_hours_of_checks`, `history` (four), the browser check's history section.
+
+### Assumptions
+- 7d labels are dates ("12 Dec"), not `HH:MM`: 7d ticks fall on midnights, where `HH:MM` would read "00:00" six times. Hour labels are used whenever ticks are less than a day apart.
+- When the ideal tick interval gives one label too many, the earliest is dropped (6 half-years rather than 3 years).
+- The value tag beside the crosshair point flips to the left past 60 % of the width; the time tag is centred and kept inside near the edges.
 
 ## Release builds via GitHub Actions (D43, your request, 2026-12-13)
 

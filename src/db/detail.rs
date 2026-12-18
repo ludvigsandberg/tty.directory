@@ -47,6 +47,8 @@ pub struct Detail {
     pub days: Vec<Day>,
     /// (unix seconds, players), last 24 h, oldest first.
     pub samples: Vec<(i64, i64)>,
+    /// The text preview shown (D46): the owner's, else the capture; none when hidden.
+    pub preview: Option<super::preview::Shown>,
 }
 
 /// The 30 UTC days ending today, oldest first.
@@ -134,7 +136,10 @@ pub async fn load(
         Vec::new()
     };
 
+    let preview = super::preview::shown(pool, x.id).await?;
+
     Ok(Some(Detail {
+        preview,
         row,
         description: x.description,
         homepage_url: x.homepage_url,

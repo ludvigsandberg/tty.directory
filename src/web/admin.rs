@@ -238,6 +238,21 @@ pub async fn app_action(
                 Err(e) => super::server_error("feature", e.into()),
             }
         }
+        // D46: hide or show the text preview (capture and owner's alike).
+        "hide_preview" | "show_preview" => {
+            match crate::db::preview::set_hidden(
+                &state.pool,
+                user.user_id,
+                &app,
+                action == "hide_preview",
+                t,
+            )
+            .await
+            {
+                Ok(_) => redirect(&back),
+                Err(e) => super::server_error("hide/show preview", e.into()),
+            }
+        }
         "delete" => {
             if form.confirm != "yes" {
                 return account_pages::message(

@@ -21,6 +21,8 @@ pub struct Target {
     pub state: State,
     /// Owner opted out of MSSP (liveness stays).
     pub probe_opt_out: bool,
+    /// Owner opted out of screen capture (D46).
+    pub capture_opt_out: bool,
 }
 
 impl Target {
@@ -28,11 +30,26 @@ impl Target {
     pub fn wants_meta(&self) -> bool {
         !self.probe_opt_out && matches!(self.protocol, Protocol::Telnet | Protocol::TelnetTls)
     }
+
+    /// Screen capture (D46) applies to telnet, telnet+tls and raw TCP apps that haven't
+    /// opted out; whether one is due is decided per run (at most once a day, live only).
+    pub fn wants_capture(&self) -> bool {
+        !self.capture_opt_out
+            && matches!(
+                self.protocol,
+                Protocol::Telnet | Protocol::TelnetTls | Protocol::Tcp
+            )
+    }
+
+    /// The app gets the meta job at all: MSSP, a capture, or both.
+    pub fn wants_meta_job(&self) -> bool {
+        self.wants_meta() || self.wants_capture()
+    }
 }
 
 pub async fn targets(pool: &SqlitePool) -> sqlx::Result<Vec<Target>> {
     sqlx::query_as(
-        "SELECT id, slug, protocol, host, port, state, probe_opt_out FROM apps
+        "SELECT id, slug, protocol, host, port, state, probe_opt_out, capture_opt_out FROM apps
          WHERE state IN ('verifying', 'live', 'dormant') ORDER BY id",
     )
     .fetch_all(pool)
@@ -230,32 +247,17 @@ pub async fn aggregate_daily(pool: &SqlitePool, now: i64) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// Retention (SPEC §4): checks 7 d, daily_uptime 400 d, player_samples 48 h,
-/// audit_log and status_transitions 1 year. Returns rows deleted.
+/// Retention (SPEC §4, D44): checks 90 days, audit_log 1 year. Player samples, daily uptime,
+/// status transitions and the history tables are kept forever. Returns rows deleted.
 pub async fn retention(pool: &SqlitePool, now: i64) -> sqlx::Result<u64> {
     let day = 86400;
     let mut n = 0;
     n += sqlx::query("DELETE FROM checks WHERE checked_at < ?")
-        .bind(now - 7 * day)
-        .execute(pool)
-        .await?
-        .rows_affected();
-    n += sqlx::query("DELETE FROM daily_uptime WHERE day < ?")
-        .bind(ymd(now - 400 * day))
-        .execute(pool)
-        .await?
-        .rows_affected();
-    n += sqlx::query("DELETE FROM player_samples WHERE sampled_at < ?")
-        .bind(now - 2 * day)
+        .bind(now - crate::domain::history::CHECKS_KEEP_DAYS * day)
         .execute(pool)
         .await?
         .rows_affected();
     n += sqlx::query("DELETE FROM audit_log WHERE at < ?")
-        .bind(now - 365 * day)
-        .execute(pool)
-        .await?
-        .rows_affected();
-    n += sqlx::query("DELETE FROM status_transitions WHERE at < ?")
         .bind(now - 365 * day)
         .execute(pool)
         .await?

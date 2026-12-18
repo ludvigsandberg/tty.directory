@@ -208,10 +208,10 @@ likes(user_id, app_id, created_at, PRIMARY KEY(user_id, app_id))
 
 checks(id PK, app_id, checked_at, ok INTEGER, latency_ms INTEGER, error_kind TEXT)
   -- error_kind: timeout | refused | dns | unreachable | tls | bad_banner | blocked_address | other
-  -- retention: 7 days
+  -- retention: 90 days (D44)
 
 daily_uptime(app_id, day TEXT /* YYYY-MM-DD UTC */, checks_total, checks_ok, avg_latency_ms,
-  PRIMARY KEY(app_id, day))                     -- retention: 400 days
+  PRIMARY KEY(app_id, day))                     -- retention: forever (D44)
 
 app_status(app_id PK, status TEXT /* up|degraded|down|unknown */, consecutive_failures,
   last_checked_at, last_ok_at, status_since,
@@ -221,17 +221,32 @@ status_transitions(id PK, app_id, from_status TEXT, to_status TEXT, at INTEGER)
   -- one row written whenever app_status.status changes (same transaction); index (app_id, at)
   -- "Back up" (§10) is derived from it: a down→up row in the last 24h whose preceding
   -- transition into down is ≥ 6h earlier; "back after X" = at(down→up) − at(→down)
-  -- retention: 1 year (long outages must still be measurable when the app returns)
+  -- retention: forever (D44; long outages must still be measurable when the app returns)
 
 app_meta(app_id PK, players INTEGER,             -- MSSP only (D23); no source column reported_name TEXT,
   reported_uptime INTEGER, codebase TEXT, genre TEXT, website TEXT, raw_json TEXT, updated_at)
 
-player_samples(app_id, sampled_at, players)    -- retention: 48 hours
+player_samples(app_id, sampled_at, players, PRIMARY KEY(app_id, sampled_at))
+  -- retention: forever (D44). No time index: every read goes through the primary key.
+
+-- History summaries (D44), all kept forever:
+players_daily(app_id, day TEXT, avg, peak, min, samples, PRIMARY KEY(app_id, day))
+  -- from player_samples; recomputed hourly for yesterday and today, missing days filled in
+directory_hourly(hour INTEGER PK /* start of the UTC hour */, live_count, up_count)
+  -- recorded hourly; can't be rebuilt later (past app states aren't kept)
+directory_daily(day TEXT PK, online_avg, online_peak, reporting_apps, live_count, up_count)
+  -- online: per half hour, the sum of each public non-SSH app's latest sample within the
+  -- hour before (the D27 "fresh" rule), then the day's average and peak; rebuilt from
+  -- samples. live/up: the day's average of directory_hourly. NULL: nothing to compute from.
 
 claims(id PK, app_id, user_id, token TEXT UNIQUE, created_at, expires_at,
   verified_at, method TEXT, pending_transfer_until INTEGER)
   -- open: verified_at NULL and expires_at > now; pending transfer: verified_at and
   -- pending_transfer_until set; owner claim: verified_at set, no pending time (D34)
+
+app_previews(app_id, kind TEXT /* capture | owner */, body TEXT /* ≤ 16 KB JSON */, updated_at,
+  PRIMARY KEY(app_id, kind))                   -- D46; the latest capture only; the owner's wins
+apps.capture_opt_out, apps.preview_hidden, apps.capture_tried_at   -- D46 (migration 0010)
 
 audit_log(id PK, at, actor_user_id, action TEXT, app_id, detail TEXT)
   -- admin actions, ownership changes, bans; retention: 1 year
@@ -239,7 +254,7 @@ audit_log(id PK, at, actor_user_id, action TEXT, app_id, detail TEXT)
 
 **Field precedence when displaying:** owner-edited value > submitter value > MSSP value > empty. Resolved at display time: `apps` holds only human-entered values (owner edits overwrite submitter values in place), `app_meta` holds only MSSP-reported values, and MSSP data is **never** copied into `apps` (D18).
 
-**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `app_status`, `app_meta`, `player_samples`, `claims`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id` and `audit_log.app_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
+**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `app_status`, `app_meta`, `player_samples`, `players_daily`, `claims`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id` and `audit_log.app_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
 
 **Bans** (D20): `users.is_banned` is the only ban state. Visibility is computed, never written into `apps.state`: an app submitted by a banned user and not owned by a different verified owner is treated as hidden. Unbanning restores it with no data change.
 
@@ -281,7 +296,7 @@ Status (separate from state) for `live` apps: `up`; `degraded` after 1 failed ch
 - Liveness every `TTYD_PROBE_INTERVAL_SECS` for `verifying`, `live`, `dormant`. Dormant apps are checked every 6 hours instead.
 - MSSP every `TTYD_META_INTERVAL_SECS`, only for `live` telnet and telnet+tls apps without `probe_opt_out`. This is the only metadata probe (D23).
 - Never more than one connection at a time per (host, port). Never retry within the same interval.
-- Hourly: aggregate `checks` → `daily_uptime`. Daily: apply retention, apply dormant transitions.
+- Hourly: aggregate `checks` → `daily_uptime`; history (D44): record live/up counts in `directory_hourly`, recompute `players_daily` and `directory_daily` for yesterday and today, and fill in any day since the first data that has no `directory_daily` row (the backfill, and days the server was down). The history job runs in its own task so it never delays probes. Daily: apply retention, apply dormant transitions.
 
 ### 6.2 Liveness
 All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
@@ -301,6 +316,12 @@ All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
 - All MSSP values are untrusted: sanitize (§14.1) and cap each at 200 chars.
 - `PLAYERS` outside 0–100,000 is ignored (not stored, not sampled) and logged as a warning with the app's slug, so one broken or hostile server can't inflate the online total.
 - The plain-text `MSSP-REQUEST` login command some MUDs support is not used in v1; such MUDs simply show no player count.
+
+### 6.4a Screen capture (D46)
+- At most once a day per live telnet, telnet+tls or raw TCP app (`apps.capture_tried_at`), unless the owner opted out (`capture_opt_out`) or an admin hid the preview. Telnet apps: on the MSSP connection, which then stays open until 4 s after connecting (or MSSP finishes, if later). Telnet apps that opted out of MSSP and raw TCP apps: one connection a day, only when a capture is due.
+- **Never sends input:** telnet gets only the negotiation MSSP already uses (accept MSSP when asked for it, refuse every other option); raw TCP apps are only read from; SSH apps are never captured. Never types, logs in or answers a prompt (no reply to device queries such as `ESC[6n`).
+- The bytes received in the window (at most 64 KB, telnet commands removed) are decoded (UTF-8, or CP437 when not valid UTF-8) and drawn on an 80×25 grid by `preview.rs`: SGR colours (16, 256, truecolor quantized to the 256-colour palette), bold and reverse are kept; cursor position and relative moves, save/restore, clear screen/line, CR, LF, BS and TAB are applied to the grid (long screens scroll); every other CSI, OSC/DCS/APC/PM/SOS string, charset selection and C0/C1 control is dropped; characters pass `sanitize::screen_char`. Stored: rows of `(fg, bg, flags, text)` spans as JSON, at most 16 KB (rows dropped from the bottom to fit), re-checked when read.
+- Only the latest capture is kept: a new screen replaces it, an empty one removes it, a failed connection keeps it.
 
 ### 6.4 Crawler etiquette
 - Our probe source IP has reverse DNS `probe.tty.directory` (documented in the README as a deploy step).
@@ -424,13 +445,16 @@ For apps with `uses_key_identity = 1`, private connect leaves the command unchan
 |---|---|
 | `/` | Directory: header, search/filters, Start here, New this week, list |
 | `/muds`, `/bbs`, `/apps`, `/pubnix` | Category pages (D40): the directory filtered by kind, with an H1, a plain intro linking to the kind's guide, a count line, its own `<title>`, description and canonical URL, and JSON-LD `CollectionPage`. Take the same filters as `/`. `/?kind=X` alone 301-redirects here; with other filters it renders at `/` with the category page as canonical. `other` has no page |
-| `/stats` | Live and up apps per kind, people online (D27 rule), submitted in the last 30 days (imports excluded, D11), last checked (D40) |
+| `/stats` | Live and up apps per kind, people online (D27 rule), submitted in the last 30 days (imports excluded, D11), last checked (D40); "Over time": people online and live apps for `?range=` (default 30d) with the range bar (§12.7, D44) |
+| `/stats/charts`, `/a/<slug>/charts` | The history section alone for `?range=` (D44), for switching ranges in place. `Cache-Control: public, max-age=60`; rate-limited (§14.3) |
+| `/stats/history.json`, `/a/<slug>/history.json` | The data behind the history charts for `?range=` (D44), CC BY 4.0. Cached a minute, rate-limited (§14.3). Unknown and non-public slugs: the same 404 |
 | `/guides`, `/guides/<slug>` | Four newcomer guides (D41): `first-mud`, `pubnix`, `bbs`, `ssh-apps`, each ending with "Try one now" |
 | `/<key>.txt` | IndexNow key file, only when `TTYD_INDEXNOW_KEY` is set (D40) |
 | `/badge/<slug>.svg`, `/badge/<slug>.json` | Status badge (D42): a flat 20 px SVG, or shields.io endpoint JSON. Always 200: `not listed` for unknown and non-public slugs, `try later` over the badge rate limit. `Cache-Control: public, max-age=300` (60 for `try later`) and a strong ETag. Same response for everyone (no session lookup) |
-| `/a/<slug>` | App page (same content as an expanded row) with `<title>`, meta description, Open Graph tags, canonical URL. Viewable for `live` and `dormant` apps (dormant with a notice); 404 otherwise until the submitter/owner/admin views (M7/M8) |
+| `/a/<slug>` | App page (same content as an expanded row, but with the history section and its range bar instead of the row's 24-hour charts; `?range=`, default 24h, D44; the canonical URL never carries the range) with `<title>`, meta description, Open Graph tags, canonical URL. Viewable for `live` and `dormant` apps (dormant with a notice); 404 otherwise until the submitter/owner/admin views (M7/M8) |
 | (all pages) | Open Graph + Twitter card tags; one static site-wide image `static/og.png` (1200×630, in the site's style: mono wordmark, header sentence, `ssh tty.directory`), `twitter:card = summary_large_image`. No per-app images in v1 (D29) |
 | `/a/<slug>/fragment` | HTML fragment of the expanded content (for inline expand) |
+| `/a/<slug>/preview` | GET: the text preview block alone (D46), for the list's hover panel: 200, 204 when there's none (or it's hidden), 404 when the slug isn't public; `public, max-age=300`; rate-limited (§14.3). POST: the owner's pasted preview (save/remove; verified owner and admins, CSRF) |
 | `/a/<slug>/edit` | Owner/submitter edit form |
 | `/a/<slug>/claim` | Claim flow |
 | `/submit` | Submission form |
@@ -524,9 +548,10 @@ With JS: expand inline by fetching `/a/<slug>/fragment` on first open (cache it;
 
 Content, in this order:
 1. **Status line:** "Up · 212 online · checked 2 min ago · up for 12 days" (or "Down for 2 h 10 min · last up 2 h 15 min ago"). **All times are relative** (D28); each is a `<time datetime="…Z">` whose `title` is the exact UTC timestamp ("2026-11-22 14:05 UTC"). No client-side time zone conversion.
-2. **Uptime, 30 days:** a strip of 30 equal-height thin bars with 2px gaps. Color by day: ≥ 99.5% `--up`, ≥ 95% a lighter mix of `--up`, > 0% `--degraded`, 0% `--down`, no data `--nodata`. Label above: "99.4% uptime · 30 days". Tooltip on hover/focus: date, uptime %, failed checks.
-3. **Players, 24h** (only for apps with MSSP data; omitted entirely otherwise): a single 1.5px polyline sparkline, 160×24, no axes, gridlines or fill, with the current value and 24h peak as numbers beside it.
+2. **Players, 24h** (only for apps with MSSP data; omitted entirely otherwise) and **uptime, 24h**: the history charts of §12.7 in their compact form (D45): a 72 px plot with 3 y ticks and 3 time labels, the last-value tag and the crosshair, uptime bars below on the same x axis. The row's list cell still shows 30-day uptime. Below the charts a quiet "Full history →" link to `/a/<slug>#history` (D44). The row has no range bar.
+3. Uptime states, everywhere and at every range (D45 ribbon): derived from down periods (status transitions to down, i.e. 2+ consecutive failed checks, until the next transition), not from the raw check percentage. Per bucket: **up** with no down time (a quiet grey, `--ribbon-up`), **degraded** when down time covers less than 50 % of the bucket (`--degraded`), **down** at 50 % or more (`--down`), **no data** without checks (an outline). An isolated failed check never colours the ribbon; uptime percentages (header, tooltips) stay the raw share of passed checks.
 4. **Description** (~65ch measure).
+   **Text preview** (D46), when the app has one: "Preview · first screen, captured 5 h ago" (or "· from the owner") over the 80-column grid in Geist Mono, 11 px scaled down to fit (container units), on a dark panel in both themes, colours from the terminal palette (CSS classes `f<n>`/`g<n>`; no styles in the markup). Desktop lists also show it on hover: after 350 ms over a row, loaded lazily from `/a/<slug>/preview`, in a fixed panel beside the row (no layout shift), scaled down when the window can't fit 80×25; mouse-out, Esc or scrolling closes it; never on touch screens. No preview data in the list HTML.
 5. **Meta** as a two-column key/value list: Website · Source · Access · Terminal · Codebase · Genre · Tags · Added · Submitted by (`@login`, no avatar) · "Verified owner" mark.
 6. **Quiet links:** Permalink · Claim this listing (or Edit, if you're the owner).
 
@@ -535,6 +560,29 @@ Content, in this order:
 - Colors come from CSS custom properties (`fill="var(--up)"` via classes), so the theme switches automatically.
 - Each chart has `role="img"` plus an `aria-label` summary, and a visually hidden `<table>` of the values.
 - Snapshot-tested.
+
+**History (D44).** The app page and `/stats` have a range bar: `24h · 7d · 30d · 1y · All`, plain links (`?range=30d#history`, `aria-current` on the selected one) that work without JS; with JS a range loads in place from the `/charts` partial (the same server renderer), the URL follows with `replaceState`, and focus stays on the chosen range.
+
+| Range | Uptime bars | Player line (app) | `/stats` lines |
+|---|---|---|---|
+| 24h | 24 hourly, raw checks | samples | samples per half hour / hourly snapshots |
+| 7d | 28 × 6 h, raw checks | samples | samples per half hour / hourly snapshots |
+| 30d | 30 daily | samples | daily |
+| 1y | 52 weekly (7-day spans ending today) | daily | daily |
+| All | by history length: ≤ 30 days daily, ≤ 52 weeks weekly, ≤ 52 months calendar months, then quarters | samples up to 30 days of history, then daily | samples up to 7 days, then daily |
+
+**Stock-chart style (D45)**, for players, people online and live apps:
+- **Header:** the latest value large in Geist Mono (tabular); the change over the range, latest minus the first data point in it, as "+212 (+19.8%)" in `--up`, "−35 (−3.2%)" in `--down`, "±0" in `--fg-2`; then "players · 24h"; the range buttons right-aligned on the same line (first chart of a section only). Below, in 12 px mono `--fg-2`: "peak 1,312 · low 1,048 · avg 1,170 · 48 samples" ("· 30 days" for daily figures).
+- **Plot:** the full content width, 200 px tall (160 px ≤ 600 px, 72 px compact). Straight segments between real points (no smoothing, miter joins), 1.5 px `--fg`, a flat 6 % area fill (no gradient). The line ends at the current value (appended when the last point is older than half an hour). Thinned to at most 2 points per pixel, keeping each bin's lowest and highest point; peak, low and average come from all the data, and the peak is never below "now".
+- **Axes:** y on the right, 3–5 round values (1, 2, 2.5 or 5 × 10ⁿ) in 11 px mono `--fg-3`, with full-width hairline gridlines (`--grid`); the range is the visible data padded 8 %, from zero only when the data is near zero (low under 5 % of high). x below: 2–6 UTC times at a round interval, `HH:MM` for hourly ticks, `D MMM` for days and months, `MMM YYYY` for All; every other label hidden ≤ 600 px; "UTC" stated once beside the axis (and in its tooltip). **D28 exception:** axis times are absolute UTC; everything else stays relative.
+- **Last value:** a dot at the latest point, a dotted line to the right axis, and a filled tag with the value on the axis.
+- **Crosshair:** hover, touch press-and-drag (the plot keeps vertical scrolling, `touch-action: pan-y`), or focus and ←/→/Home/End; snapped to real points: dotted vertical and horizontal lines, the time in a filled tag on the x axis, the value (and reporting/up count) in a tag beside the point; keyboard steps are announced ("2026-12-17 14:00 UTC · 212 players"); Escape, blur or leaving clears it.
+- **Uptime ribbon:** one continuous ribbon, 6 px under a players chart and 8 px alone, no gaps, square ends, spanning exactly the plot's x range (not the y-axis column), the last bucket ending at now. Neighbouring buckets in the same state merge into one run (no seams); states and colours as in §12.6 (up a quiet grey in both themes, degraded and down the status colours, no data an inside hairline outline). Each bucket has an invisible rect with its `<title>`; hover or keys show its period and uptime in the header. Header "Uptime · 24h 99.3%" (or "collecting data" under 24 hours of checks, "no data yet"). The compact row uses the same ribbon.
+- **Outage bands:** on an app's players chart, buckets the ribbon shows as down are faint full-height bands behind the line (`--down` at 10 %), degraded buckets fainter (`--degraded` at 7 %). The crosshair adds the bucket's uptime state to its value tag ("9 · degraded") and announcement ("… · uptime: degraded"). `/stats` has no bands (no single uptime).
+- **Rendering:** the line is one SVG scaled to the plot (`preserveAspectRatio="none"`, `vector-effect="non-scaling-stroke"`); gridlines, labels, tags and bars are placed in percent with `shape-rendering: crispEdges`, so text stays 11 px and hairlines stay sharp at any width. No shadows, gradients or rounded corners. The hidden table lists the lowest and highest value per period (at most 60 rows) for lines, every bar for uptime.
+- `/stats`: "People online" is always drawn (never gapped by the D27 rule, which applies to the headline sentence only), captioned "Counted from apps that report player numbers (avg N apps)", with the reporting count in the crosshair. "Live apps" in the same style, with up apps in the crosshair and the coloured change.
+- Too little history: the range still shows (bars with no data, the line where data exists) plus a quiet "History since 13 Dec 2026." (on `/stats` per line when they differ). Never an empty or broken chart. Ranges longer than the history stay selectable.
+- Defaults: 24h on app pages, 30d on `/stats`. An unknown `?range=` falls back to the default.
 
 ### 12.8 Interaction
 - Keyboard: `/` focuses search; `j`/`k` move the row focus; `Enter`/`o` toggles expand; `c` copies the focused row's command; `Esc` collapses or clears search. Shortcuts are disabled while typing in inputs. `?` shows a small shortcut list.
@@ -644,7 +692,7 @@ Sources: form input, MSSP, GitHub profile data, CSV imports.
 - No inline scripts or styles (CSP compliance).
 
 ### 14.3 Rate limits
-In-memory token buckets keyed by user id and by IP (hashed). Values in config. Return 429 with a friendly HTML page saying when to retry. Exception: status badges have their own bucket (3600 per IP per hour, a constant) and are never refused with a 429. Over the limit they answer with a gray `try later` badge (200, `max-age=60`), so READMEs never show a broken image (D42). The limiter's clock is injected, so tests never depend on wall-clock timing.
+In-memory token buckets keyed by user id and by IP (hashed). Values in config. Return 429 with a friendly HTML page saying when to retry. Exception: status badges have their own bucket (3600 per IP per hour, a constant) and are never refused with a 429. Over the limit they answer with a gray `try later` badge (200, `max-age=60`), so READMEs never show a broken image (D42). History (D44): the `/charts` partials and `history.json` endpoints share one bucket, 600 per IP per hour (a constant: every app's history in an hour at 500 apps); over it they answer 429 (JSON or plain text) with `Retry-After`, and the script falls back to loading the page. Pages and `/listings.json` keep their own limits. Text preview fragments (D46) have their own bucket, 1,200 per IP per hour (one per row hovered for 350 ms). The limiter's clock is injected, so tests never depend on wall-clock timing.
 
 Client IP: the TCP peer address, unless the peer is listed in `TTYD_TRUSTED_PROXIES`, in which case use the right-most `X-Forwarded-For` entry that is not itself a trusted proxy. `X-Forwarded-For` from any other peer is ignored (D19).
 
@@ -654,7 +702,9 @@ Client IP: the TCP peer address, unless the peer is listed in `TTYD_TRUSTED_PROX
 
 - Store only what's needed: GitHub id, login and account creation date; likes; submissions; claims. (`users.avatar_url` stays in the schema but is never filled, D33.)
 - IP addresses: never stored raw. Rate limiting uses in-memory buckets keyed by `HMAC(daily_rotating_salt, ip)`. There is no per-request access log at all (D36), and Caddy's is off; application logs contain no IPs, tokens or credentials (enforced by a lint test) and are kept at most 14 days by the log driver.
-- Backups (D36): no copy is kept longer than 30 days (Litestream 7 days, nightly snapshots 14 locally and 30 days off-site), so a deleted account disappears from every backup within 30 days. `/privacy` says so.
+- Backups (D36, D44): no copy is kept longer than 30 days (Litestream 7 days, nightly snapshots 3 locally and 14 days off-site, pre-migration copies 30 days), so a deleted account disappears from every backup within 30 days. `/privacy` says so.
+- History (D44): checks are kept 90 days; daily uptime, player counts, status transitions and the history summaries as long as the listing exists. They describe servers, not people; `/privacy` lists them.
+- Text previews (D46): a captured first screen can show names (who is online). Only the latest capture is kept; owners can turn capture off (which deletes it), admins hide previews on request; `/privacy` and `/about/crawler` say so.
 - Only strictly necessary cookies (session, CSRF). Private connect uses `localStorage`, set only by the user. No third-party scripts, analytics, fonts or CDNs, so no cookie banner is needed.
 - `/privacy`: a short, plain page covering what is stored, why, how long, and how to delete it.
 - `/me` → **Delete account**: deletes the user, their likes and claims; anonymizes `submitted_by` on their submissions (the listings stay); releases ownership of apps they own.
@@ -707,7 +757,7 @@ Kept deliberately small:
 - Persistent volume `./data` for SQLite and the SSH host key. The session key comes from the environment.
 - **The database is never created implicitly in production** (launch safety, M9.7). `ttyd init` creates and migrates a new database for a first deploy and refuses if one (or a stray `-wal`/`-shm`/`-journal`) exists. With `TTYD_ENV=prod`, `ttyd serve` and `ttyd migrate` require an existing file at `TTYD_DB_PATH`. Otherwise they stop with "database not found at <path>; run \`ttyd init\` for a first deploy" and exit code 78 (`EX_CONFIG`), which the systemd unit doesn't restart on. Dev keeps creating it on demand. At startup, a database with no live apps logs a loud warning on stderr (expected on a first deploy until the imported apps pass their checks; otherwise a wrong path or lost data).
 - **Tests and dev tools write only to their own temp dirs or to paths given explicitly**, enforced by `tests/write_lint.rs`. Only the CLI reads the configured database and host-key paths. `ttyd dev-login` requires `TTYD_DB_PATH` to be set. `browser_check.mjs` defaults to a new temp dir, and `make_og_image.mjs` takes its output path as an argument.
-- Backups (D36), three layers: **Litestream** continuously replicates SQLite to S3-compatible storage with server-side encryption (7 days); **`ttyd backup <dir> --keep 14`** writes a nightly `VACUUM INTO` snapshot, checked with `PRAGMA integrity_check`; a systemd timer ships the nightly snapshots off-site with rclone and deletes off-site copies older than 30 days. The SSH host key is backed up once, encrypted, with the secrets (a changed key warns every returning user). The restore procedure is documented and was tested as M9 acceptance. Before applying any pending migration to an existing database, `ttyd` writes `backups/pre-migrate-<version>-<time>.sqlite` (same check) and refuses to start if it can't; those snapshots are deleted after 30 days (M9.6).
+- Backups (D36, D44), three layers: **Litestream** 0.3.13 continuously replicates SQLite to S3-compatible storage with server-side encryption (7 days); **`ttyd backup <dir> --keep 3`** writes a nightly `VACUUM INTO` snapshot, checked with `PRAGMA integrity_check`, compressed with zstd (level 3) and unpacked once to check it matches before the uncompressed copy is deleted (`ttyd-<time>.sqlite.zst`; older uncompressed copies are pruned with them); a systemd timer ships the nightly snapshots off-site with rclone and deletes off-site copies older than 14 days. `ttyd check` reads compressed backups as they are (unpacking to a temporary file next to them, deleted afterwards); `ttyd restore <backup> <dest>` unpacks or copies a backup to a new path, checks it, and refuses to overwrite. The SSH host key is backed up once, encrypted, with the secrets (a changed key warns every returning user). The restore procedure is documented and was tested as M9 acceptance. Before applying any pending migration to an existing database, `ttyd` writes `backups/pre-migrate-<version>-<time>.sqlite` (same check) and refuses to start if it can't; those snapshots are deleted after 30 days (M9.6).
 - Reverse DNS for the probe IP (§6.4). An external uptime monitor watches `/healthz`.
 - README covers: local dev, env vars, GitHub OAuth app setup (callback URL), import, deploy (Docker and systemd), backups and restore, the host key, port-22 migration, uptime monitoring, upgrades, logs, a render-time check.
 
@@ -783,15 +833,19 @@ Category pages with in-place tab switching (pushState, Back works), the `?kind=`
 
 ### Post-v1 backlog (not scheduled; don't build yet)
 
-**Text previews.** Show what an app looks like, as text:
-1. **Automatic capture** of a telnet app's first screen during probing: at most 80×24, escape codes stripped, sanitized (§14.1), stored as plain text. The owner can opt out, and the admin can hide it.
-2. **Owner-pasted preview:** an 80×24 text preview the owner pastes, for any app (including SSH apps, which can't be captured without authenticating).
+**Text previews: built (D46, see §6.4a, §12.6, §13; superseded the backlog item).** **No image uploads** (D37).
 
-Rendered in mono in the expanded row, the app page and the terminal details view. **No image uploads** (D37).
+**D46 — Text previews** (built 2026-12-18, while M9 stays open)
+Capture of the first screen (telnet, telnet+tls, raw TCP; at most once a day; never sends input), the 80×25 parser (colours kept, safe cursor movement applied, everything else removed; CP437), the owner's pasted preview, owner opt-out and admin hide, `/a/<slug>/preview` and the desktop hover panel, the expanded row and app page, the terminal details view, `/about/crawler`, `/privacy`, `/about`.
+✅ Capture never sends anything but negotiation refusals (telnet) and nothing at all (tcp); the parser keeps 16/256/truecolor, applies movement, drops OSC/DCS/queries/modes/controls, and leaves hostile and random input inert; 80×25 and 16 KB caps; once a day; opt-out deletes; hide hides everything; the owner's preview wins; no preview data in the list, export or history; JS and CSS budgets met; hover delay, no layout shift, Esc and mouse-out, light and dark, 320–1280 px.
 
 **M9.8 — Status badges** (inserted after M9.7, D42; built before launch)
 `/badge/<slug>.svg` and `/badge/<slug>.json` (shields.io endpoint format). A "Badge" section with a preview and Markdown/HTML snippets on the app page and the owner's edit page. Badges are mentioned in `/about` and `llms.txt`.
 ✅ Every status renders correctly, with players only when fresh. Hostile names render inert. Hidden and unknown slugs are indistinguishable. The JSON has the shields shape. The caching headers and ETag/304 work. Over the limit a `try later` badge appears (never a 429). Nothing is logged with an IP. White text has ≥ 4.5:1 contrast on every badge color.
+
+**M9.9 — Long-term history** (D44; built after launch, while M9 stays open)
+Retention: checks 90 days; player samples, daily uptime and status transitions forever; the `player_samples_time` index dropped. `players_daily`, `directory_hourly`, `directory_daily`, filled hourly with missing days backfilled. The range bar and history charts on the app page and `/stats` (§12.7), the `/charts` partials and `history.json` endpoints, `llms.txt` and `/about`. Nightly backups zstd-compressed, 3 local and 14 days off-site; `ttyd check` and the new `ttyd restore` handle them. `/privacy`, README (sizes, Litestream, restore drill).
+✅ Summaries are idempotent and fill missing days; every `player_samples` read uses the primary key (query-plan test); each range draws from the planned source; short histories show what exists with a note, never an empty chart; the JSON has the documented shape, CC BY, caching and its rate limit; SVG snapshots for every range; backups compress, check and restore, and damaged ones fail cleanly; the browser check passes at 320–1280 px, light and dark, with and without JS.
 
 ---
 
@@ -842,6 +896,9 @@ Rendered in mono in the expanded row, the app page and the terminal details view
 | D41 | Newcomer guides (M9.7): `/guides` plus four short pages (first MUD, pubnix, BBS, SSH apps), our own text approved by you, licensed CC BY 4.0, linked from the category pages and `/about`, with JSON-LD `Article`. Each ends with "Try one now": up to 4 live apps of its kind that are up right now (the SSH guide: ssh only), Start here picks first; if none is up, a link to the category page instead. The SSH guide mentions Private connect | Category pages bring people who don't know what a MUD or pubnix is; a short practical guide gets them connected. A suggestion that turns out to be down would break trust on the first try, so the list is honest by construction |
 | D42 | Status badges (M9.8): `/badge/<slug>.svg` (flat, 20 px, "tty.directory" on the left in Geist Mono, the status on the right in Plex Sans, both with system-font fallbacks and laid out from Verdana/Geist widths measured by `scripts/measure_badge_font.mjs`, pinned with `textLength`; no scripts, styles or external references; the name only in the escaped title) and `/badge/<slug>.json` (shields.io endpoint: `schemaVersion` 1, `label`, `message`, `color` as hex without `#`, `cacheSeconds` 300). Messages: `up · N online` (fresh MSSP players, N > 0; never for SSH), `up`, `degraded`, `down`, `dormant`, `not checked yet`, `not listed` (unknown, hidden, verifying or rejected: one answer, so non-public listings can't be probed), `try later`. Colors are the site's status hues, darker where needed for ≥ 4.5:1 under white text (degraded `#8a5f12` instead of `#a8761c`). The label is on neutral gray `#3a3b40`: 11.2:1 under white text, 1.69:1 against GitHub dark (`#0d1117`) so it doesn't melt into dark pages, and ≥ 1.5:1 against every status color so the two halves stay separate. A gray light enough for 3:1 against `#0d1117` would match the gray status color. Always 200; `public, max-age=300` (60 for `try later`), strong ETag. Their own rate-limit bucket (3600/IP/hour) with `try later` instead of 429. No session lookup, nothing logged per request (a 5-minute counter only). A "Badge" section with a preview and Markdown/HTML snippets on the app page and the owner's edit page (public listings only). Our pages never load anything from shields.io (D13) | Owners want to show that their server is listed and alive; a badge in a README links back to the directory. Camo and shields.io fetch for many visitors from a few addresses, so the export's 60/hour would break every badge at once; a broken-image badge is worse than a gray one |
 | D43 | Release builds in GitHub Actions: CI on every push and PR; a `v*` tag (which must match `Cargo.toml`) builds ARM64 (the Hetzner server) and x86-64 (to be free to switch providers) on native `ubuntu-22.04-arm` / `ubuntu-22.04` runners, and publishes tarballs with checksums. Servers run `deploy/update.sh <version>`, with health check and automatic rollback of the binary, the unit files and, after a migration, the database. No cargo cache in release builds; third-party actions pinned to a commit; only the publish job can write. Both 22.04 runner images are retired on 2027-04-17: move to 24.04 runners (and glibc 2.39) or a 22.04 container before then | A small VPS shouldn't compile Rust, and every install should be the same tested binary. Native runners avoid cross-compiling ring and SQLite and can run the test suite on ARM. sqlx refuses a database with migrations the binary doesn't know, so restoring only the old binary after a migration would leave the site down |
+| D44 | Long-term history (M9.9). **Retention:** checks 90 days; player samples, `daily_uptime` and status transitions forever (as long as the listing exists); the `player_samples_time` index dropped (every read goes through the primary key, with `apps` as the outer loop). **No per-app hourly tables:** 30 days of samples is 1,440 rows per app, cheap to draw, and no chart needs hourly uptime beyond the 90 days of raw checks. **Summaries:** `players_daily`, `directory_daily` (the online total per half hour by the D27 fresh rule, then the day's average and peak, with the average number of reporting apps) and `directory_hourly` (live/up counts, which can't be rebuilt, so their history starts with M9.9); hourly for yesterday and today, missing days filled in. **Charts:** a range bar `24h · 7d · 30d · 1y · All` on the app page (default 24h) and `/stats` (default 30d), not in the expanded row (it keeps its 24-hour charts, adds the average and a "Full history →" link); bars and sources per range as in §12.7; lines thinned to ≤ 2 points per pixel keeping each bin's extremes; "History since …" when a range reaches before the data. **People online on `/stats` is always drawn**, captioned with the average number of reporting apps, the count in each readout; D27 governs only the headline sentence. **In-place switching** fetches the server-rendered section (`/charts` partials), so there is one renderer; the `history.json` endpoints are for data users (CC BY 4.0). Partials and JSON: cached a minute, 600 per IP per hour. **Backups:** nightly copies zstd-compressed (level 3, verified by unpacking), 3 kept locally, 14 days off-site; `ttyd check` reads them; `ttyd restore` unpacks and checks into a new path | Owners and visitors want to see how an app has done over months, not two days, and the directory's growth over time. The data was being deleted after 48 hours. The sizes (about 0.8 GB at 500 apps after a year, +135 MB a year) are fine for SQLite on a small VPS; compression and fewer local copies keep backups smaller than the database itself. One renderer keeps what the script shows identical to what's tested |
+| D45 | History charts in a stock-chart style (amends D44's chart design; your design, 2026-12-17): a large mono value with the change over the range in `--up`/`--down` (latest vs the first point in the range, "±0" when flat), a mono stats line, a full-width plot (200/160 px, 72 px in the expanded row) with straight segments and a flat 6 % fill, round y ticks on the right, 2–6 UTC x labels, a last-value dot, dotted line and tag, a crosshair (hover, touch drag, keys) snapped to real points, and uptime as thin bars on the same x axis. The expanded row uses the compact form for both players and uptime over 24 hours. Live apps on `/stats` get the same style and coloured change. Axis times are absolute UTC, stated once: an exception to D28. The line is a scaled SVG; everything else is placed in percent, so lines and text stay crisp at any width without client-side rendering | Exact values and a visible scale make history readable at a glance; percent placement keeps one server renderer (D44) while text and hairlines stay sharp from 320 to 1280 px. **Uptime ribbon (2026-12-18):** the bars became one continuous ribbon (6 px, 8 px alone; no gaps; exactly the plot's x range; the last bucket ends at now) with four states at every range (up quiet grey, degraded, down, no data outlined), outage bands behind the players line, and the bucket's state in the crosshair. A grey "up" lets outages stand out instead of a wall of green. **Rule (2026-12-18, revised):** states come from down periods (status transitions, i.e. 2+ consecutive failed checks), not the raw check percentage: no down time → up, down < 50 % of the bucket → degraded, ≥ 50 % → down, no checks → no data. Isolated failed checks never colour the ribbon; the header % stays the raw check percentage. Otherwise one blip in a week turned a whole bar amber |
+| D46 | Text previews (built from the post-v1 backlog item, your decisions 2026-12-18): capture of the first screen for telnet, telnet+tls **and raw TCP** apps (one extra read-only connection a day for tcp and for telnet apps without MSSP), at most once a day, never sending input; an **80×25** grid (not 80×24) with colours (16/256/truecolor) and CP437; the safe cursor-movement subset is **applied** to the grid rather than stripped (stripping scrambles ANSI art), and only cells and colours are stored; the owner's paste is shown instead of the capture; owner opt-out (deletes the capture), admin hide; capture is on by default with only the latest kept, documented on `/about/crawler` and `/privacy`; previews are the operators' content, not CC BY, and are in no export or history data; a desktop hover panel (350 ms, 11 px, scaled to fit) besides the expanded row, the app page and the terminal details view (plain ASCII) | A text preview shows what a terminal app is like before you connect, which a listing line can't; reading what the server sends anyway, and never typing, keeps it polite and safe; applying movement on a grid is what a terminal does, so the art looks right while nothing executable is kept |
 
 ---
 

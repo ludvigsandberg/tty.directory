@@ -278,6 +278,66 @@ pub struct OwnerPanel {
     pub can_control: bool,
     /// A telnet app without MSSP data that hasn't opted out (M8): show the MSSP hint.
     pub mssp_hint: bool,
+    /// The text preview shown now (D46); `None` also when an admin hid it.
+    pub preview: Option<crate::db::preview::Shown>,
+    /// "Now", for the preview's "captured 3 h ago".
+    pub now: i64,
+}
+
+/// The owner's text preview controls (D46): what's shown now, screen capture on or off,
+/// and pasting a preview of their own.
+fn preview_controls(app: &App, panel: &OwnerPanel, csrf: &Markup) -> Markup {
+    let capturable = matches!(
+        app.protocol,
+        Protocol::Telnet | Protocol::TelnetTls | Protocol::Tcp
+    );
+    let owner_set = panel.preview.as_ref().is_some_and(|p| p.owner);
+    html! {
+        section.owner #preview {
+            h2 { "Text preview" }
+            p.help {
+                "What your app's first screen looks like, as text: shown in the list on hover, in the "
+                "expanded row and on its page. Colours are kept; nothing else from the screen is stored."
+            }
+            @if app.preview_hidden {
+                p.notice { "Hidden by an admin: no preview is shown for this listing." }
+            }
+            @if let Some(p) = &panel.preview {
+                (crate::web::preview::block(p, panel.now))
+            } @else if !app.preview_hidden {
+                p { "No preview yet." }
+            }
+            dl.meta {
+                @if capturable {
+                    dt { "Screen capture" }
+                    dd {
+                        @if app.capture_opt_out {
+                            "Off. "
+                            (owner_button(&app.slug, csrf, "capture_on", "Turn capture on"))
+                        } @else {
+                            "On: at most once a day the crawler keeps the first screen it receives within 4 seconds. It never types or logs in. "
+                            (owner_button(&app.slug, csrf, "capture_off", "Turn capture off"))
+                        }
+                        span.help { "Turning it off deletes the stored capture." }
+                    }
+                }
+            }
+            form.appform method="post" action={ "/a/" (app.slug) "/preview" } {
+                (csrf)
+                div.field {
+                    label for="f-preview" { "Your own preview (shown instead of the capture)" }
+                    textarea #f-preview name="text" rows="12" cols="80" spellcheck="false" maxlength="32768" {}
+                    p.help { "One 80×25 screen. ANSI colour codes are kept (also written as \\e[ or ^[[); cursor movement is applied; everything else is removed." }
+                }
+                div.actions {
+                    button.btn type="submit" name="action" value="save" { "Save preview" }
+                    @if owner_set {
+                        " " button.linkbtn.underline type="submit" name="action" value="remove" formnovalidate { "Remove my preview" }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// One owner-control button: a small POST form.
@@ -348,6 +408,7 @@ fn owner_controls(app: &App, panel: &OwnerPanel, csrf: &Markup) -> Markup {
                 div.actions { button.btn.btn-danger type="submit" { "Delete listing" } }
             }
         }
+        (preview_controls(app, panel, csrf))
     }
 }
 

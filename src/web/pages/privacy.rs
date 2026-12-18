@@ -1,7 +1,7 @@
 //! `/privacy` (SPEC §15): what is stored, why, for how long, and how to delete it. Short and
-//! plain. The retention numbers here must match the code (§4 retention, `db::probe::retention`)
-//! and the backup windows (README: Litestream 7 days, nightly snapshots 14 days, off-site
-//! copies at most 30 days).
+//! plain. The retention numbers here must match the code (§4 retention, `db::probe::retention`,
+//! D44) and the backup windows (README: Litestream 7 days, nightly copies 3 on the server and
+//! 14 days off-site, pre-migration copies at most 30 days).
 
 use maud::{Markup, html};
 
@@ -68,7 +68,12 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                 ul {
                     li { "Your account, likes, submissions and claims: until you delete your account." }
                     li { "Login sessions: 30 days." }
-                    li { "Individual checks: 7 days. Daily uptime figures: 400 days. Player counts: 48 hours." }
+                    li { "Individual checks: 90 days. Uptime figures, player counts and status changes: as long as the listing exists, for its history charts. They describe servers, not people." }
+                    li {
+                        "A listing's text preview (its first screen, captured at most once a day): only the latest is kept. "
+                        "A welcome screen can show names, such as who is online; owners can turn capture off, and we hide a preview on request ("
+                        a href="/about/crawler" { "the crawler" } ")."
+                    }
                     li { "Admin and ownership records: 1 year. They name the login involved, so they stay readable." }
                     li { "Backups: at most " (BACKUP_MAX_DAYS) " days." }
                 }

@@ -295,6 +295,10 @@ async fn owner_panel(
         method: app.owner_method.clone(),
         can_control: viewer.is_some_and(|u| submit::may_control(u, app)),
         mssp_hint,
+        preview: crate::db::preview::shown(&state.pool, app.id)
+            .await
+            .unwrap_or(None),
+        now: now(),
     }
 }
 
@@ -427,6 +431,17 @@ pub async fn owner_action(
             apps::set_probe_opt_out(&state.pool, user.user_id, &app, form.action == "opt_out", t)
                 .await
         }
+        // D46: screen capture off (the stored capture is deleted) or back on.
+        "capture_off" | "capture_on" => {
+            crate::db::preview::set_capture_opt_out(
+                &state.pool,
+                user.user_id,
+                &app,
+                form.action == "capture_off",
+                t,
+            )
+            .await
+        }
         "release" => crate::claims::ownership::release(&state.pool, user.user_id, &app, t).await,
         "delete" => {
             if form.confirm != "yes" {
@@ -473,6 +488,94 @@ pub async fn owner_action(
             redirect(&format!("/a/{}/edit", app.slug))
         }
         Err(e) => super::server_error("owner action", e.into()),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct PreviewForm {
+    #[serde(rename = "_csrf", default)]
+    csrf: String,
+    /// `save` or `remove`.
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    text: String,
+}
+
+/// Longest preview paste accepted, in bytes (ANSI codes make text long).
+pub const PREVIEW_PASTE_MAX: usize = 32 * 1024;
+
+/// `POST /a/<slug>/preview` (D46): the owner pastes a text preview (80×25, ANSI colours
+/// kept, everything else stripped like a capture), or removes it. Shown instead of the
+/// capture. The verified owner and admins.
+pub async fn preview_post(
+    State(state): State<AppState>,
+    Viewer(viewer): Viewer,
+    Path(slug): Path<String>,
+    headers: HeaderMap,
+    axum::Form(form): axum::Form<PreviewForm>,
+) -> Response {
+    let Some(user) = viewer else {
+        return pages::login_needed(
+            state.site(),
+            "change this listing",
+            &format!("/a/{slug}/edit"),
+        );
+    };
+    if check_csrf(&headers, &state.config.base_url, &user, &form.csrf).is_err() {
+        return csrf_refused(&state, Some(&user));
+    }
+    let site = state.site_for(Some(&user));
+    let app = match apps::get_by_slug(&state.pool, &slug).await {
+        Ok(Some(a)) if submit::may_control(&user, &a) => a,
+        Ok(Some(_)) => {
+            return pages::message(
+                site,
+                StatusCode::FORBIDDEN,
+                "You can't change this listing",
+                "Only its verified owner and admins can.",
+            );
+        }
+        Ok(None) => return not_found(&state, Some(&user)),
+        Err(e) => return super::server_error("loading app for a preview", e.into()),
+    };
+    let preview = match form.action.as_str() {
+        "remove" => None,
+        "save" => {
+            if form.text.len() > PREVIEW_PASTE_MAX {
+                return pages::message(
+                    site,
+                    StatusCode::BAD_REQUEST,
+                    "Preview not saved",
+                    "That's too long: a preview is one 80×25 screen (at most 32 KB with colour codes).",
+                );
+            }
+            match crate::preview::from_paste(&form.text) {
+                Some(p) => Some(p),
+                None => {
+                    return pages::message(
+                        site,
+                        StatusCode::BAD_REQUEST,
+                        "Preview not saved",
+                        "Nothing visible was left after removing control codes. Paste the text of one screen.",
+                    );
+                }
+            }
+        }
+        _ => {
+            return pages::message(
+                site,
+                StatusCode::BAD_REQUEST,
+                "That didn't work",
+                "Unknown action.",
+            );
+        }
+    };
+    match crate::db::preview::set_owner(&state.pool, user.user_id, &app, preview.as_ref(), now())
+        .await
+    {
+        Ok(()) => redirect(&format!("/a/{}/edit#preview", app.slug)),
+        Err(e) => super::server_error("saving a preview", e.into()),
     }
 }
 

@@ -8,7 +8,9 @@
 //! * Probes run on a bounded pool (`TTYD_PROBE_CONCURRENCY`), never more than one
 //!   connection at a time per (host, port) across both kinds, and never a retry within the
 //!   same interval.
-//! * Hourly: `daily_uptime` aggregation. Daily: retention and dormant transitions.
+//! * Hourly: `daily_uptime` aggregation and the history summaries (D44: live/up counts,
+//!   `players_daily`, `directory_daily`, missing days filled in). Daily: retention and
+//!   dormant transitions.
 //! * Every tick stores a heartbeat for `/healthz`.
 
 use std::collections::{HashMap, HashSet};
@@ -230,6 +232,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                 if let Err(e) = dbp::aggregate_daily(&self.pool, now()).await {
                     tracing::error!(error = %e, "scheduler: daily_uptime aggregation");
                 }
+                self.history().await;
             }
             if t >= next_daily {
                 next_daily = t + Duration::from_secs(86400);
@@ -281,6 +284,32 @@ impl<R: Resolve + 'static> Scheduler<R> {
         }
     }
 
+    /// The hourly history job (D44): this hour's live/up counts, the daily summaries for
+    /// yesterday and today, and any missing day. Runs in its own task so a long backfill
+    /// never holds up probes or the heartbeat; a run still going is not started twice.
+    async fn history(&self) {
+        static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if RUNNING.swap(true, Ordering::AcqRel) {
+            tracing::warn!("scheduler: previous history run still going; skipped");
+            return;
+        }
+        let pool = self.pool.clone();
+        tokio::spawn(async move {
+            let t = now();
+            let result = async {
+                let rows = crate::db::listing::load(&pool, t, 0).await?;
+                let totals = crate::domain::listing::totals(&rows);
+                crate::db::history::hourly(&pool, t, &totals).await
+            }
+            .await;
+            match result {
+                Ok(days) => tracing::info!(days, "scheduler: history summaries updated"),
+                Err(e) => tracing::error!(error = %e, "scheduler: history summaries"),
+            }
+            RUNNING.store(false, Ordering::Release);
+        });
+    }
+
     /// Schedules what comes next after a job finished.
     fn finished(&self, e: &mut Entry, done: &Done) {
         let s = &self.settings;
@@ -299,7 +328,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                     // Keep an existing schedule. Just went live: if the verification round
                     // already ran MSSP, the next one is a full interval later (no second
                     // connection right away); if it never ran, probe now.
-                    State::Live if e.target.wants_meta() => e.meta_due.or_else(|| {
+                    State::Live if e.target.wants_meta_job() => e.meta_due.or_else(|| {
                         Some(if e.verify_meta_done {
                             now_i + jitter(s.meta_interval)
                         } else {
@@ -313,7 +342,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                 if e.target.state == State::Verifying {
                     e.verify_meta_done = true;
                 }
-                e.meta_due = (e.target.wants_meta() && e.target.state != State::Dormant)
+                e.meta_due = (e.target.wants_meta_job() && e.target.state != State::Dormant)
                     .then(|| now_i + jitter(s.meta_interval));
                 if e.target.state == State::Verifying {
                     // The next one is scheduled once the app goes live (see above).
@@ -342,7 +371,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                         e.verify_meta_done = false;
                         e.meta_due = None;
                     }
-                    if !t.wants_meta() || t.state == State::Dormant {
+                    if !t.wants_meta_job() || t.state == State::Dormant {
                         e.meta_due = None;
                     } else if t.state == State::Live && e.meta_due.is_none() {
                         e.meta_due = Some(now_i);
@@ -362,7 +391,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                     } else {
                         spread(self.settings.startup_spread)
                     };
-                    let meta_due = (t.state == State::Live && t.wants_meta())
+                    let meta_due = (t.state == State::Live && t.wants_meta_job())
                         .then(|| now_i + spread(self.settings.startup_spread));
                     entries.insert(
                         t.id,
@@ -409,6 +438,10 @@ async fn run_liveness<R: Resolve>(
     }
 }
 
+/// The meta job: MSSP (telnet apps that haven't opted out) and, at most once a day for live
+/// apps, a screen capture on the same connection (D46). A raw TCP app, or a telnet app
+/// without MSSP, is connected to only when a capture is due, and then only read from (tcp)
+/// or answered with the usual option refusals (telnet). Nothing else is ever sent.
 async fn run_meta<R: Resolve>(
     pool: &SqlitePool,
     guard: &Guard<R>,
@@ -416,7 +449,48 @@ async fn run_meta<R: Resolve>(
     t: MetaTimeouts,
 ) -> Done {
     let port = u16::try_from(target.port).unwrap_or(0);
-    match mssp::probe(guard, target.protocol, &target.host, port, t).await {
+    let done = Done {
+        id: target.id,
+        job: Job::Meta,
+        state: None,
+        ok: true,
+    };
+    let capture = target.wants_capture()
+        && target.state == State::Live
+        && crate::db::preview::capture_due(pool, target.id, now())
+            .await
+            .unwrap_or(false);
+    let mssp_on = target.wants_meta();
+    if !mssp_on && !capture {
+        return done;
+    }
+    let (outcome, screen) = mssp::probe_with_capture(
+        guard,
+        target.protocol,
+        &target.host,
+        port,
+        t,
+        mssp_on,
+        capture,
+    )
+    .await;
+    if capture {
+        use crate::db::preview::Capture;
+        let result = match &screen {
+            None => Capture::Failed,
+            Some(bytes) => match crate::preview::Preview::from_bytes(bytes) {
+                Some(p) => Capture::Screen(p),
+                None => Capture::Empty,
+            },
+        };
+        if let Err(e) = crate::db::preview::record_capture(pool, target.id, now(), &result).await {
+            tracing::error!(app = %target.slug, error = %e, "recording screen capture");
+        }
+    }
+    if !mssp_on {
+        return done;
+    }
+    match outcome {
         MetaOutcome::Mssp(m) => {
             if let Some(bad) = &m.players_rejected {
                 tracing::warn!(app = %target.slug, value = %bad, "ignoring MSSP PLAYERS outside 0-100000");
@@ -430,12 +504,7 @@ async fn run_meta<R: Resolve>(
             tracing::debug!(app = %target.slug, %kind, %detail, "MSSP probe failed")
         }
     }
-    Done {
-        id: target.id,
-        job: Job::Meta,
-        state: None,
-        ok: true,
-    }
+    done
 }
 
 #[cfg(test)]
@@ -492,6 +561,7 @@ mod tests {
             meta_timeouts: MetaTimeouts {
                 offer: Duration::from_millis(500),
                 data: Duration::from_millis(500),
+                capture: Duration::from_millis(500),
             },
             tick: Duration::from_millis(20),
             reload_every: Duration::from_millis(100),

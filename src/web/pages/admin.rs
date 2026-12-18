@@ -258,6 +258,24 @@ pub fn app_page(
                 }
             }
             section {
+                h2 { "Text preview" }
+                @if app.preview_hidden {
+                    form method="post" action={ (base) "/show_preview" } {
+                        (csrf)
+                        p { "Hidden: no preview is shown. " button.linkbtn.underline type="submit" { "Show the preview" } }
+                    }
+                } @else {
+                    form method="post" action={ (base) "/hide_preview" } {
+                        (csrf)
+                        p {
+                            "Shown if the app has one (its capture or the owner's). "
+                            a href={ "/a/" (app.slug) } { "See it on the app page" } ". "
+                            button.linkbtn.underline type="submit" { "Hide the preview" }
+                        }
+                    }
+                }
+            }
+            section {
                 h2 { "Delete" }
                 form.danger method="post" action={ (base) "/delete" } {
                     (csrf)
