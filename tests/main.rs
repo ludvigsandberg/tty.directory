@@ -14,6 +14,7 @@ mod import;
 mod log_lint;
 mod migrations;
 mod net_guard_lint;
+mod palette;
 mod previews;
 mod probe_db;
 mod scope;

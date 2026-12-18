@@ -35,6 +35,8 @@ struct Raw {
     featured_note: Option<String>,
     genre: Option<String>,
     multi_user: bool,
+    preview_cols: Option<i64>,
+    preview_rows: Option<i64>,
 }
 
 const SELECT: &str =
@@ -53,8 +55,15 @@ const SELECT: &str =
         THEN (SELECT CAST(SUM(d.checks_ok) AS REAL) * 100.0 / SUM(d.checks_total) FROM daily_uptime d
               WHERE d.app_id = a.id AND d.day >= ?2 AND d.checks_total > 0)
         END AS uptime30,
-        (SELECT group_concat(t.tag, ' ') FROM app_tags t WHERE t.app_id = a.id) AS tags
+        (SELECT group_concat(t.tag, ' ') FROM app_tags t WHERE t.app_id = a.id) AS tags,
+        -- D46, D47: the size of the preview that would be shown (same rule as
+        -- db::preview::shown: the owner's wins), or NULL when none is.
+        pv.used_cols AS preview_cols, pv.used_rows AS preview_rows
  FROM apps a
+ LEFT JOIN app_previews pv ON pv.app_id = a.id AND a.preview_hidden = 0
+   AND pv.kind = (SELECT p.kind FROM app_previews p WHERE p.app_id = a.id
+                  AND (p.kind = 'owner' OR a.capture_opt_out = 0)
+                  ORDER BY p.kind = 'owner' DESC LIMIT 1)
  LEFT JOIN app_status s ON s.app_id = a.id
  LEFT JOIN app_meta m ON m.app_id = a.id
  LEFT JOIN users sub ON sub.id = a.submitted_by
@@ -146,5 +155,11 @@ fn to_row(r: Raw, now: i64) -> ListingRow {
         featured_note: r.featured_note,
         genre: r.genre,
         multi_user: r.multi_user,
+        preview_size: r.preview_cols.zip(r.preview_rows).map(|(c, rw)| {
+            (
+                u16::try_from(c.clamp(1, 80)).unwrap_or(80),
+                u16::try_from(rw.clamp(1, 25)).unwrap_or(25),
+            )
+        }),
     }
 }

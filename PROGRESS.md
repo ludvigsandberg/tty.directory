@@ -21,6 +21,7 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
+| D47 — "Instrument panel" design | **Built 2026-12-18 after your mock review, waiting for your hand check.** fmt, clippy, 298 unit + 142 integration tests and the browser check (942 ok, 0 failures) pass. Not committed; after the local `v0.2.0` tag. See "D47" below. |
 | D46 — Text previews | **Built 2026-12-18, waiting for your hand check.** fmt, clippy and 431 tests pass; every functional browser check passes. Not released. See "D46" below. |
 | M9.9 — Long-term history (D44), stock-chart redesign (D45) | **Built 2026-12-17, waiting for your hand check.** fmt, clippy and 407 tests pass; the browser check's history checks all pass (see "M9.9" below for the one unrelated failure). Not released yet: needs a version bump, a tag and `update.sh`. |
 
@@ -881,6 +882,111 @@ Screenshots (release build) are in `screenshots/m5/`: `1280-expanded`, `375-expa
 - `Permissions-Policy` no longer lists `interest-cohort` or `browsing-topics` (current Edge rejects both names with a console error on every page; neither does anything in a current browser). The browser check is now fully green.
 - Tests: `ribbon_states_and_runs` rewritten (isolated failures → up; 40 % down → degraded; 50 % → down; no checks → no data even inside an outage), `down_periods_from_transitions` (unit), `down_periods_come_from_status_transitions` (integration). The browser check takes ribbon screenshots for Doorway BBS, Glasswater Shores and Achaea.
 
+## D47 — "Instrument panel" design (your brief, mock approved with fixes, 2026-12-18)
+
+### What changed
+- **Layout (`directory.rs`, `category.rs`, `layout.rs`):**
+  - one header row: wordmark, a copyable `$ ssh tty.directory` chip, mono nav; the footer gains "Connect" (`/about/connect`), since telnet left the header;
+  - the stat strip (`stat_strip`): numbers first, ONLINE by the D27 rule, LIVE / UP updated by the status refresh, NEW THIS WEEK; per kind on category pages;
+  - one control row: search with a "/" hint, mono tabs with a 2 px underline, **Picks**, the Filters chip, the private-connect toggle;
+  - Start here and New are gone from list pages. The old sentence is the hidden H1.
+- **Picks and Added (`domain/listing.rs`, `app.js`, parity):**
+  - `Query.picks` (`?picks=1`, exclusive with a kind, a kind wins) and `order_for` (picks first by rank);
+  - `data-pick` on live picks, with the note shown only in the Picks tab;
+  - `Sort::Newest` is now `?sort=added` (`newest` still parsed on both sides).
+- **List:**
+  - fixed 36 px rows (64 px two-line rows on phones), no taglines or separators;
+  - a 2 px `--fg` hover bar;
+  - mono numbers and column headers (the one hairline);
+  - square status markers: up solid, degraded the lower-right diagonal half (checked at 100 % in both themes; a lower half read as a dash), down hollow, unknown outline.
+- **Sticky (≥ 1024 px):** the control row and the column headers stick together, with solid backgrounds reaching over the hanging markers and the hairline under them. The filter panel became a popup dropdown there, so the bar's height never changes.
+- **Surfaces:**
+  - `--surface` and `--surface-raised` tokens;
+  - popups (preview, filter dropdown, shortcuts) at `--pop-alpha` 97 % light / 92 % dark with an 8 px blur, solid as a fallback and under reduced transparency;
+  - chips, toggles and buttons filled, no outlines;
+  - form fields filled with one 1 px `--edge` bottom edge (see Assumptions).
+- **Hover popup:**
+  - a terminal window: the title bar shows the row's command in `--fg-2`;
+  - sized to the preview's used cells: migration `0011_preview_size.sql` adds `used_cols` / `used_rows` (backfilled from the JSON), `Preview::size()` stores the exact size on every write, and the list carries `data-tp="62x14"`, so the popup opens at its final size before the fetch;
+  - at least 40 columns, at most 80×25, docked at the list's right edge, never under the sticky bars;
+  - no open delay and no grace (your resent message dropped the grace).
+- **Theme-aware preview palette:**
+  - `scripts/make_tp_palette.mjs static/app.css` generates it: `--c` per colour, plus `--k` per theme only where a colour is under 3:1 against `--surface-raised`, solid or at 90 % over `--bg`;
+  - text on its own background colour keeps `--c`;
+  - in-page previews use solid `--surface-raised`, so light mode now has light previews;
+  - `tests/palette.rs` checks all 256 colours, the default text and that the surfaces are distinct, in both themes.
+- **Other pages:**
+  - mono uppercase labels on key/value lists, the badge snippets, the breadcrumb and the footer;
+  - the range bar is styled like the tabs;
+  - Like as a chip (filled `--fg` when on);
+  - headings ≤ 14 px at 500; the owner section's hairline replaced by space;
+  - the expanded row starts with the tagline;
+  - links underline only on hover, except in prose.
+- **Assets (`assets.rs`):**
+  - the release build serves CSS without comments and JS without whole-line comments;
+  - tests check that the served JS still parses (Node) and that `app.js` has no template literals, which would make line stripping unsafe.
+- **Served sizes, gzipped:**
+
+  | | Before (source) | Served now | Source |
+  |---|---|---|---|
+  | JS | 14.1 KB | 10.3 KB | 14.2 KB |
+  | CSS | 13.5 KB | 10.8 KB | 16.0 KB |
+
+### JS size: where it goes, and further savings (not done)
+Served bytes per section, gzipped:
+
+| Section | Bytes |
+|---|---|
+| History charts | 2,433 |
+| DOM (filters, tabs, sort) | 1,368 |
+| Hover previews | 1,210 |
+| Accounts (like, submit) | 1,063 |
+| Pure core | 1,041 |
+| Inline expand | 615 |
+| Keyboard | 553 |
+| Status refresh | 452 |
+| Copy | 428 |
+| Private connect | 268 |
+
+Possible next savings, if ever needed:
+- Move the chart crosshair and range switching into the chart section's own small helpers. `setupStock` and `setupBars` share tag placement and keyboard stepping; about 300 B.
+- Drop the client-side fallback for browsers without `fetch` or `URLSearchParams` (none we support lack them); about 100 B.
+- Load the M7 account code (like, submit form) only on pages that have those forms. That needs a second script, which the one-file rule forbids, so not proposed.
+
+### Verified
+- fmt and clippy clean; 298 unit and 142 integration tests pass. New tests:
+  - Picks and Added parsing;
+  - `Preview::size`, plus the size stored with the body and the migration's backfill;
+  - the palette contrast;
+  - CSS and JS comment stripping, and that the served script parses;
+  - parity queries for `picks=1` and `sort=added`.
+- The 8 tests that checked the old home markup now check the new structure, not looser versions. They cover:
+  - the strip and hidden H1;
+  - the kind strip on category pages;
+  - no Start here or New sections;
+  - the Picks order and notes;
+  - the chip;
+  - Added in the Filters panel;
+  - the fcount format;
+  - `data-tp` with the size.
+- Browser check: 942 ok, 0 failures.
+  - Rewritten for D47: the one left edge (wordmark, strip, search, names); fixed row height and no separators; mono-forward roles with nothing ≤ 14 px above 500; the chip copying; the sticky pair with one hairline and nothing else sticky; markers covered by the bar; Picks in place; tab switching between kinds and Picks; the strip per kind; popup size per preview (40-column minimum), title bar and per-theme opacity; touch targets.
+  - No-JS: Picks and Added work server-side, no "/" hint, and the filter dropdown opens.
+- Mock and page screenshots (home, popup, sticky, filters, app page, stats, guides, submit, privacy, 404; 320–1280; light and dark) were reviewed by eye.
+
+### Assumptions
+- **Form fields keep a 1 px bottom edge in `--edge`.** A fill this close to `--bg` can't give the 3:1 boundary WCAG 1.4.11 asks for. Search and chips are filled only, as you approved.
+- The ssh chip is hidden below 720 px; the footer keeps the command.
+- The filter panel is a dropdown (a popup, so blurred) at ≥ 1024 px and inline below that.
+- Category intros: one line with an ellipsis on desktop; on phones, the H1 and the guide link only.
+- `og.png` regenerated in the D47 style (your decision): dark, the mono wordmark, the tagline as an uppercase label, "MUD BBS APPS PUBNIX" in stat-strip type (fixed text, no live numbers) and the `$ ssh tty.directory` chip (`node scripts/make_og_image.mjs static/og.png`). `og:image:alt` now says the same.
+- Form fields keep their 1 px bottom edge (your decision, accessibility).
+- `.gitignore` ignores `/.claude/settings.local.json*` (local settings and their temp files).
+
+### Known gaps
+- No hand check yet, in a real browser at real zoom levels or with a screen reader beyond the accessibility-tree checks.
+- The migration backfill counts trailing spaces in existing previews as used; the next daily capture stores the exact size.
+
 ## D46 — Text previews (your decisions, 2026-12-18)
 
 ### What exists
@@ -914,6 +1020,28 @@ Screenshots (release build) are in `screenshots/m5/`: `1280-expanded`, `375-expa
 
 ### Known gaps
 - Not run against real MUDs and BBSes yet; the first daily captures on the server will show how often screens need cursor movement, wait for input, or use encodings other than UTF-8/CP437.
+
+### Instant hover (your brief, 2026-12-18; after v0.2.0)
+- `app.js`: the fetch starts when the mouse enters a row (once per page; 200 and 204 kept, a 429 or error isn't, so a later hover retries). Cold: the panel first shows 90 ms after entering, or when the fragment arrives if later. Warm (a panel open): another row's preview replaces it at once if loaded, otherwise the old panel stays until the new one arrives, for at most the 150 ms grace period. Leaving a row (into a gap, a row without a preview, or out of the list) keeps it warm for 150 ms; then it closes and goes cold. Esc and scroll close at once. After Esc the panel stays shut until the mouse reaches another row; after a scroll, the next movement over any row opens it again (cold). Before, a scroll left the row under the mouse shut until you moved to another row.
+- `rate_limit.rs`: `PREVIEW_PER_HOUR` 1,200 → 3,600. Every row entered is now fetched, not only those held for 350 ms. The bucket holds a full hour, so sweeping all ~500 rows several times, or a few people behind one address, never hits it. The answers are small and cached (5 min in the browser, the page's lifetime in the script).
+- SPEC §12.6 item 4, §14.3 and the D46 row updated.
+- Browser check: 885 ok, 0 failures. Timings are measured in the page (`performance.now()` on mouseover, fetch, and panel show/hide), so CDP latency doesn't matter. At 1280 light/dark and 768:
+  - fetch on enter: 0–0.3 ms;
+  - cold show: 93–106 ms;
+  - warm swap: 1 ms cached, 4–7 ms loaded on enter;
+  - the warm states all hold: no close while swapping, hidden over a row without a preview and back at once, still open 60 ms after leaving, back within the grace without a close;
+  - closed after the grace, then cold again;
+  - Esc and scroll behave as above;
+  - exactly one fetch per hovered row and none for others.
+- **Revised (your feedback, same day): the panel no longer waits for the fetch.**
+  - Rows with a preview carry `data-tp="1"`. This is `ListingRow.has_preview`, computed in the listing query with the same rule as `db::preview::shown`. Only the flag reaches the list, never preview content.
+  - The panel opens 90 ms after the mouse enters a flagged row as an empty 80×25 screen; the preview fills it in place when it arrives. In the panel the screen is always 25 lines high (`.tp-pop .tp`), so empty and filled are the same size and nothing moves.
+  - While warm, switching to another flagged row is immediate (0–1 ms), whether or not its preview has loaded.
+  - Rows without the flag show nothing and send no request. A flagged row whose fetch returns 204 (a stale list cache) or fails hides the panel; a failure is retried on the next hover.
+  - Browser check: every preview fetch is held back 300 ms in the page, like a slow network. Cold open at 92–98 ms with the empty screen; filled at ~305 ms in the same box; every panel the same size; warm switch 0 ms empty / 1 ms cached; no fetch for the 4–5 rows hovered without a preview. 897 ok, 0 failures.
+  - `tests/previews.rs`: the list carries `data-tp` on the row with a preview and not on the one without.
+- **Revised again ("no delays"):** the 90 ms open delay and the 150 ms close grace are gone. The panel opens the moment the mouse enters a row with a preview, switches at once, and closes at once over a row without one, on leaving the list, on Esc or on scroll. The grace isn't needed between rows: they touch (the divider is the row's own border), so the mouse goes straight from one row to the next. The state machine is now just the row under the mouse plus the per-page cache. Browser check: open 0.7–1.0 ms (empty screen, the fetch held back 300 ms); switch 0.3–0.6 ms; closed at once over whisper and on leaving; reopened at once (0.6 ms). 888 ok, 0 failures.
+- Test fixes, not weakened: the old "no panel before 350 ms" check became "opens at once" (< 20 ms, measured in the page), since the delay it guarded was removed on request. The "leave the list" move now finds a point really outside the list (at 768 the top-left corner was over a row). `hoverOn` adds a second small move, as a hand would, because headless Edge fires the scroll event after the first move.
 
 ## D45 — History charts in a stock-chart style (your design, 2026-12-17)
 

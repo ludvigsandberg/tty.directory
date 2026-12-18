@@ -499,6 +499,7 @@ async fn category_page(
     };
     let mut q = parse_query(raw.as_deref());
     q.kind = Some(kind);
+    q.picks = false; // a kind and the Picks tab are exclusive (D47)
     let body =
         pages::directory::render(state.site_for(viewer.as_ref()), &rows, &q, now).into_string();
     html_response(&headers, StatusCode::OK, body, viewer.as_ref())

@@ -19,7 +19,6 @@ use crate::web::pages::category;
 use crate::web::pages::layout::{Head, Site, page};
 
 pub const ONLINE_TITLE: &str = "A lower bound: only apps that report players via MSSP are counted.";
-pub const TERMINAL_COMMANDS: [&str; 2] = ["ssh tty.directory", "telnet tty.directory"];
 
 fn status_label(s: Status) -> &'static str {
     match s {
@@ -98,33 +97,86 @@ pub fn search_placeholder(rows: &[ListingRow], c: Option<&category::Category>) -
     }
 }
 
-fn controls(q: &Query, placeholder: &str) -> Markup {
+/// The stat strip's numbers for some rows (D47): live, up, new this week, and the online
+/// total when the headline rule (D27) allows it.
+struct Strip {
+    online: Option<i64>,
+    live: usize,
+    up: usize,
+    new_week: usize,
+}
+
+fn strip_numbers(rows: &[ListingRow], now: i64) -> Strip {
+    let t = listing::totals(rows);
+    Strip {
+        online: match listing::headline(&t) {
+            Headline::Online { total, .. } => Some(total),
+            Headline::Counts { .. } => None,
+        },
+        live: t.live_count,
+        up: t.up_count,
+        new_week: listing::new_this_week(rows, now, usize::MAX).len(),
+    }
+}
+
+/// The stat strip (D47): numbers first, small uppercase labels. `ids`: the home page's
+/// strip, whose numbers the status refresh updates in place.
+pub fn stat_strip(rows: &[ListingRow], now: i64, ids: bool) -> Markup {
+    let s = strip_numbers(rows, now);
+    html! {
+        p.strip {
+            @if let Some(n) = s.online {
+                span.stat {
+                    span.n id=[ids.then_some("online-n")] { (thousands(n)) }
+                    span.plus title=(ONLINE_TITLE) { "+" }
+                    " " span.l { "online" }
+                }
+            }
+            span.stat { span.n id=[ids.then_some("live-n")] { (thousands(s.live as i64)) } " " span.l { "live" } }
+            span.stat { span.n id=[ids.then_some("up-n")] { (thousands(s.up as i64)) } " " span.l { "up" } }
+            @if s.new_week > 0 {
+                span.stat { span.n { (thousands(s.new_week as i64)) } " " span.l { "new" span.lw { " this week" } } }
+            }
+        }
+    }
+}
+
+fn controls(q: &Query, placeholder: &str, has_picks: bool) -> Markup {
     let active = q.hidden_filter_count();
     html! {
         form #controls.controls method="get" action="/" role="search" {
-            label.sr for="q" { "Search apps" }
-            input #q type="search" name="q" value=(q.q) maxlength="100" autocomplete="off" spellcheck="false"
-                placeholder=(placeholder);
+            div.srch {
+                label.sr for="q" { "Search apps" }
+                input #q type="search" name="q" value=(q.q) maxlength="100" autocomplete="off" spellcheck="false"
+                    placeholder=(placeholder);
+                // The "/" shortcut (§12.8) needs JS, which reveals the hint.
+                kbd.slash aria-hidden="true" hidden { "/" }
+            }
             input type="hidden" name="kind" value=(q.kind.map(|k| k.as_str()).unwrap_or(""));
             input type="hidden" name="sort" value=(q.sort.as_str());
+            input type="hidden" name="picks" value=(if q.picks { "1" } else { "" });
             nav.tabs aria-label="Kind" {
-                @for (i, (kind, label)) in KIND_TABS.iter().enumerate() {
-                    @if i > 0 { span.sep aria-hidden="true" { "·" } }
+                @for (kind, label) in KIND_TABS {
                     a.tab href=(q.with_kind(*kind).href()) data-kind=(kind.map(|k| k.as_str()).unwrap_or(""))
-                        aria-current=[(q.kind == *kind).then_some("true")] { (label) }
+                        aria-current=[(!q.picks && q.kind == *kind).then_some("true")] { (label) }
+                }
+                // D47: featured apps in rank order; no tab when there are none.
+                @if has_picks {
+                    a.tab.tab-picks href=(q.with_picks().href()) data-picks="1"
+                        aria-current=[q.picks.then_some("true")] { "Picks" }
                 }
             }
             // Disclosure as checkbox + label: works without JS, and the toggle never moves.
             input #ft.ft-toggle type="checkbox" aria-controls="filters";
             label.ft-label for="ft" {
                 "Filters"
-                span #fcount.fcount { @if active > 0 { " · " (active) } }
+                span #fcount.fcount { @if active > 0 { " " (active) } }
             }
             div #filters.fbody {
-                // Phones have no column headers: the same sort links live here (< 720px only).
+                // Every sort, Added included (D47); the column headers cover three of them.
                 nav.msort aria-label="Sort" {
                     span.lbl { "Sort" }
-                    @for (sort, label) in SORT_HEADERS {
+                    @for (sort, label) in SORT_LINKS {
                         a.sort href=(q.with_sort(*sort).href()) data-sort=(sort.as_str())
                             aria-current=[(q.sort == *sort).then_some("true")] {
                             (label) span.ind aria-hidden="true" { @if q.sort == *sort { "↓" } }
@@ -144,9 +196,10 @@ fn controls(q: &Query, placeholder: &str) -> Markup {
                 }
                 noscript { button.apply type="submit" { "Apply" } }
             }
-            // Private connect (§11): needs JS + localStorage, so app.js reveals it.
+            // Private connect (§11): needs JS + localStorage, so app.js reveals it. A real
+            // checkbox, drawn as a small square in a mono chip (D47).
             div #pc.pc hidden {
-                label.check {
+                label.tgl {
                     input #pc-on type="checkbox";
                     " Private connect"
                 }
@@ -155,6 +208,14 @@ fn controls(q: &Query, placeholder: &str) -> Markup {
         }
     }
 }
+
+/// Sort links in the Filters panel: the column headers' three plus Added (D47).
+const SORT_LINKS: &[(Sort, &str)] = &[
+    (Sort::Popular, "Likes"),
+    (Sort::Players, "Online"),
+    (Sort::Uptime, "Uptime"),
+    (Sort::Newest, "Added"),
+];
 
 /// A sort link in the column header row. The list is a list (each cell reads on its own,
 /// §12.11), not an ARIA table, so the active sort is `aria-current`, not `aria-sort` (which
@@ -179,6 +240,7 @@ fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
         r.uses_key_identity,
     );
     let (status, title) = status_text(r, now);
+    let pick = r.featured_rank.filter(|_| r.state == State::Live);
     let o = ranks
         .iter()
         .map(usize::to_string)
@@ -191,6 +253,10 @@ fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
             data-status=(r.status.as_str()) data-dormant=(if r.state == State::Dormant { "1" } else { "0" })
             data-m=(if r.multi_user { "1" } else { "0" })
             data-o=(o)
+            // D47: rank in the Picks tab (live featured apps only).
+            data-pick=[pick.map(|p| p.to_string())]
+            // D46, D47: only its size ("62x14"); the hover popup fetches the preview itself.
+            data-tp=[r.preview_size.map(|(c, rw)| format!("{c}x{rw}"))]
         {
             span.c-st { span.st.{"st-" (r.status.as_str())} role="img" aria-label=(status) title=(title) {} }
             span.nm {
@@ -198,7 +264,8 @@ fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
                     (r.name)
                     @if r.state == State::Dormant { " " span.dm { "dormant" } }
                 }
-                @if let Some(t) = &r.tagline { " " span.tg { (t) } }
+                // No taglines in the list (D47); a pick's note shows in the Picks tab only.
+                @if pick.is_some() { " " span.note { (listing::start_here_note(r)) } }
             }
             span.kd { (r.kind.as_str()) }
             span.pl {
@@ -224,64 +291,14 @@ fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
     }
 }
 
-/// "Start here" (§10): one compact row of featured apps; hidden when empty.
 /// The home page's `<title>`.
 const HOME_TITLE: &str = "tty.directory: every live app you can ssh or telnet into";
 
-fn start_here(rows: &[ListingRow], kind: Option<crate::domain::Kind>) -> Markup {
-    let picks = listing::start_here(rows);
-    // On a category page only that kind's picks show (D40). Every pick is rendered, so the
-    // tabs can switch in place; `data-extra` marks picks past the 4th shown, which phones hide.
-    let mut shown = 0usize;
-    let items: Vec<(&ListingRow, bool, bool)> = picks
-        .iter()
-        .map(|r| {
-            let visible = kind.is_none_or(|k| r.kind == k);
-            let extra = visible && shown >= 4;
-            shown += usize::from(visible);
-            (*r, visible, extra)
-        })
-        .collect();
-    html! {
-        @if !picks.is_empty() {
-            // A grid of borderless cards: name, then the note (design tweak). CSS shows
-            // 4 / 3 / 2 columns and, on phones, only the first 4 picks.
-            section.start aria-label="Start here" hidden[shown == 0] {
-                span.lbl { "Start here" }
-                ul.picks {
-                    @for (r, visible, extra) in items {
-                        li data-kind=(r.kind.as_str()) hidden[!visible] data-extra=[extra.then_some("1")] {
-                            a.jump href={ "/a/" (r.slug) } data-slug=(r.slug) { (r.name) }
-                            span.pk { (listing::start_here_note(r)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// "New this week" (§10): a single line of links; hidden when empty, and on category pages.
-fn new_this_week(rows: &[ListingRow], now: i64, on_category: bool) -> Markup {
-    let picks = listing::new_this_week(rows, now, 6);
-    html! {
-        @if !picks.is_empty() {
-            p.newline hidden[on_category] {
-                span.lbl { "New" }
-                @for (i, r) in picks.iter().enumerate() {
-                    @if i > 0 { span.sep aria-hidden="true" { " · " } }
-                    a.jump href={ "/a/" (r.slug) } data-slug=(r.slug) { (r.name) }
-                }
-            }
-        }
-    }
-}
-
 pub fn render(site: Site<'_>, rows: &[ListingRow], q: &Query, now: i64) -> Markup {
-    let totals = listing::totals(rows);
     let ranks_by_sort = listing::ranks(rows);
     let tokens = q.tokens();
-    let order = listing::order(rows, q.sort);
+    let order = listing::order_for(rows, q);
+    let has_picks = !listing::start_here(rows).is_empty();
     let mut shown = 0usize;
     let rendered: Vec<Markup> = order
         .iter()
@@ -303,46 +320,18 @@ pub fn render(site: Site<'_>, rows: &[ListingRow], q: &Query, now: i64) -> Marku
     let active = q.kind.and_then(category::for_kind);
     let body = html! {
         // Category headings (D40): every page carries them all, one shown, so the kind
-        // tabs can switch in place. The home heading is the lede.
+        // tabs can switch in place. The home heading is the stat strip alone (D47), with the
+        // sentence the old lede said kept for screen readers and crawlers.
         @for c in category::CATEGORIES {
-            (category::heading(c, rows, active.is_some_and(|a| a.kind == c.kind)))
+            (category::heading(c, rows, now, active.is_some_and(|a| a.kind == c.kind)))
         }
-        // D27: the online total only when it means something; otherwise live/up counts.
         div.cat data-kind="" data-path="/" data-title=(HOME_TITLE)
             data-search=(search_placeholder(rows, None)) hidden[active.is_some()] {
-        p.lede {
-            "Every live app you can ssh or telnet into. "
-            @match listing::headline(&totals) {
-                Headline::Online { total, live } => {
-                    strong #online {
-                        span #online-n { (thousands(total)) }
-                        span title=(ONLINE_TITLE) { "+" }
-                        " people online right now"
-                    }
-                    " across "
-                    span #live-n { (thousands(live as i64)) } " live apps."
-                }
-                Headline::Counts { live, up } => {
-                    span #live-n { (thousands(live as i64)) } " live apps · "
-                    span #up-n { (thousands(up as i64)) } " up right now."
-                }
-            }
+            h1.sr { "Every live app you can ssh or telnet into." }
+            (stat_strip(rows, now, true))
         }
-        }
-        // < 720px: one line, ssh only (telnet is covered on /about/connect).
-        div.term {
-            span.term-label { "Also in your terminal:" }
-            span.term-cmds {
-                @for (i, cmd) in TERMINAL_COMMANDS.iter().enumerate() {
-                    span.term-cmd.term-secondary[i > 0] { (copyable(cmd, cmd, None)) }
-                }
-            }
-            a.howto href="/about/connect" { span.howto-pre { "New here? " } "How to connect" }
-        }
-        (controls(q, &search_placeholder(rows, active)))
-        (start_here(rows, q.kind.filter(|_| active.is_some())))
-        (new_this_week(rows, now, active.is_some()))
-        main.dir aria-label="Apps" {
+        (controls(q, &search_placeholder(rows, active), has_picks))
+        main.dir aria-label="Apps" data-picks=[q.picks.then_some("1")] {
             // Visual column headers. Each row's cells read on their own ("212 online"), so
             // only the sort links matter to assistive tech; the plain labels are hidden.
             div.head {

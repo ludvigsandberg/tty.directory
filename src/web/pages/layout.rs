@@ -94,17 +94,20 @@ pub fn page(site: Site<'_>, head: Head<'_>, body: Markup) -> Markup {
                 div.page {
                     header.top {
                         a.wordmark href="/" { "tty.directory" }
+                        // D47: the terminal way in, as a copyable chip (telnet is explained
+                        // on /about/connect).
+                        span.chip {
+                            span.prompt aria-hidden="true" { "$" }
+                            (crate::web::pages::directory::copyable("ssh tty.directory", "ssh tty.directory", None))
+                        }
                         nav.nav aria-label="Main" {
                             a href="/random" { "Random" }
-                            span.sep aria-hidden="true" { "·" }
                             a href="/submit" { "Submit" }
-                            span.sep aria-hidden="true" { "·" }
                             @match site.viewer {
                                 // No avatars (D33): the login as text.
                                 Some(u) => {
                                     a.me href="/me" title={ "@" (u.login) } { "@" (u.login) }
                                     // On phones Log out lives on /me (no room in the header).
-                                    span.sep.out aria-hidden="true" { "·" }
                                     form.inline.out method="post" action="/logout" {
                                         (csrf_field(u))
                                         button.linkbtn type="submit" { "Log out" }
@@ -120,6 +123,8 @@ pub fn page(site: Site<'_>, head: Head<'_>, body: Markup) -> Markup {
                     footer.foot {
                         nav aria-label="Site" {
                             a href="/about" { "About" }
+                            // ssh and telnet, explained (D47: the header has the ssh chip only).
+                            a href="/about/connect" { "Connect" }
                             a href="/about/crawler" { "Crawler" }
                             a href="/privacy" { "Privacy" }
                             a href="/feed.atom" { "Feed" }

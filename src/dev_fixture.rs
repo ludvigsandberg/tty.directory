@@ -154,7 +154,12 @@ pub fn rows(now: i64, count: usize) -> Vec<ListingRow> {
                 Down => Some(now - 2 * 3600 - 10 * 60),
                 Unknown => None,
             };
+            let preview_size = preview(&slug, now).map(|s| {
+                let (c, r) = s.preview.size();
+                (c as u16, r as u16)
+            });
             ListingRow {
+                preview_size,
                 slug,
                 name,
                 tagline: (!tagline.is_empty()).then_some(tagline),

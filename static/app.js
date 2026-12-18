@@ -22,7 +22,8 @@
       status: d.status,
       dormant: d.dormant === '1',
       multi: d.m !== '0',
-      o: String(d.o || '').split(' ').map(Number)
+      o: String(d.o || '').split(' ').map(Number),
+      pick: d.pick ? Number(d.pick) : 0 // D47: rank in the Picks tab, 0 = not a pick
     };
   }
 
@@ -52,13 +53,18 @@
       p[f] = allowed[f].indexOf(v) >= 0 ? v : '';
     });
     var s = last('sort');
+    // `newest` is the old name of `added` (D47), as on the server.
+    if (s === 'newest') s = 'added';
     p.sort = allowed.sort.indexOf(s) >= 0 ? s : allowed.sort[0];
+    // The Picks tab (D47); a kind wins, as on the server.
+    p.picks = last('picks') === '1' && !p.kind;
     return p;
   }
 
   function matches(r, p, tokens) {
     if (r.dormant && !p.dormant) return false;
     if (p.multi && !r.multi) return false;
+    if (p.picks && !r.pick) return false;
     for (var i = 0; i < FIELDS.length; i++) {
       var f = FIELDS[i];
       if (p[f] && r[f] !== p[f]) return false;
@@ -70,12 +76,18 @@
   }
 
   // Returns rows in `p.sort` order, each with `visible`. `sorts` lists the data-o order.
+  // The Picks tab puts picks first by rank, the rest keeping the sort order (order_for).
   function apply(rows, p, sorts) {
     var si = Math.max(0, sorts.indexOf(p.sort));
     var tokens = tokensOf(p.q);
+    var rank = function (r) { return p.picks && r.pick ? r.pick : Infinity; };
     return rows
       .slice()
-      .sort(function (a, b) { return a.o[si] - b.o[si]; })
+      .sort(function (a, b) {
+        var ra = rank(a), rb = rank(b);
+        if (ra !== rb) return ra < rb ? -1 : 1;
+        return a.o[si] - b.o[si];
+      })
       .map(function (r) { return { row: r, visible: matches(r, p, tokens) }; });
   }
 
@@ -87,6 +99,7 @@
     if (p.multi) sp.append('multi', '1');
     if (p.dormant) sp.append('dormant', '1');
     if (p.sort !== defaultSort) sp.append('sort', p.sort);
+    if (p.picks) sp.append('picks', '1');
     return sp.toString();
   }
 
@@ -118,7 +131,7 @@
   function paramsFor(pathname, search, allowed, paths) {
     var p = parseParams(search, allowed);
     var k = kindFromPath(pathname, paths);
-    if (k) p.kind = k;
+    if (k) { p.kind = k; p.picks = false; }
     return p;
   }
 
@@ -599,23 +612,25 @@
     if (k && path !== '/') paths[k] = path;
   });
   var cats = Array.prototype.slice.call(document.querySelectorAll('.cat[data-kind]'));
-  var startSection = document.querySelector('section.start');
-  var picks = Array.prototype.slice.call(document.querySelectorAll('.picks li[data-kind]'));
-  var newline = document.querySelector('.newline');
+  var picksTab = document.querySelector('.tab[data-picks]');
+  var dir = document.querySelector('main.dir');
 
   var items = Array.prototype.map.call(list.children, function (el) {
     var r = rowFromData(el.dataset);
     r.el = el;
     return r;
   });
-  var currentSort = parseParams(location.search, allowed).sort;
+  // The order on screen: the sort, and whether picks lead (D47).
+  var orderKey = function (p) { return p.sort + (p.picks ? '+picks' : ''); };
+  var currentOrder = orderKey(paramsFor(location.pathname, location.search, allowed, paths));
 
   function formParams() {
     var p = {
       q: cleanQuery(search.value),
       multi: form.elements.multi.checked,
       dormant: form.elements.dormant.checked,
-      sort: form.elements.sort.value
+      sort: form.elements.sort.value,
+      picks: form.elements.picks.value === '1'
     };
     FIELDS.forEach(function (f) { p[f] = form.elements[f].value; });
     return p;
@@ -625,11 +640,14 @@
     var o = {};
     Object.keys(p).forEach(function (k) { o[k] = p[k]; });
     o[key] = value;
+    // A kind and the Picks tab are exclusive (D47).
+    if (key === 'kind') o.picks = false;
+    if (key === 'picks' && value) o.kind = '';
     return hrefFor(o, sorts[0], paths);
   }
 
-  // The heading, title, search placeholder, Start here and New this week for the kind
-  // (D40). The server rendered all of them; this only shows and hides.
+  // The heading, title and search placeholder for the kind (D40), and the picks' notes
+  // (D47). The server rendered all of them; this only shows and hides.
   function syncCategory(p) {
     var k = paths[p.kind] ? p.kind : '';
     cats.forEach(function (c) {
@@ -640,25 +658,20 @@
         search.setAttribute('placeholder', c.getAttribute('data-search'));
       }
     });
-    var shown = 0;
-    picks.forEach(function (li) {
-      var visible = !k || li.getAttribute('data-kind') === k;
-      li.hidden = !visible;
-      // Phones show only the first 4 picks shown.
-      if (visible && shown >= 4) li.setAttribute('data-extra', '1'); else li.removeAttribute('data-extra');
-      if (visible) shown++;
-    });
-    if (startSection) startSection.hidden = shown === 0;
-    if (newline) newline.hidden = !!k;
+    if (p.picks) dir.setAttribute('data-picks', '1'); else dir.removeAttribute('data-picks');
   }
 
   // Keep tabs, sort headers and the filter count in step with the state.
   function syncControls(p) {
     tabs.forEach(function (a) {
       var k = a.getAttribute('data-kind');
-      if (k === p.kind) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      if (!p.picks && k === p.kind) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
       a.setAttribute('href', withOverride(p, 'kind', k));
     });
+    if (picksTab) {
+      if (p.picks) picksTab.setAttribute('aria-current', 'true'); else picksTab.removeAttribute('aria-current');
+      picksTab.setAttribute('href', withOverride(p, 'picks', true));
+    }
     sortLinks.forEach(function (a) {
       var s = a.getAttribute('data-sort');
       var active = s === p.sort;
@@ -668,7 +681,7 @@
       a.setAttribute('href', withOverride(p, 'sort', s));
     });
     var n = (p.protocol ? 1 : 0) + (p.access ? 1 : 0) + (p.status ? 1 : 0) + (p.multi ? 1 : 0) + (p.dormant ? 1 : 0);
-    fcount.textContent = n ? ' · ' + n : '';
+    fcount.textContent = n ? ' ' + n : '';
   }
 
   // `push`: a kind tab was followed, so it gets its own history entry (D40); everything
@@ -677,14 +690,14 @@
     var p = formParams();
     var result = apply(items, p, sorts);
     var shown = 0;
-    if (p.sort !== currentSort) {
+    if (orderKey(p) !== currentOrder) {
       var frag = document.createDocumentFragment();
       result.forEach(function (x) {
         frag.appendChild(x.row.el);
         if (x.row.exp) frag.appendChild(x.row.exp); // an expansion travels with its row
       });
       list.appendChild(frag);
-      currentSort = p.sort;
+      currentOrder = orderKey(p);
     }
     result.forEach(function (x) {
       if (x.visible) shown++;
@@ -711,6 +724,7 @@
     form.elements.multi.checked = p.multi;
     form.elements.dormant.checked = p.dormant;
     form.elements.sort.value = p.sort;
+    form.elements.picks.value = p.picks ? '1' : '';
     update(false);
   }
   window.addEventListener('popstate', restore);
@@ -725,9 +739,19 @@
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
       form.elements.kind.value = a.getAttribute('data-kind');
+      form.elements.picks.value = '';
       update(true);
     });
   });
+  if (picksTab) {
+    picksTab.addEventListener('click', function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      form.elements.kind.value = '';
+      form.elements.picks.value = '1';
+      update(true);
+    });
+  }
   sortLinks.forEach(function (a) {
     a.addEventListener('click', function (e) {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -739,6 +763,9 @@
 
   var hint = document.querySelector('.keyhint');
   if (hint) hint.hidden = false;
+  // The "/" key hint in the search box: shortcuts need JS and a keyboard.
+  var slash = document.querySelector('.slash');
+  if (slash && window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) slash.hidden = false;
 
   // ---- Status refresh (SPEC §12.8) -----------------------------------------------------
   // Every 60 s (and when the tab becomes visible) update status, players and uptime in
@@ -879,79 +906,147 @@
   window.addEventListener('hashchange', openFromHash);
   openFromHash();
 
-  // Start here / New this week: open the row in place when it's in the list.
-  Array.prototype.forEach.call(document.querySelectorAll('a.jump[data-slug]'), function (a) {
-    a.addEventListener('click', function (e) {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      if (openSlug(a.getAttribute('data-slug'), true)) e.preventDefault();
-    });
-  });
-
   // ---- Text previews on hover (D46) ----------------------------------------------------
-  // Desktop only (a mouse that hovers). After 350 ms over a row, the row's preview loads
-  // from /a/<slug>/preview (once per page; 204 = none) and shows in a fixed panel beside
-  // the row, so nothing moves. Mouse-out, Esc or scrolling closes it. Previews are never in
-  // the list HTML.
+  // Desktop only (a mouse that hovers). Rows with a preview carry data-tp (only the flag;
+  // previews are never in the list HTML). No delays: entering such a row opens the panel
+  // at once and starts loading its preview from /a/<slug>/preview (once per page). Until
+  // it arrives the panel is an empty 80x25 screen; the preview fills it in place (the same
+  // size, so nothing moves). Entering another row switches the panel at once; a row
+  // without a preview, leaving the list, Esc or scrolling closes it at once. Rows without
+  // a preview fetch nothing. The panel is fixed beside the row.
 
-  var HOVER_MS = 350;
   if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    // A terminal window (D47): a mono title bar with the row's connect command, then the
+    // screen. The bar's text is copied from the row, so it follows private connect.
     var pop = document.createElement('div');
     pop.className = 'tp-pop';
     pop.hidden = true;
     pop.setAttribute('aria-hidden', 'true');
+    var popBar = document.createElement('div');
+    popBar.className = 'tp-bar';
+    var popBody = document.createElement('div');
+    popBody.className = 'tp-body';
+    pop.appendChild(popBar);
+    pop.appendChild(popBody);
     document.body.appendChild(pop);
-    var previews = {};
-    var hoverRow = null;
-    var hoverTimer = null;
+    var previews = {};    // slug -> fragment HTML, '' = none
+    var loading = {};     // slug -> true while its fetch runs
+    var failed = {};      // slug -> true if its last fetch failed (retried on the next hover)
+    var curRow = null;    // the row under the mouse
+    var hoverRow = null;  // the row whose preview is wanted (null after Esc or scroll)
     var closePop = function () {
-      clearTimeout(hoverTimer);
       hoverRow = null;
       pop.hidden = true;
     };
+    var head = document.querySelector('.dir .head');
     var placePop = function (row) {
       var r = row.getBoundingClientRect();
       var listBox = list.getBoundingClientRect();
       var vw = document.documentElement.clientWidth;
-      // 80 columns at 11 px, or smaller when the window can't fit them.
-      var size = Math.max(6, Math.min(11, (Math.min(vw - 32, listBox.width) - 26) / 48.2));
+      // D47: sized to the preview's used cells (data-tp="62x14"), at least 40 columns.
+      var dims = (row.getAttribute('data-tp') || '').split('x');
+      var cols = Math.min(80, Math.max(40, +dims[0] || 80));
+      var rows = Math.min(25, Math.max(1, +dims[1] || 25));
+      pop.style.setProperty('--tp-cols', cols);
+      pop.style.setProperty('--tp-rows', rows);
+      // At 11 px, or smaller when the window can't fit the columns (0.6025 em per column).
+      var size = Math.max(6, Math.min(11, (Math.min(vw - 32, listBox.width) - 26) / (cols * 0.6025)));
       pop.style.setProperty('--tp-size', size + 'px');
       pop.style.left = '0px';
       pop.style.top = '0px';
       pop.style.visibility = 'hidden';
       pop.hidden = false;
       var w = pop.offsetWidth, h = pop.offsetHeight;
+      // Docked at the list's right edge; below the row, else above it, never under the
+      // sticky bars (desktop).
+      var minTop = Math.max(8, head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().bottom + 6 : 8);
       var left = Math.max(16, Math.min(listBox.right - w, vw - 16 - w));
       var top = r.bottom + 6;
       if (top + h > window.innerHeight - 8) top = r.top - 6 - h;
-      if (top < 8) top = Math.max(8, window.innerHeight - 8 - h);
+      if (top < minTop) top = Math.max(minTop, window.innerHeight - 8 - h);
       pop.style.left = left + 'px';
       pop.style.top = top + 'px';
       pop.style.visibility = '';
     };
-    var openPop = function (row) {
-      var slug = row.id;
-      var show = function () {
-        if (hoverRow !== row || !previews[slug]) return;
-        // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
-        pop.innerHTML = previews[slug];
-        placePop(row);
-      };
-      if (slug in previews) { show(); return; }
-      fetch('/a/' + encodeURIComponent(slug) + '/preview')
-        .then(function (res) { return res.status === 200 ? res.text() : ''; })
-        .then(function (html) { previews[slug] = html; show(); })
-        .catch(function () { /* no preview this time */ });
+    // The empty screen shown until the preview arrives: the fragment's own structure, so
+    // it has exactly the same size.
+    var emptyScreen = function () {
+      var fig = document.createElement('figure');
+      fig.className = 'tpv';
+      var box = document.createElement('div');
+      box.className = 'tp-box';
+      var pre = document.createElement('pre');
+      pre.className = 'tp';
+      box.appendChild(pre);
+      fig.appendChild(box);
+      return fig;
     };
-    list.addEventListener('mouseover', function (e) {
-      var row = e.target.closest && e.target.closest('li.row');
-      if (row === hoverRow) return;
-      closePop();
-      if (!row) return;
+    // Show hoverRow's panel: its preview if loaded, else the empty screen, filled in when
+    // the preview arrives.
+    var tryShow = function () {
+      if (!hoverRow) return;
+      var slug = hoverRow.id, html = previews[slug];
+      if (html === '' || failed[slug]) {
+        // No preview (or it couldn't load): nothing to show.
+        pop.hidden = true;
+        return;
+      }
+      var filled = pop.getAttribute('data-filled') === '1';
+      if (pop.getAttribute('data-slug') !== slug || (html !== undefined && !filled)) {
+        if (html === undefined) {
+          popBody.textContent = '';
+          popBody.appendChild(emptyScreen());
+          pop.setAttribute('data-filled', '0');
+        } else {
+          // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
+          popBody.innerHTML = html;
+          pop.setAttribute('data-filled', '1');
+        }
+        var code = hoverRow.querySelector('.cmd code');
+        popBar.textContent = code ? code.textContent : '';
+        pop.setAttribute('data-slug', slug);
+      }
+      placePop(hoverRow);
+    };
+    var load = function (slug) {
+      if (slug in previews || loading[slug]) return;
+      loading[slug] = true;
+      delete failed[slug];
+      fetch('/a/' + encodeURIComponent(slug) + '/preview')
+        .then(function (res) {
+          // 200 = a preview, 204 = none (both kept); anything else (429, 5xx) isn't kept,
+          // so a later hover tries again.
+          if (res.status === 200) return res.text();
+          if (res.status === 204) return '';
+          throw new Error(res.status);
+        })
+        .then(function (html) { previews[slug] = html; })
+        .catch(function () { failed[slug] = true; })
+        .then(function () {
+          delete loading[slug];
+          if (hoverRow && hoverRow.id === slug) tryShow();
+        });
+    };
+    // mouseover finds a new row; mousemove also catches the first movement after a scroll
+    // (which forgets the row under the mouse). After Esc the row stays remembered, so the
+    // panel stays shut until the mouse reaches another row.
+    var onPointer = function (e) {
+      var row = (e.target.closest && e.target.closest('li.row')) || null;
+      if (row === curRow) return;
+      curRow = row;
       hoverRow = row;
-      hoverTimer = setTimeout(function () { openPop(row); }, HOVER_MS);
+      if (!row) { pop.hidden = true; return; }
+      if (row.hasAttribute('data-tp')) load(row.id);
+      else previews[row.id] = '';
+      tryShow();
+    };
+    list.addEventListener('mouseover', onPointer);
+    list.addEventListener('mousemove', onPointer);
+    list.addEventListener('mouseleave', function () {
+      curRow = null;
+      closePop();
     });
-    list.addEventListener('mouseleave', closePop);
-    window.addEventListener('scroll', closePop, { passive: true });
+    window.addEventListener('scroll', function () { closePop(); curRow = null; }, { passive: true });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePop(); });
   }
 

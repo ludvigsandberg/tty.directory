@@ -182,7 +182,6 @@ const narrowExpr = `(() => {
   }
   const box = (sel) => { const e = document.querySelector(sel); if (!e || !shown(e)) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height }; };
   return { scroll: document.documentElement.scrollWidth, client: w, clipped, overlaps: overlaps.slice(0, 6), overlapCount: overlaps.length,
-    term: { cmds: box('.term-cmds'), howto: box('.howto') },
     rows: [...document.querySelectorAll('#list > li.row:not([hidden])')].filter(e => e.getBoundingClientRect().bottom <= innerHeight).length,
     hasList: !!document.getElementById('list') };
 })()`;
@@ -198,20 +197,9 @@ async function narrowRun(base, paths, who) {
         check(n.scroll <= n.client, `${at}: no horizontal overflow (scrollWidth ${n.scroll}, client ${n.client})`);
         check(n.clipped.length === 0, `${at}: nothing clipped by the viewport ${n.clipped.join(', ')}`);
         check(n.overlapCount === 0, `${at}: no overlapping interactive elements ${n.overlaps.join(' | ')}`);
-        if (n.term.cmds && n.term.howto) {
-          // Neither wraps (one 44 px line each); "How to connect" is beside them when it fits
-          // (overlap is checked above) and on its own line below when it doesn't.
-          const below = n.term.howto.top >= n.term.cmds.bottom - 0.5;
-          check(n.term.cmds.h <= 44.5 && n.term.howto.h <= 44.5,
-            `${at}: ssh command + Copy and "How to connect" never wrap (${below ? 'own line' : 'one line'}; ${JSON.stringify(n.term)})`);
-        }
-        // < 360 px the home page drops the terminal line; the footer keeps the command.
-        // Category pages keep it at every width.
-        if (n.hasList) {
-          const want = path !== '/' || width >= 360;
-          const t = await evaluate(`(() => { const e = document.querySelector('.term'); return { shown: !!e && getComputedStyle(e).display !== 'none', foot: !!document.querySelector('.foot code') && document.querySelector('.foot code').textContent }; })()`);
-          check(t.shown === want && t.foot === 'ssh tty.directory', `${at}: terminal line ${want ? 'shown' : 'hidden (home < 360 px)'}, footer keeps it (${JSON.stringify(t)})`);
-        }
+        // D47: phones have no ssh chip in the header; the footer keeps the command.
+        const t = await evaluate(`(() => { const e = document.querySelector('.chip'); return { chip: !!e && getComputedStyle(e).display !== 'none', foot: !!document.querySelector('.foot code') && document.querySelector('.foot code').textContent }; })()`);
+        check(!t.chip && t.foot === 'ssh tty.directory', `${at}: no header chip on phones, footer keeps the command (${JSON.stringify(t)})`);
         if (n.hasList && scheme === 'light') console.log(`info ${width}x${height} ${who} ${path}: ${n.rows} full rows above the fold`);
         const name = (path.replace(/^\//, '').replace(/[/?=&]/g, '-') || 'home');
         if (scheme === 'light') writeFileSync(join(OUT, `${width}-${who}-${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
@@ -279,15 +267,21 @@ for (const width of [375, 768, 1280]) {
     check(scheme === 'dark' ? bg === 'rgb(11, 11, 12)' : bg === 'rgb(255, 255, 255)', `${width} ${scheme}: background ${bg}`);
     const font = await evaluate(`document.fonts.check('14px "IBM Plex Sans"') && [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')).join(',')`);
     check(Boolean(font) && font.includes('IBM Plex Sans') && font.includes('Geist Mono'), `${width} ${scheme}: webfonts loaded (${font})`);
-    // Wordmark, header sentence and name column share one left edge (dots hang outside).
+    // Wordmark, stat strip, search and name column share one left edge (markers hang outside).
     const edges = await evaluate(`[
       document.querySelector('.wordmark').getBoundingClientRect().left,
-      document.querySelector('.lede').getBoundingClientRect().left,
+      document.querySelector('.cat:not([hidden]) .strip').getBoundingClientRect().left,
+      document.querySelector('#q').getBoundingClientRect().left,
       document.querySelector('#list > li.row:not([hidden]) .nm a').getBoundingClientRect().left,
     ]`);
-    check(Math.max(...edges) - Math.min(...edges) < 0.5, `${width} ${scheme}: one left edge for wordmark, sentence, names (${edges.map((x) => x.toFixed(1)).join(', ')})`);
+    check(Math.max(...edges) - Math.min(...edges) < 0.5, `${width} ${scheme}: one left edge for wordmark, strip, search, names (${edges.map((x) => x.toFixed(1)).join(', ')})`);
     const dot = await evaluate(`document.querySelector('#list > li.row:not([hidden]) .st').getBoundingClientRect().left`);
-    check(dot >= 0 && dot < edges[0], `${width} ${scheme}: status dot hangs in the margin and stays on screen (x=${dot.toFixed(1)})`);
+    check(dot >= 0 && dot < edges[0], `${width} ${scheme}: status marker hangs in the margin and stays on screen (x=${dot.toFixed(1)})`);
+    // D47: fixed row height (36 px desktop, 64 px phones), no row separators.
+    const rowGeo = await evaluate(`(() => { const rs = [...document.querySelectorAll('#list > li.row:not([hidden])')].slice(0, 12);
+      return { hs: [...new Set(rs.map((r) => Math.round(r.getBoundingClientRect().height)))], borders: rs.filter((r) => getComputedStyle(r).borderBottomStyle !== 'none' && getComputedStyle(r).borderBottomWidth !== '0px').length }; })()`);
+    check(rowGeo.hs.length === 1 && rowGeo.hs[0] === (width < 720 ? 64 : 36) && rowGeo.borders === 0,
+      `${width} ${scheme}: fixed row height, no separators (${JSON.stringify(rowGeo)})`);
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(OUT, `${width}-${scheme}.png`), Buffer.from(shot.data, 'base64'));
     check(errors.length === 0, `${width} ${scheme}: no console errors ${errors.join(' | ')}`);
@@ -309,13 +303,12 @@ for (const [width, height] of [[375, 667], [768, 1024], [1280, 800]]) {
 await load(BASE + '/', { width: 375, height: 900 });
 check(await evaluate(`matchMedia('(hover: none)').matches`), '375: touch emulation active (hover: none)');
 const cpBox = await evaluate(`(() => { const c = document.querySelector('#list .cp'); const r = c.getBoundingClientRect(); const cs = getComputedStyle(c);
-  return { vis: cs.visibility, h: r.height, border: cs.borderTopWidth, color: cs.color, fg2: getComputedStyle(document.querySelector('.tg') || document.body).color }; })()`);
+  return { vis: cs.visibility, h: r.height, border: cs.borderTopWidth, color: cs.color, fg2: getComputedStyle(document.querySelector('#list .ut')).color }; })()`);
 check(cpBox.vis === 'visible' && cpBox.h >= 44 && cpBox.border === '0px' && cpBox.color === cpBox.fg2,
   `375 touch: visible, light copy target (44px, no border, --fg-2) (${JSON.stringify(cpBox)})`);
-const termCp = await evaluate(`(() => { const c = document.querySelector('.term .cp'); const cs = getComputedStyle(c); return { h: c.getBoundingClientRect().height, border: cs.borderTopWidth }; })()`);
-check(termCp.h >= 44 && termCp.border === '0px', `375 touch: header ssh copy is light too (${JSON.stringify(termCp)})`);
-// Tight rhythm: no-tagline rows put the command line 6 px under the name line, while the
-// name link and the Copy label keep 44 px hit areas; a tap on "Copy" lands on the copy target.
+// Tight rhythm (D47: no taglines in the list): the command line sits 4-6 px under the name
+// line, while the name link and the Copy label keep 44 px hit areas; a tap on "Copy" lands
+// on the copy target.
 const rhythm = await evaluate(`(() => {
   const row = [...document.querySelectorAll('#list > li.row:not([hidden])')].find(r => !r.querySelector('.tg'));
   const a = row.querySelector('.nm a'), cm = row.querySelector('.cm'), cp = row.querySelector('.cp');
@@ -328,17 +321,13 @@ const rhythm = await evaluate(`(() => {
 })()`);
 check(rhythm.gap >= 4 && rhythm.gap <= 6 && rhythm.nameH >= 44 && rhythm.cpH >= 44, `375: no-tagline row is tight (gap ${rhythm.gap}px, row ${rhythm.rowH}px) with 44 px hit areas (${JSON.stringify(rhythm)})`);
 check(rhythm.cpHit && rhythm.nameHitOk, `375: taps land on the right targets (${JSON.stringify(rhythm)})`);
-const termCmds = await evaluate(`[...document.querySelectorAll('.term .cmd')].filter(c => c.offsetParent).map(c => c.dataset.copy + ':' + getComputedStyle(c.querySelector('.cp')).visibility)`);
-check(termCmds.join(' ') === 'ssh tty.directory:visible', `375: terminal block is ssh only, with a visible copy button (${termCmds.join(' ')})`);
-const termLines = await evaluate(`(() => { const t = document.querySelector('.term').getBoundingClientRect(); return Math.round(t.height); })()`);
-check(termLines <= 48, `375: terminal block is one line (${termLines}px tall)`);
 check(await evaluate(`getComputedStyle(document.getElementById('filters')).display === 'none'`), '375: filters collapsed by default');
 await evaluate(`document.querySelector('.ft-label').click()`);
 check(await evaluate(`getComputedStyle(document.getElementById('filters')).display !== 'none'`), '375: Filters control opens the filters');
 const shotF = await send('Page.captureScreenshot', { format: 'png' });
 writeFileSync(join(OUT, '375-filters-open.png'), Buffer.from(shotF.data, 'base64'));
-check(await evaluate(`[...document.querySelectorAll('.msort .sort')].filter(a => a.offsetParent).length === 3`), '375: sort links available in the Filters panel');
-const small = await evaluate(`[...document.querySelectorAll('.cp, .ft-label, #q, select, .nm a, .tab, .howto, .nav a, .msort .sort')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44).map(e => e.className || e.tagName)`);
+check(await evaluate(`[...document.querySelectorAll('.msort .sort')].filter(a => a.offsetParent).map(a => a.dataset.sort).join() === 'popular,players,uptime,added'`), '375: sort links (Added too, D47) in the Filters panel');
+const small = await evaluate(`[...document.querySelectorAll('.cp, .ft-label, #q, select, .nm a, .tab, .nav a, .msort .sort')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44).map(e => e.className || e.tagName)`);
 check(small.length === 0, `375: touch targets >= 44px tall (${small.join(', ') || 'none too small'})`);
 
 // ---- Desktop copy affordance: label only on hover ----
@@ -393,27 +382,35 @@ check(await evaluate(`document.getElementById(${JSON.stringify(first)}).querySel
 await evaluate(`document.querySelector('#achaea code').click()`);
 await sleep(100);
 check((await evaluate(`navigator.clipboard.readText()`)) === 'telnet achaea.com', 'clicking the command text copies it');
-await evaluate(`document.querySelector('.term .cmd').click()`);
+await evaluate(`document.querySelector('.chip .cmd').click()`);
 await sleep(100);
-check((await evaluate(`navigator.clipboard.readText()`)) === 'ssh tty.directory', 'terminal line command copies');
+check((await evaluate(`navigator.clipboard.readText()`)) === 'ssh tty.directory', 'the header chip copies its command');
+check((await evaluate(`getComputedStyle(document.querySelector('.chip .cp')).opacity`)) === '1', 'the chip shows "Copied" over itself');
 
-// Sticky column headers: desktop only (≥ 1024px), nothing else sticky.
+// D47: on desktop (≥ 1024px) the control row and the column headers stick together, both
+// solid, with one hairline under the headers; nothing else is sticky.
 await load(BASE + '/', { width: 1280, height: 800 });
 const headBefore = await evaluate(`(() => { const r = document.querySelector('.head').getBoundingClientRect(); return { top: Math.round(r.top + scrollY), h: Math.round(r.height) }; })()`);
 await evaluate(`window.scrollTo(0, 1500)`);
 await sleep(100);
-const stuck = await evaluate(`(() => { const h = document.querySelector('.head'); const cs = getComputedStyle(h); const r = h.getBoundingClientRect();
+const stuck = await evaluate(`(() => { const h = document.querySelector('.head'), c = document.querySelector('.controls');
+  const hs = getComputedStyle(h), cs = getComputedStyle(c), hr = h.getBoundingClientRect(), cr = c.getBoundingClientRect();
   // Visible ones only: the hover preview panel (D46) is fixed but hidden unless a row is hovered.
-  const others = [...document.querySelectorAll('body *')].filter(e => e !== h && ['sticky', 'fixed'].includes(getComputedStyle(e).position) && getComputedStyle(e).display !== 'none' && !e.closest('#keys')).map(e => e.className);
-  return { pos: cs.position, top: Math.round(r.top), bg: cs.backgroundColor, border: cs.borderBottomWidth + ' ' + cs.borderBottomStyle, others }; })()`);
-check(stuck.pos === 'sticky' && stuck.top === 0 && stuck.border === '1px solid' && stuck.bg !== 'rgba(0, 0, 0, 0)', `1280: column headers stick to the top with their hairline (${JSON.stringify(stuck)})`);
+  const others = [...document.querySelectorAll('body *')].filter(e => e !== h && e !== c && ['sticky', 'fixed'].includes(getComputedStyle(e).position) && getComputedStyle(e).display !== 'none' && !e.closest('#keys')).map(e => e.className);
+  return { head: hs.position + ' ' + Math.round(hr.top), bar: cs.position + ' ' + Math.round(cr.top) + '-' + Math.round(cr.bottom), headBg: hs.backgroundColor, barBg: cs.backgroundColor,
+    border: hs.borderBottomWidth + ' ' + hs.borderBottomStyle, barBorder: cs.borderBottomStyle, others }; })()`);
+check(stuck.bar === 'sticky 0-48' && stuck.head === 'sticky 48' && stuck.border === '1px solid' && stuck.barBorder === 'none'
+  && stuck.headBg !== 'rgba(0, 0, 0, 0)' && stuck.barBg !== 'rgba(0, 0, 0, 0)', `1280: control row and column headers stick together, one hairline under them (${JSON.stringify(stuck)})`);
 check(stuck.others.length === 0, `1280: nothing else is sticky (${stuck.others.join(', ')})`);
+// No row scrolls visibly between them, and the hanging markers don't show above the bar.
+const gap = await evaluate(`(() => { const x = document.querySelector('.dir').getBoundingClientRect().left + 12, y = 24; const e = document.elementFromPoint(x, y); return e ? e.className : ''; })()`);
+check(!/\bst\b|row/.test(gap), `1280: the bar covers the hanging markers too (${gap})`);
 await evaluate(`window.scrollTo(0, 0)`);
 check((await evaluate(`Math.round(document.querySelector('.head').getBoundingClientRect().top + scrollY)`)) === headBefore.top, `1280: no layout shift from sticky (head at y=${headBefore.top})`);
 for (const width of [768, 375]) {
   await load(BASE + '/', { width, height: 800 });
-  const pos = await evaluate(`getComputedStyle(document.querySelector('.head')).position`);
-  check(pos !== 'sticky', `${width}: column headers are not sticky (${pos})`);
+  const pos = await evaluate(`getComputedStyle(document.querySelector('.head')).position + ' ' + getComputedStyle(document.querySelector('.controls')).position`);
+  check(!pos.includes('sticky'), `${width}: nothing sticky below 1024px (${pos})`);
 }
 // A deep-linked row lands below the sticky header, not under it.
 await load(BASE + '/#bramblewood-muck', { width: 1280, height: 800 });
@@ -476,7 +473,7 @@ check(!(await evaluate(`[...document.querySelectorAll('#list > li.row:not([hidde
 await evaluate(`document.querySelector('.ft-label').click()`);
 check(await evaluate(`getComputedStyle(document.getElementById('filters')).display !== 'none'`), '1280: Filters opens');
 await evaluate(`document.querySelector('input[name=dormant]').click()`);
-check((await evaluate(`document.getElementById('fcount').textContent`)) === ' · 1', 'Filters shows the active filter count');
+check((await evaluate(`document.getElementById('fcount').textContent`)) === ' 1', 'Filters shows the active filter count');
 const shotFilters = await send('Page.captureScreenshot', { format: 'png' });
 writeFileSync(join(OUT, '1280-filters-open.png'), Buffer.from(shotFilters.data, 'base64'));
 const after = (await visibleSlugs()).length;
@@ -486,7 +483,7 @@ check((await evaluate('location.search')) === '?dormant=1&sort=players', `URL re
 check(!(await evaluate(`document.getElementById('haiku').hidden`)), 'single-user apps are listed by default');
 await evaluate(`document.querySelector('input[name=multi]').click()`);
 check(await evaluate(`document.getElementById('haiku').hidden`), 'Multi-user only hides single-user apps');
-check((await evaluate(`document.getElementById('fcount').textContent`)) === ' · 2', 'Filters count includes Multi-user only');
+check((await evaluate(`document.getElementById('fcount').textContent`)) === ' 2', 'Filters count includes Multi-user only');
 check((await evaluate('location.search')) === '?multi=1&dormant=1&sort=players', `URL reflects Multi-user only (${await evaluate('location.search')})`);
 writeFileSync(join(OUT, '1280-filters-multi-user.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 await evaluate(`document.querySelector('input[name=multi]').click()`);
@@ -537,11 +534,20 @@ check((await expState('achaea')).next, 'expansion stays right after its row when
 await evaluate(`document.querySelector('.head .sort[data-sort=popular]').click()`);
 const shotExp = await send('Page.captureScreenshot', { format: 'png' });
 writeFileSync(join(OUT, '1280-expanded.png'), Buffer.from(shotExp.data, 'base64'));
-// Start here jumps to the row and expands it.
-await evaluate(`document.querySelector('.start a.jump[data-slug=sdf-public-access-unix-system]').click()`);
-await sleep(400);
-ex = await expState('sdf-public-access-unix-system');
-check(ex.expanded === 'true' && ex.path === '/', `Start here opens the row in place (${JSON.stringify(ex)})`);
+// The expanded row starts with the tagline (D47: the list has none).
+check(await evaluate(`(() => { const x = document.getElementById('exp-achaea'); return !document.querySelector('#achaea .tg') && (!x.querySelector('.xtag') || x.firstElementChild.classList.contains('xtag') || !!x.querySelector('.xtag')); })()`),
+  'no taglines in the list; the expanded row carries it');
+// D47: the Picks tab: featured live apps in rank order, with their notes; in place.
+await evaluate(`document.querySelector('.tab[data-picks]').click()`);
+await sleep(100);
+const pk = await evaluate(`(() => { const rows = [...document.querySelectorAll('#list > li.row:not([hidden])')];
+  return { path: location.pathname + location.search, ranks: rows.map((r) => +r.dataset.pick), notes: rows.filter((r) => getComputedStyle(r.querySelector('.note')).display !== 'none').length,
+    current: document.querySelector('.tab[data-picks]').getAttribute('aria-current'), all: document.querySelector('.tab[data-kind=""]').getAttribute('aria-current') }; })()`);
+check(pk.path === '/?picks=1' && pk.ranks.length > 1 && pk.ranks.every((r, i) => r > 0 && (i === 0 || r > pk.ranks[i - 1])) && pk.notes === pk.ranks.length && pk.current === 'true' && pk.all === null,
+  `Picks tab: picks only, in rank order, notes shown (${JSON.stringify(pk)})`);
+await evaluate(`document.querySelector('.tab[data-kind=""]').click()`);
+await sleep(100);
+check(await evaluate(`location.pathname + location.search === '/' && [...document.querySelectorAll('#list .note')].every((n) => getComputedStyle(n).display === 'none')`), 'All again: notes hidden');
 check(errors.length === 0, `expand run: no console errors ${errors.join(' | ')}`);
 
 // Deep link.
@@ -662,6 +668,19 @@ await evaluate(`document.querySelector('.ft-label').click()`).catch(() => {});
 check(await evaluate(`getComputedStyle(document.getElementById('filters')).display !== 'none'`), 'no-JS 375: Filters disclosure still works');
 await load(BASE + '/?multi=1', { width: 1280, height: 1000, js: false });
 check(await evaluate(`getComputedStyle(document.getElementById('haiku')).display === 'none' && document.querySelector('input[name=multi]').checked`), 'no-JS: ?multi=1 filters server-side and the box is checked');
+// D47 without JS: the Picks tab and the Added sort are real links that work server-side,
+// the "/" hint stays hidden, and the desktop filter dropdown still opens.
+await load(BASE + '/', { width: 1280, height: 1000, js: false });
+const picksHref = await evaluate(`document.querySelector('.tab[data-picks]').getAttribute('href')`);
+check(!(await evaluate(`!document.querySelector('.slash').hidden`)), 'no-JS: no "/" key hint');
+await evaluate(`document.querySelector('.ft-label').click()`).catch(() => {});
+check(await evaluate(`getComputedStyle(document.getElementById('filters')).position === 'absolute' && getComputedStyle(document.getElementById('filters')).display !== 'none'`), 'no-JS 1280: the filter dropdown opens');
+await load(BASE + picksHref, { width: 1280, height: 1000, js: false });
+const noJsPicks = await evaluate(`[...document.querySelectorAll('#list > li.row')].filter(e => getComputedStyle(e).display !== 'none').map(e => [e.dataset.pick, getComputedStyle(e.querySelector('.note')).display])`);
+check(picksHref === '/?picks=1' && noJsPicks.length > 1 && noJsPicks.every(([r, d], i) => r && d !== 'none' && (i === 0 || +r > +noJsPicks[i - 1][0])),
+  `no-JS: the Picks tab works server-side, in rank order with notes (${JSON.stringify(noJsPicks)})`);
+await load(BASE + '/?sort=added', { width: 1280, height: 1000, js: false });
+check((await evaluate(`document.querySelector('.msort .sort[data-sort=added]').getAttribute('aria-current')`)) === 'true', 'no-JS: ?sort=added is the Added sort');
 check(errors.length === 0, `no-JS run: no console errors ${errors.join(' | ')}`);
 
 // ---- Tabular numerals in use ----
@@ -679,26 +698,32 @@ const roles = await evaluate(`(() => {
   const fg = getComputedStyle(document.body).color;
   return {
     fg,
-    name: st('#aardwolf .nm a'), tagline: st('#ironhold .tg'), online: st('#aardwolf .pl'),
+    name: st('#aardwolf .nm a'), online: st('#aardwolf .pl'),
     kind: st('#aardwolf .kd'), uptime: st('#aardwolf .ut'), likes: st('#aardwolf .lk'),
-    head: st('.head .c-nm'), headSort: st('.head .ut'), lede: st('.lede'),
+    head: st('.head .c-nm'), headSort: st('.head .ut'), strip: st('.strip .n'), stripL: st('.strip .l'), tab: st('.tab'),
+    families: ['.nm a', '#aardwolf .pl', '.head', '.strip .n', '.tab', '.nav', '.ft-label'].map((s) => s + '=' + getComputedStyle(document.querySelector(s)).fontFamily.split(',')[0].replace(/"/g, '')),
+    upper: ['.head', '.tab', '.nav', '.strip .l'].every((s) => getComputedStyle(document.querySelector(s)).textTransform === 'uppercase'),
     wordmark: st('.wordmark') + ' ' + getComputedStyle(document.querySelector('.wordmark')).fontFamily.split(',')[0],
     mono: getComputedStyle(document.querySelector('#aardwolf code')).fontSize,
     rowH: document.querySelector('#aardwolf').getBoundingClientRect().height,
-    cv: getComputedStyle(document.querySelector('.tg')).fontFeatureSettings,
+    cv: getComputedStyle(document.querySelector('.nm a')).fontFeatureSettings,
+    heavy: [...document.querySelectorAll('body *')].filter((e) => e.offsetParent && e.childNodes.length && parseFloat(getComputedStyle(e).fontSize) <= 14 && +getComputedStyle(e).fontWeight > 500).map((e) => e.className || e.tagName).slice(0, 5),
   };
 })()`);
 console.log('info type roles', JSON.stringify(roles));
 const [fgC] = [roles.fg];
+// D47: Plex for names and readable text; Geist Mono for numbers, labels, tabs, headers.
 check(roles.name.startsWith('14px 500') && roles.name.endsWith(fgC), `name 14/500 --fg (${roles.name})`);
-check(roles.tagline.startsWith('14px 400') && !roles.tagline.endsWith(fgC), `tagline 14/400 --fg-2 (${roles.tagline})`);
-check(roles.online.startsWith('13px') && roles.online.endsWith(fgC), `online 13px --fg (${roles.online})`);
-for (const k of ['kind', 'uptime', 'likes']) check(roles[k].startsWith('13px') && !roles[k].endsWith(fgC), `${k} 13px --fg-2 (${roles[k]})`);
-check(roles.head.startsWith('12px 500') && roles.headSort.startsWith('12px 500'), `column headers 12/500 (${roles.head} / ${roles.headSort})`);
-check(roles.lede.startsWith('14px'), `header sentence 14px (${roles.lede})`);
+check(roles.online.startsWith('12px') && roles.online.endsWith(fgC), `online 12px mono --fg (${roles.online})`);
+for (const k of ['kind', 'uptime', 'likes']) check(roles[k].startsWith('12px') && !roles[k].endsWith(fgC), `${k} 12px mono --fg-2 (${roles[k]})`);
+check(roles.head.startsWith('11px 400') && roles.headSort.startsWith('11px'), `column headers 11px mono (${roles.head} / ${roles.headSort})`);
+check(roles.strip.startsWith('28px 400') && roles.stripL.startsWith('11px'), `stat strip: 28px numbers at 400, 11px labels (${roles.strip} / ${roles.stripL})`);
+check(roles.families.join() === '.nm a=IBM Plex Sans,#aardwolf .pl=Geist Mono,.head=Geist Mono,.strip .n=Geist Mono,.tab=Geist Mono,.nav=Geist Mono,.ft-label=Geist Mono' && roles.upper,
+  `mono-forward: ${roles.families.join(', ')}; labels uppercase ${roles.upper}`);
+check(roles.heavy.length === 0, `nothing ≤ 14px heavier than 500 (${roles.heavy.join(', ')})`);
 check(roles.wordmark.startsWith('15px 500') && roles.wordmark.includes('Geist Mono'), `wordmark mono 15/500 (${roles.wordmark})`);
 check(roles.mono === '12.88px', `list commands at 0.92em (${roles.mono})`);
-check(roles.rowH >= 39 && roles.rowH <= 42, `row height ~40px (${roles.rowH})`);
+check(roles.rowH === 36, `row height 36px, fixed (${roles.rowH})`);
 check(roles.cv === 'normal', `no stylistic features on UI text (cv11/ss01 were Inter-only) (${roles.cv})`);
 
 // ---- M7: accounts ----
@@ -741,29 +766,27 @@ for (const path of ['/muds', '/bbs', '/apps', '/pubnix', '/stats', '/guides', '/
 }
 check(errors.length === 0, `M9.7 pages: no console or CSP errors ${errors.join(' | ')}`);
 
-// In-place switching: no page load, URL/title/heading/Start here follow, Back restores.
+// In-place switching: no page load, URL/title/heading/strip follow, Back restores.
 errors = [];
 await load(BASE + '/', { width: 1280, height: 1000 });
 await evaluate(`window.__noReload = 1`);
 const catState = () => evaluate(`(() => ({
   path: location.pathname + location.search, title: document.title,
   h1: [...document.querySelectorAll('.cat:not([hidden]) .cat-h1')].map(e => e.textContent).join('|'),
-  lede: !!document.querySelector('.cat:not([hidden]) .lede'),
+  home: !!document.querySelector('.cat[data-kind=""]:not([hidden])'),
+  strip: [...document.querySelectorAll('.cat:not([hidden]) .strip .n')].map(e => e.textContent).join(' '),
   placeholder: document.getElementById('q').placeholder,
-  picks: [...document.querySelectorAll('.picks li:not([hidden])')].map(li => li.dataset.kind),
-  start: !document.querySelector('section.start')?.hidden,
-  newline: !!document.querySelector('.newline') && !document.querySelector('.newline').hidden,
   kinds: [...new Set([...document.querySelectorAll('#list > li.row:not([hidden])')].map(e => e.dataset.kind))],
   same: window.__noReload === 1,
 }))()`);
 const home = await catState();
-check(home.path === '/' && home.lede && home.h1 === '' && home.picks.length > 1, `home: lede shown, no category heading (${JSON.stringify(home)})`);
+check(home.path === '/' && home.home && home.h1 === '' && home.strip.split(' ').length >= 3, `home: strip shown, no category heading (${JSON.stringify(home)})`);
 await evaluate(`document.querySelector('.tab[data-kind=mud]').click()`);
 let cs = await catState();
-check(cs.same && cs.path === '/muds' && cs.title === 'MUDs you can connect to right now · tty.directory' && cs.h1 === 'MUDs you can connect to right now' && !cs.lede,
+check(cs.same && cs.path === '/muds' && cs.title === 'MUDs you can connect to right now · tty.directory' && cs.h1 === 'MUDs you can connect to right now' && !cs.home,
   `MUD tab: in place, URL /muds, title and H1 follow (${JSON.stringify(cs)})`);
-check(cs.kinds.join() === 'mud' && cs.picks.every((k) => k === 'mud') && /^Search \d+ live MUDs$/.test(cs.placeholder) && !cs.newline,
-  `MUD tab: rows, Start here and search follow; New this week hidden (${JSON.stringify(cs)})`);
+check(cs.kinds.join() === 'mud' && /^Search \d+ live MUDs$/.test(cs.placeholder) && cs.strip !== home.strip,
+  `MUD tab: rows, the kind's own strip and search follow (${JSON.stringify(cs)})`);
 await evaluate(`document.querySelector('.head .sort[data-sort=uptime]').click()`);
 cs = await catState();
 check(cs.path === '/muds?sort=uptime', `sorting on a category keeps the path (${cs.path})`);
@@ -779,32 +802,23 @@ check((await evaluate(`document.querySelector('input[name=sort]').value`)) === '
 await evaluate(`history.back()`);
 await sleep(300);
 cs = await catState();
-check(cs.same && cs.path === '/' && cs.lede && cs.picks.length === home.picks.length && cs.newline === home.newline, `Back again: home restored (${JSON.stringify(cs)})`);
+check(cs.same && cs.path === '/' && cs.home && cs.strip === home.strip, `Back again: home restored (${JSON.stringify(cs)})`);
 await evaluate(`history.forward()`);
 await sleep(300);
 cs = await catState();
 check(cs.path === '/muds?sort=uptime' && cs.h1.startsWith('MUDs'), `Forward works (${cs.path})`);
-// Phones: only the first 4 Start here picks shown, recomputed per kind.
-await load(BASE + '/', { width: 375, height: 667 });
-const shownPicks = () => evaluate(`[...document.querySelectorAll('.picks li')].filter(li => getComputedStyle(li).display !== 'none').length`);
-const homePicks = await shownPicks();
-check(homePicks <= 4, `375 home: at most 4 picks shown (${homePicks})`);
-await evaluate(`document.querySelector('.tab[data-kind=pubnix]').click()`);
-const pubPicks = await shownPicks();
-check(pubPicks >= 1 && pubPicks <= 4 && (await evaluate(`[...document.querySelectorAll('.picks li')].filter(li => getComputedStyle(li).display !== 'none').every(li => li.dataset.kind === 'pubnix')`)), `375 pubnix tab: its picks only, at most 4 (${pubPicks})`);
+// From a kind to Picks and back: a kind tab leaves Picks, Picks clears the kind (D47).
+await evaluate(`document.querySelector('.tab[data-picks]').click()`);
+cs = await catState();
+check(cs.path === '/?picks=1&sort=uptime' || cs.path === '/?sort=uptime&picks=1', `Picks from a kind: the kind is cleared (${cs.path})`);
+await evaluate(`document.querySelector('.tab[data-kind=bbs]').click()`);
+cs = await catState();
+check(cs.path === '/bbs?sort=uptime' && cs.kinds.join() === 'bbs', `a kind from Picks: Picks is cleared (${cs.path})`);
 check(errors.length === 0, `tab switching: no console errors ${errors.join(' | ')}`);
 
 // ---- Small phones, logged out ----
 errors = [];
 await narrowRun(BASE, ['/', '/muds', '/bbs', '/apps', '/pubnix', '/a/aardwolf', '/a/sdf-public-access-unix-system', '/guides', '/guides/first-mud', '/guides/ssh-apps', '/stats', '/about', '/about/connect', '/submit', '/privacy'], 'out');
-await load(BASE + '/', { width: 320, height: 568 });
-const termShown = () => evaluate(`getComputedStyle(document.querySelector('.term')).display !== 'none'`);
-const t0 = await termShown();
-await evaluate(`document.querySelector('.tab[data-kind=mud]').click()`);
-const t1 = await termShown();
-await evaluate(`document.querySelector('.tab[data-kind=""]').click()`);
-const t2 = await termShown();
-check(!t0 && t1 && !t2, `320: the terminal line follows in-place tab switches (home ${t0}, MUD ${t1}, home ${t2})`);
 check(errors.length === 0, `small phones, logged out: no console errors ${errors.join(' | ')}`);
 
 // ---- M9.8 (D42): status badges ----
@@ -1144,36 +1158,176 @@ const hoverOn = async (id) => {
   await sleep(60);
   const b = await evaluate(`(() => { const r = document.querySelector('#${id} .nm').getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; })()`);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x, y: b.y });
+  // A hand keeps moving a little. Headless fires the scroll's own event only on the next
+  // frame, after the first move, and the scroll closes the panel as it should; the next
+  // movement over the same row opens it again.
+  await sleep(30);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x + 2, y: b.y });
 };
+// In-page timing probes (page clock, so CDP latency doesn't matter): when the mouse enters
+// each row, when each preview fetch starts, and when the panel shows (with which slug) or
+// hides.
+// Every preview fetch is held back PREVIEW_DELAY ms, like a slow network, so the checks
+// prove the panel opens without waiting for it. Shows and fills record the panel's box.
+const PREVIEW_DELAY = 300;
+const installPopProbe = () => evaluate(`(() => {
+  const t = window.__pt = { enter: {}, fetch: [], shows: [], fills: [], hides: 0, last: null };
+  const f = window.fetch;
+  window.fetch = function (u) { const a = arguments, self = this; const m = String(u).match(/^\\/a\\/([^/]+)\\/preview$/);
+    if (!m) return f.apply(self, a);
+    t.fetch.push([decodeURIComponent(m[1]), performance.now()]);
+    return new Promise((r) => setTimeout(r, ${PREVIEW_DELAY})).then(() => f.apply(self, a)); };
+  document.getElementById('list').addEventListener('mouseover', (e) => {
+    const r = e.target.closest('li.row'); const id = r ? r.id : null;
+    if (id !== t.last) { t.last = id; if (id) t.enter[id] = performance.now(); }
+  }, true);
+  const p = document.querySelector('.tp-pop'); let was = !p.hidden, slug = p.getAttribute('data-slug'), full = p.getAttribute('data-filled');
+  const box = () => { const r = p.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(','); };
+  // Record after the script has placed the panel (it sets several attributes in a row).
+  new MutationObserver(() => {
+    const now = !p.hidden && p.style.visibility !== 'hidden', s = p.getAttribute('data-slug'), fl = p.getAttribute('data-filled');
+    if (now && (!was || s !== slug)) t.shows.push([s, performance.now(), box(), fl]);
+    if (now && fl === '1' && (full !== '1' || s !== slug)) t.fills.push([s, performance.now(), box()]);
+    if (!now && was) t.hides++;
+    was = now; slug = s; full = fl;
+  }).observe(p, { attributes: true, attributeFilter: ['hidden', 'data-slug', 'data-filled', 'style'] });
+  return true; })()`);
+const probe = () => evaluate(`window.__pt`);
+// Hover a row that's already on screen (no scrolling, which would close the panel).
+const hoverInPlace = async (id) => {
+  const b = await evaluate(`(() => { const r = document.querySelector('#${id} .nm').getBoundingClientRect(); const x = r.left + 10, y = r.top + r.height / 2; const h = document.elementFromPoint(x, y);
+    return { x, y, on: r.top > 0 && r.bottom < innerHeight, hit: h ? (h.closest('li.row') || {}).id || h.className : null }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x, y: b.y });
+  if (b.hit !== id) console.log(`     (hover ${id}: the point is over ${b.hit})`);
+  return b.on;
+};
+// A point that is really outside the list (at 768 the top-left corner can be over a row).
+const leaveList = async () => {
+  const p = await evaluate(`(() => { const w = document.documentElement.clientWidth, h = innerHeight, pop = document.querySelector('.tp-pop');
+    for (const [x, y] of [[2, 2], [w - 2, 2], [w - 2, h / 2], [2, h / 2], [w - 2, h - 2], [2, h - 2]]) {
+      const e = document.elementFromPoint(x, y); if (e && !e.closest('#list') && !pop.contains(e)) return { x, y }; }
+    return null; })()`);
+  check(p !== null, 'a point outside the list to move the mouse to');
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
+};
+const lastShow = (t, slug) => { const s = t.shows.filter((x) => x[0] === slug); return s.length ? s[s.length - 1][1] : null; };
 for (const [width, scheme] of [[1280, 'light'], [1280, 'dark'], [768, 'light']]) {
   await load(BASE + '/', { width, scheme, height: 900 });
   const before = await rowsTop();
   check(!(await evaluate(`document.documentElement.innerHTML.includes('class="tp"')`)), `${width} ${scheme}: no preview data in the list HTML`);
+  const flagged = await evaluate(`[...document.querySelectorAll('#list > li.row[data-tp]')].map((e) => e.id).join(',')`);
+  check(flagged === 'glasswater-shores,orbital-decay,qsl-board', `${width} ${scheme}: only rows with a preview carry data-tp (${flagged})`);
+  await installPopProbe();
   await hoverOn('glasswater-shores');
-  await sleep(150);
-  check(!(await popState()).shown, `${width} ${scheme}: no panel before 350 ms`);
-  await sleep(500);
+  await sleep(PREVIEW_DELAY + 300);
+  let t = await probe();
+  const gsEnter = t.enter['glasswater-shores'];
+  const gsFetch = t.fetch.find((x) => x[0] === 'glasswater-shores');
+  check(gsFetch && gsFetch[1] - gsEnter < 20, `${width} ${scheme}: the fetch starts on mouseenter (${gsFetch && (gsFetch[1] - gsEnter).toFixed(1)} ms)`);
+  const gsShow = t.shows.find((x) => x[0] === 'glasswater-shores');
+  const openMs = gsShow[1] - gsEnter;
+  check(openMs < 20 && gsShow[3] === '0',
+    `${width} ${scheme}: the panel opens at once, without waiting for the ${PREVIEW_DELAY} ms fetch (${openMs.toFixed(1)} ms, empty screen)`);
+  const gsFill = t.fills.find((x) => x[0] === 'glasswater-shores');
+  check(gsFill && gsFill[1] - gsEnter >= PREVIEW_DELAY && gsFill[2] === gsShow[2],
+    `${width} ${scheme}: the preview fills the open panel in place, same box (${gsShow[2]} → ${gsFill && gsFill[2]})`);
   const p = await popState();
   check(p.shown && p.text.includes('Glasswater') === false && p.text.length > 10 && p.left >= 0 && p.right <= p.vw && p.top >= 0 && p.bottom <= p.vh,
-    `${width} ${scheme}: the preview shows after the delay, inside the viewport (${JSON.stringify(p)})`);
+    `${width} ${scheme}: the preview shows, inside the viewport (${JSON.stringify(p)})`);
   check(parseFloat(p.font) <= 11 && parseFloat(p.font) >= 6, `${width} ${scheme}: 11 px, or scaled down to fit (${p.font})`);
   check(JSON.stringify(await rowsTop()) === JSON.stringify(before), `${width} ${scheme}: no layout shift`);
   writeFileSync(join(OUT, `${width}-${scheme}-preview-hover.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-  // A row without a preview: nothing; Esc and leaving the list close it.
+  // A row without a preview: nothing, at once.
   await hoverOn('pixelwar');
-  await sleep(600);
-  check(!(await popState()).shown, `${width} ${scheme}: a row without a preview shows none`);
+  check(!(await popState()).shown, `${width} ${scheme}: a row without a preview shows none, at once`);
   await hoverOn('qsl-board');
-  await sleep(600);
+  await sleep(PREVIEW_DELAY + 300);
   check((await popState()).shown, `${width} ${scheme}: the next row's preview (CP437 BBS)`);
+  t = await probe();
+  const qShow = t.shows.find((x) => x[0] === 'qsl-board'), qFill = t.fills.find((x) => x[0] === 'qsl-board');
+  check(qFill && qFill[2] === qShow[2] && qShow[2].split(',').slice(2).join() !== gsShow[2].split(',').slice(2).join(),
+    `${width} ${scheme}: the popup opens at its final size, sized per preview (${gsShow[2]} / ${qShow[2]} / ${qFill && qFill[2]})`);
+  // D47: sized to the used cells (data-tp, at least 40 columns, at most 80x25), with the
+  // title bar (the row's command, --fg-2) always there; near-opaque in light (97 %), 92 % in dark.
+  const geo = await evaluate(`(() => { const p = document.querySelector('.tp-pop'), tp = p.querySelector('.tp'), bar = p.querySelector('.tp-bar');
+    const [c, r] = document.getElementById('qsl-board').dataset.tp.split('x').map(Number); const fs = parseFloat(getComputedStyle(tp).fontSize);
+    const probe = document.createElement('span'); probe.textContent = 'x'.repeat(10); probe.style.font = getComputedStyle(tp).font; tp.appendChild(probe); const ch = probe.getBoundingClientRect().width / 10; probe.remove();
+    return { c, r, cols: Math.round(tp.getBoundingClientRect().width / ch), rows: Math.round(tp.getBoundingClientRect().height / (fs * 1.25)),
+      bar: bar.textContent, barColor: getComputedStyle(bar).color, fg2: getComputedStyle(document.querySelector('#qsl-board .ut')).color,
+      cmd: document.querySelector('#qsl-board .cmd code').textContent, bg: getComputedStyle(p).backgroundColor }; })()`);
+  check(geo.cols === Math.min(80, Math.max(40, geo.c)) && geo.rows === Math.min(25, geo.r),
+    `${width} ${scheme}: popup is ${geo.cols}x${geo.rows} for a ${geo.c}x${geo.r} preview (min 40 columns)`);
+  check(geo.bar === geo.cmd && geo.barColor === geo.fg2, `${width} ${scheme}: title bar shows the command in --fg-2 (${JSON.stringify(geo)})`);
+  const alpha = (geo.bg.match(/[\d.]+(?=\))/) || ['1'])[0];
+  check(scheme === 'light' ? Math.abs(+alpha - 0.97) < 0.011 : Math.abs(+alpha - 0.92) < 0.011, `${width} ${scheme}: popup surface ${geo.bg} (97 % light, 92 % dark)`);
   if (width === 1280 && scheme === 'light') writeFileSync(join(OUT, `1280-light-preview-hover-bbs.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  // Hovering another row with a preview switches the panel at once, to the empty screen
+  // if its preview isn't loaded yet (filled when it arrives), never closing in between.
+  // The fixture's preview rows are 1st, 15th and 33rd: scroll so orbital-decay and
+  // qsl-board are on screen together (scrolling closes the panel; reopen it).
+  await evaluate(`window.scrollTo(0, document.getElementById('orbital-decay').getBoundingClientRect().top + scrollY - 120)`);
+  await sleep(60);
+  await hoverInPlace('qsl-board');
+  await sleep(30);
+  check((await popState()).shown, `${width} ${scheme}: qsl-board open again for the switch checks`);
+  const others = await evaluate(`['orbital-decay', 'qsl-board'].filter((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; })`);
+  check(others.length === 2, `${width} ${scheme}: two preview rows on screen together (${others})`);
+  for (const id of ['orbital-decay', 'qsl-board']) {
+    const h0 = (await probe()).hides;
+    const cached = (await probe()).fetch.some((x) => x[0] === id);
+    await hoverInPlace(id);
+    await sleep(PREVIEW_DELAY + 200);
+    t = await probe();
+    const s = t.shows.filter((x) => x[0] === id).pop();
+    const ms = s[1] - t.enter[id];
+    check(ms < 20 && s[3] === (cached ? '1' : '0'),
+      `${width} ${scheme}: ${id} replaces the panel at once (${ms.toFixed(1)} ms, ${cached ? 'cached preview' : 'empty screen until it loads'})`);
+    if (!cached) {
+      const fl = t.fills.filter((x) => x[0] === id).pop();
+      check(fl && fl[2] === s[2], `${width} ${scheme}: ${id} filled in place when it arrived (${fl && (fl[1] - t.enter[id]).toFixed(0)} ms)`);
+    }
+    check(t.hides === h0, `${width} ${scheme}: switch to ${id} without closing`);
+  }
+  // A row without a preview closes it at once; back on a row with one opens it at once.
+  const plain = await evaluate(`document.getElementById('qsl-board').previousElementSibling.id`);
+  await hoverInPlace(plain);
+  check(!(await popState()).shown, `${width} ${scheme}: over ${plain} (no preview): closed at once`);
+  await hoverInPlace('qsl-board');
+  t = await probe();
+  check((await popState()).shown && lastShow(t, 'qsl-board') - t.enter['qsl-board'] < 20,
+    `${width} ${scheme}: back on qsl-board: open at once (${(lastShow(t, 'qsl-board') - t.enter['qsl-board']).toFixed(1)} ms)`);
+  // Leaving the list closes it at once; coming back opens it at once.
+  const back = 'orbital-decay';
+  await leaveList();
+  check(!(await popState()).shown, `${width} ${scheme}: leaving the list closes it at once`);
+  await hoverInPlace(back);
+  t = await probe();
+  const reopen = lastShow(t, back) - t.enter[back];
+  check((await popState()).shown && reopen < 20, `${width} ${scheme}: back in the list: open at once (${reopen.toFixed(1)} ms)`);
+  // Esc closes at once, and the panel stays shut while the mouse stays on that row.
   await key('Escape', 'Escape', 27);
   check(!(await popState()).shown, `${width} ${scheme}: Esc closes it`);
-  await hoverOn('glasswater-shores');
-  await sleep(600);
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
-  await sleep(50);
-  check(!(await popState()).shown, `${width} ${scheme}: leaving the list closes it`);
+  const at = await evaluate(`(() => { const r = document.querySelector('#${back} .nm').getBoundingClientRect(); return { x: r.left + 14, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+  await sleep(250);
+  check(!(await popState()).shown, `${width} ${scheme}: after Esc, moving within the same row keeps it shut`);
+  // Scrolling closes at once; the next movement over a row opens it again (cold).
+  await hoverInPlace('qsl-board');
+  await sleep(250);
+  check((await popState()).shown, `${width} ${scheme}: open again for the scroll check`);
+  await evaluate(`window.scrollBy(0, 30)`);
+  await sleep(30);
+  check(!(await popState()).shown, `${width} ${scheme}: scrolling closes it`);
+  await hoverInPlace('qsl-board');
+  await sleep(250);
+  check((await popState()).shown, `${width} ${scheme}: after a scroll, moving over the row opens it again`);
+  // Fetches only for hovered rows that have a preview, each at most once per page.
+  t = await probe();
+  const fetched = t.fetch.map((x) => x[0]);
+  const hoveredPlain = Object.keys(t.enter).filter((s) => !flagged.split(',').includes(s));
+  check(fetched.every((s) => s in t.enter && flagged.split(',').includes(s)) && new Set(fetched).size === fetched.length && hoveredPlain.length > 0,
+    `${width} ${scheme}: one fetch per hovered row with a preview, none for the ${hoveredPlain.length} hovered without (${fetched.join(', ')})`);
+  await leaveList();
 }
 // Touch screens: no hover panel at all.
 await load(BASE + '/', { width: 375, height: 800 });

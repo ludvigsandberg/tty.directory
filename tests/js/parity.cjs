@@ -56,6 +56,7 @@ for (const q of queries) {
   result['links:' + q] = links.map((l) => {
     const o = Object.assign({}, p);
     o[l.key] = l.value;
+    if (l.key === 'kind') o.picks = false; // a kind tab leaves Picks (D47), as withOverride
     return api.hrefFor(o, sorts[0], paths);
   });
   // Where this state lives, and that reading that URL back gives the same state.

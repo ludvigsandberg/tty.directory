@@ -278,6 +278,16 @@ async fn the_endpoint_and_where_previews_show() {
         !list.contains("HELLO") && !list.contains("tpv"),
         "no preview data in the list"
     );
+    // Only its used size (D47: "HELLO <b>" is 9 columns, 1 row), on the row that has one,
+    // so the hover popup opens at once at its final size.
+    let row = |slug: &str| {
+        let at = list
+            .find(&format!("<li class=\"row\" id=\"{slug}\""))
+            .unwrap();
+        list[at..at + list[at..].find('>').unwrap()].to_string()
+    };
+    assert!(row("mud").contains("data-tp=\"9x1\""), "{}", row("mud"));
+    assert!(!row("plain").contains("data-tp"), "{}", row("plain"));
     for path in [
         "/listings.json",
         "/a/mud/history.json",
@@ -294,6 +304,43 @@ async fn the_endpoint_and_where_previews_show() {
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     let (_, page) = get(&app, "/a/mud", &[]).await;
     assert!(!page.contains("HELLO"));
+}
+
+#[tokio::test]
+async fn sizes_are_stored_with_the_body_and_backfilled_by_the_migration() {
+    // D47: each write stores the used size; migration 0011 measured the bodies already there.
+    let (_app, pool) = setup().await;
+    let a = insert(&pool, "mud", "telnet", "live").await;
+    preview::record_capture(
+        &pool,
+        a.id,
+        NOW,
+        &Capture::Screen(screen("hello\r\nworld!")),
+    )
+    .await
+    .unwrap();
+    let size: (i64, i64) =
+        sqlx::query_as("SELECT used_cols, used_rows FROM app_previews WHERE app_id = ?")
+            .bind(a.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(size, (6, 2));
+    // The backfill statement, run again on a row with the defaults, finds the same size.
+    sqlx::query("UPDATE app_previews SET used_cols = 80, used_rows = 25")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let migration = include_str!("../migrations/0011_preview_size.sql");
+    let update = &migration[migration.find("UPDATE app_previews").unwrap()..];
+    sqlx::query(update).execute(&pool).await.unwrap();
+    let size: (i64, i64) =
+        sqlx::query_as("SELECT used_cols, used_rows FROM app_previews WHERE app_id = ?")
+            .bind(a.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(size, (6, 2));
 }
 
 #[tokio::test]

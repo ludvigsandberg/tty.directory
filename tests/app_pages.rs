@@ -320,30 +320,54 @@ async fn atom_feed_is_well_formed_and_correct() {
 }
 
 #[tokio::test]
-async fn start_here_new_this_week_and_private_attrs_in_list() {
+async fn picks_tab_new_this_week_and_private_attrs_in_list() {
+    // D47: no Start here or New sections on list pages. Picks are a tab (featured live apps
+    // in rank order, with their notes); New this week is a number in the stat strip.
     let app = fake_app().await;
     let (_, body) = get(&app, "/", &[]).await;
-    let start = between(&body, "<section class=\"start\"", "</section>");
-    let order: Vec<&str> = start
-        .split("data-slug=\"")
-        .skip(1)
-        .map(|s| &s[..s.find('"').unwrap()])
-        .collect();
-    assert_eq!(
-        order,
-        [
-            "aardwolf",
-            "pixelwar",
-            "sdf-public-access-unix-system",
-            "lambdamoo",
-            "vertrauen"
-        ]
-    );
-    let newline = between(&body, "<p class=\"newline\">", "</p>");
-    assert!(newline.matches("class=\"jump\"").count() <= 6);
+    assert!(!body.contains("class=\"start\"") && !body.contains("class=\"newline\""));
     assert!(
-        !newline.contains("aardwolf"),
-        "imported apps are never new (D11)"
+        body.contains("data-picks=\"1\" href=\"/?picks=1\"")
+            || body.contains("href=\"/?picks=1\" data-picks=\"1\"")
+    );
+    let mut picks: Vec<(i64, String)> = body
+        .split("<li class=\"row\" id=\"")
+        .skip(1)
+        .filter_map(|r| {
+            let tag = &r[..r.find('>').unwrap()];
+            let rank = tag.split("data-pick=\"").nth(1)?;
+            let rank: i64 = rank[..rank.find('"').unwrap()].parse().unwrap();
+            Some((rank, r[..r.find('"').unwrap()].to_string()))
+        })
+        .collect();
+    picks.sort();
+    let expected = [
+        "aardwolf",
+        "pixelwar",
+        "sdf-public-access-unix-system",
+        "lambdamoo",
+        "vertrauen",
+    ];
+    assert_eq!(
+        picks.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
+        expected
+    );
+    // `?picks=1` shows exactly those, in rank order, with their notes shown.
+    let (_, page) = get(&app, "/?picks=1", &[]).await;
+    assert!(page.contains("<main class=\"dir\" aria-label=\"Apps\" data-picks=\"1\">"));
+    let shown: Vec<&str> = page
+        .split("<li class=\"row\" id=\"")
+        .skip(1)
+        .filter(|r| !r[..r.find('>').unwrap()].contains(" hidden"))
+        .map(|r| &r[..r.find('"').unwrap()])
+        .collect();
+    assert_eq!(shown, expected);
+    let aard = between(&page, "<li class=\"row\" id=\"aardwolf\"", "</li>");
+    assert!(aard.contains("<span class=\"note\">"), "{aard}");
+    // New this week: a number in the strip (imported apps never count, D11: the listing
+    // rule itself is tested in domain::listing).
+    assert!(
+        body.contains("</span> <span class=\"l\">new<span class=\"lw\"> this week</span></span>")
     );
     // SSH rows carry the private form; key-identity rows carry the note instead.
     assert!(body.contains("data-copy=\"ssh new@sdf.org\" data-private=\"ssh -o PubkeyAuthentication=no -o ForwardAgent=no new@sdf.org\""));

@@ -128,7 +128,11 @@ fn like_box(slug: &str, lb: &LikeBox) -> Markup {
 /// The expanded content, for the inline fragment: compact 24-hour charts (§12.6, D45) and a
 /// quiet link to the app page's full history.
 pub fn expanded(d: &Detail, now: i64, like: &LikeBox, day: &AppHistory) -> Markup {
-    expanded_with(d, now, like, chart::row_history(&d.row.slug, day))
+    // D47: the list shows no taglines; the expanded row starts with it.
+    html! {
+        @if let Some(t) = &d.row.tagline { p.tagline.xtag { (t) } }
+        (expanded_with(d, now, like, chart::row_history(&d.row.slug, day)))
+    }
 }
 
 /// The expanded content with the given charts: the row's 24-hour charts, or the app page's

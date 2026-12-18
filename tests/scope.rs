@@ -87,7 +87,11 @@ async fn multi_user_only_filter_and_users_line() {
     assert_eq!(visible(&all).len(), visible(&multi).len() + 1);
     // The checkbox is in the Filters panel, checked, and counted.
     assert!(multi.contains("<input type=\"checkbox\" name=\"multi\" value=\"1\" checked>"));
-    assert!(multi.contains(" · 1</span>"), "Filters count includes it");
+    assert!(
+        multi.contains("<span class=\"fcount\" id=\"fcount\"> 1</span>")
+            || multi.contains("id=\"fcount\" class=\"fcount\"> 1</span>"),
+        "Filters count includes it"
+    );
     assert!(all.contains("<input type=\"checkbox\" name=\"multi\" value=\"1\">"));
     // The row carries the flag for app.js; no visible marker in the list (your call).
     assert!(all.contains("data-slug=\"haiku\"") && all.contains("data-m=\"0\""));

@@ -6,8 +6,7 @@
 use maud::{Markup, html};
 
 use crate::domain::Kind;
-use crate::domain::listing::{self, Headline, ListingRow, category_path};
-use crate::domain::text::thousands;
+use crate::domain::listing::{ListingRow, category_path};
 
 pub struct Category {
     pub kind: Kind,
@@ -71,37 +70,25 @@ pub fn for_kind(kind: Kind) -> Option<&'static Category> {
     CATEGORIES.iter().find(|c| c.kind == kind)
 }
 
-/// "46 live MUDs · 44 up right now", or with the people online when the headline rule
-/// (D27) allows it for this kind.
-fn count_line(c: &Category, rows: &[ListingRow]) -> Markup {
-    let mine: Vec<ListingRow> = rows.iter().filter(|r| r.kind == c.kind).cloned().collect();
-    let t = listing::totals(&mine);
-    let noun = |n: usize| if n == 1 { c.one } else { c.many };
-    html! {
-        p.cat-count {
-            (thousands(t.live_count as i64)) " live " (noun(t.live_count))
-            " · " (thousands(t.up_count as i64)) " up right now"
-            @if let Headline::Online { total, .. } = listing::headline(&t) {
-                " · " (thousands(total)) "+ people online"
-            }
-        }
-    }
-}
-
-/// The heading block of one category page; `hidden` unless it's the active kind.
-pub fn heading(c: &Category, rows: &[ListingRow], active: bool) -> Markup {
+/// The heading block of one category page; `hidden` unless it's the active kind. A small
+/// H1, a one-line intro and the stat strip for this kind only (D47).
+pub fn heading(c: &Category, rows: &[ListingRow], now: i64, active: bool) -> Markup {
     let path = category_path(c.kind).unwrap_or("/");
+    let mine: Vec<ListingRow> = rows.iter().filter(|r| r.kind == c.kind).cloned().collect();
     html! {
         div.cat data-kind=(c.kind.as_str()) data-path=(path)
             data-title={ (c.title) " · tty.directory" }
             data-search=(crate::web::pages::directory::search_placeholder(rows, Some(c)))
             hidden[!active] {
-            h1.cat-h1 { (c.h1) }
-            // Phones show only the guide link (CSS), so 4 rows still fit above the fold.
-            p.cat-intro {
-                span.cat-about { (c.intro) " " } "New to them? " a href=(c.guide.0) { (c.guide.1) } "."
+            div.cat-head {
+                h1.cat-h1 { (c.h1) }
+                // One line: the intro is cut with an ellipsis, the guide link never is.
+                p.cat-intro {
+                    span.cat-about { (c.intro) } " "
+                    a href=(c.guide.0) { (c.guide.1) }
+                }
             }
-            (count_line(c, rows))
+            (crate::web::pages::directory::stat_strip(&mine, now, false))
         }
     }
 }
