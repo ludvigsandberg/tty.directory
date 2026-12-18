@@ -73,7 +73,7 @@ pub fn page(site: Site<'_>, head: Head<'_>, body: Markup) -> Markup {
                 meta property="og:image" content=(og_image);
                 meta property="og:image:width" content="1200";
                 meta property="og:image:height" content="630";
-                meta property="og:image:alt" content="tty.directory: every live app you can ssh or telnet into. ssh tty.directory";
+                meta property="og:image:alt" content="tty.directory: every live app you can ssh or telnet into. MUD, BBS, apps, pubnix. ssh tty.directory";
                 meta name="twitter:card" content="summary_large_image";
                 meta name="twitter:title" content=(head.title);
                 meta name="twitter:description" content=(head.description);

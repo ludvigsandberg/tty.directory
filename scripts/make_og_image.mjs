@@ -1,4 +1,6 @@
-// Renders the site-wide Open Graph image (D29): static/og.png, 1200×630, light, Plex.
+// Renders the site-wide Open Graph image (D29): static/og.png, 1200×630, in the D47 style
+// (dark, the reference look): the mono wordmark, the tagline as a stat-strip label, a
+// stat-strip line in fixed text (no live numbers: the image is static) and the ssh chip.
 //
 //   node scripts/make_og_image.mjs static/og.png
 //
@@ -21,19 +23,20 @@ const font = (f) => 'data:font/woff2;base64,' + readFileSync(join('static', 'fon
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face { font-family: "IBM Plex Sans"; src: url(${font('IBMPlexSans.woff2')}) format("woff2"); font-weight: 400 600; }
 @font-face { font-family: "Geist Mono"; src: url(${font('GeistMono.woff2')}) format("woff2"); font-weight: 400 500; }
-html, body { margin: 0; width: 1200px; height: 630px; background: #ffffff; }
-body { box-sizing: border-box; padding: 96px 104px; display: flex; flex-direction: column;
-       font-family: "IBM Plex Sans"; color: #0b0b0c; -webkit-font-smoothing: antialiased; }
-.word { font-family: "Geist Mono"; font-weight: 500; font-size: 76px; line-height: 1; letter-spacing: -0.01em; }
-.lede { margin-top: 36px; font-size: 44px; line-height: 1.25; color: #5c5f66; max-width: 900px; }
-.rule { margin-top: auto; height: 1px; background: #ececee; }
-.cmd { margin-top: 32px; font-family: "Geist Mono"; font-size: 40px; line-height: 1; }
-.cmd .p { color: #6e727a; }
+html, body { margin: 0; width: 1200px; height: 630px; background: #0b0b0c; }
+body { box-sizing: border-box; padding: 88px 96px; display: flex; flex-direction: column;
+       font-family: "Geist Mono"; color: #ededee; -webkit-font-smoothing: antialiased; font-variant-ligatures: none; }
+.word { font-weight: 500; font-size: 72px; line-height: 1; letter-spacing: -0.01em; }
+.lbl { margin-top: 28px; color: #7d8189; font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; }
+.strip { margin-top: auto; display: flex; gap: 56px; align-items: baseline; }
+.strip .n { font-size: 56px; line-height: 1; font-weight: 400; letter-spacing: -0.03em; }
+.chip { margin-top: 44px; align-self: flex-start; padding: 14px 22px; border-radius: 8px; background: #17181b; font-size: 34px; line-height: 1; }
+.chip .p { color: #7d8189; }
 </style></head><body>
 <div class="word">tty.directory</div>
-<div class="lede">Every live app you can ssh or telnet into.</div>
-<div class="rule"></div>
-<div class="cmd"><span class="p">$ </span>ssh tty.directory</div>
+<div class="lbl">Every live app you can ssh or telnet into</div>
+<div class="strip"><span class="n">MUD</span><span class="n">BBS</span><span class="n">APPS</span><span class="n">PUBNIX</span></div>
+<div class="chip"><span class="p">$ </span>ssh tty.directory</div>
 </body></html>`;
 
 const exe = [

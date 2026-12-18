@@ -61,7 +61,7 @@ async fn web_copy_has_the_new_tagline_and_no_multi_user_claims() {
     assert!(
         home.contains("<title>tty.directory: every live app you can ssh or telnet into</title>")
     );
-    assert!(home.contains("content=\"tty.directory: every live app you can ssh or telnet into. ssh tty.directory\""), "og:image:alt");
+    assert!(home.contains("content=\"tty.directory: every live app you can ssh or telnet into. MUD, BBS, apps, pubnix. ssh tty.directory\""), "og:image:alt");
     let (_, about) = get(&app, "/about", &[]).await;
     assert!(
         about.contains("towel.blinkenlights.nl"),
