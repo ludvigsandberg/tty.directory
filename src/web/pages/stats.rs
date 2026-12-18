@@ -5,6 +5,7 @@
 use maud::{Markup, html};
 
 use super::layout::{Head, Site, page};
+use crate::domain::history::DirectoryHistory;
 use crate::domain::listing::{self, Headline, ListingRow};
 use crate::domain::text::{ago, rfc3339, thousands, utc_stamp};
 use crate::domain::{Kind, State, Status};
@@ -59,7 +60,7 @@ fn kind_label(k: Kind) -> &'static str {
     }
 }
 
-pub fn page_for(site: Site<'_>, s: &Stats, now: i64) -> Markup {
+pub fn page_for(site: Site<'_>, s: &Stats, now: i64, history: &DirectoryHistory) -> Markup {
     page(
         site,
         Head {
@@ -70,7 +71,7 @@ pub fn page_for(site: Site<'_>, s: &Stats, now: i64) -> Markup {
             json_ld: None,
         },
         html! {
-            main.plain {
+            main.plain.wide {
                 h1 { "Stats" }
                 dl.meta.stats {
                     dt { "Live apps" } dd { (thousands(s.live as i64)) }
@@ -91,6 +92,8 @@ pub fn page_for(site: Site<'_>, s: &Stats, now: i64) -> Markup {
                         }
                     }
                 }
+                h2 { "Over time" }
+                (crate::web::chart::directory_history(history))
                 h2 { "By kind" }
                 dl.meta.stats {
                     @for (k, live, up) in &s.per_kind {
@@ -105,7 +108,8 @@ pub fn page_for(site: Site<'_>, s: &Stats, now: i64) -> Markup {
                 }
                 p.quiet {
                     "The same numbers as the directory, checked every few minutes. The whole list is at "
-                    a href="/listings.json" { "/listings.json" } "."
+                    a href="/listings.json" { "/listings.json" } "; these charts as data at "
+                    a href="/stats/history.json" { "/stats/history.json" } "."
                 }
             }
         },
