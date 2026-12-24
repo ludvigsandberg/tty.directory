@@ -10,6 +10,11 @@ use ttyd::db::{self, OpenMode};
 /// A database exactly as a pre-M9.6 server left it: migrations 1–7 applied (and recorded
 /// with their real checksums, so sqlx accepts them), 0008 pending.
 async fn db_at_version_7(path: &Path) -> SqlitePool {
+    db_at_version(path, 7).await
+}
+
+/// A database with migrations 1..=`version` applied and recorded, the rest pending.
+async fn db_at_version(path: &Path, version: i64) -> SqlitePool {
     // write-lint: both callers pass a path inside their own tempdir.
     let pool = db::open(path, OpenMode::Create).await.unwrap();
     sqlx::query(
@@ -20,7 +25,7 @@ async fn db_at_version_7(path: &Path) -> SqlitePool {
     .execute(&pool)
     .await
     .unwrap();
-    for m in db::MIGRATOR.iter().filter(|m| m.version < 8) {
+    for m in db::MIGRATOR.iter().filter(|m| m.version <= version) {
         sqlx::raw_sql(m.sql.clone()).execute(&pool).await.unwrap();
         sqlx::query(
             "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
@@ -134,14 +139,16 @@ async fn migration_0008_keeps_every_row_and_renames_the_kind() {
             .await
             .is_err()
     );
-    // The snapshot is the old database, checked.
+    // The snapshot is the old database, checked. It is named after the newest migration it
+    // was taken for (0008 and everything after it were pending).
+    let newest = db::MIGRATOR.iter().map(|m| m.version).max().unwrap();
     assert!(
         backup
             .file_name()
             .unwrap()
             .to_str()
             .unwrap()
-            .starts_with("pre-migrate-8-20270115T080000Z")
+            .starts_with(&format!("pre-migrate-{newest}-20270115T080000Z"))
     );
     ttyd::backup::integrity_check(&backup).await.unwrap();
     let old = db::open(&backup, OpenMode::ReadOnly).await.unwrap();
@@ -157,6 +164,55 @@ async fn migration_0008_keeps_every_row_and_renames_the_kind() {
             .unwrap(),
         None
     );
+}
+
+#[tokio::test]
+async fn from_the_first_release_history_is_backfilled_and_kept() {
+    // Production runs v0.1.0: migrations 1-8. 0.3.0's migrations apply cleanly on top, and
+    // players_daily is filled from the samples that exist (per app per UTC day).
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ttyd.sqlite");
+    let pool = db_at_version(&path, 8).await;
+    let day = 86400;
+    let d0 = 20_000 * day; // 2024-10-04
+    for sql in [
+        "INSERT INTO apps (id, slug, name, kind, access, protocol, host, port, state, created_at, updated_at, multi_user)
+         VALUES (2, 'mud', 'Mud', 'mud', 'open', 'telnet', 'mud.example', 23, 'live', 0, 0, 1)",
+        "INSERT INTO daily_uptime (app_id, day, checks_total, checks_ok) VALUES (2, '2023-01-01', 288, 280)",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    for (t, p) in [(d0 - 900, 4), (d0 - 300, 10), (d0 + 60, 7)] {
+        sqlx::query("INSERT INTO player_samples (app_id, sampled_at, players) VALUES (2, ?, ?)")
+            .bind(t)
+            .bind(p)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    db::migrate_with_backup(&pool, &path, 1_800_000_000)
+        .await
+        .unwrap()
+        .expect("a backup before migrating");
+    db::ensure_migrated(&pool).await.unwrap();
+    let rows: Vec<(String, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT day, samples, players_sum, players_min, players_max FROM players_daily ORDER BY day",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            ("2024-10-03".to_string(), 2, 14, 4, 10),
+            ("2024-10-04".to_string(), 1, 7, 7, 7)
+        ]
+    );
+    // A daily_uptime row older than the old 400-day limit survives retention now.
+    ttyd::db::probe::retention(&pool, 1_800_000_000)
+        .await
+        .unwrap();
+    assert_eq!(n(&pool, "SELECT COUNT(*) FROM daily_uptime").await, 1);
 }
 
 #[tokio::test]

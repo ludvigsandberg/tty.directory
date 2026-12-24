@@ -8,7 +8,9 @@
 //! * Probes run on a bounded pool (`TTYD_PROBE_CONCURRENCY`), never more than one
 //!   connection at a time per (host, port) across both kinds, and never a retry within the
 //!   same interval.
-//! * Hourly: `daily_uptime` aggregation. Daily: retention and dormant transitions.
+//! * Hourly: `daily_uptime` and `players_daily` rebuilt from the raw rows (every complete
+//!   day in the 7-day raw window on the first run after a start). Daily: retention and
+//!   dormant transitions.
 //! * Every tick stores a heartbeat for `/healthz`.
 
 use std::collections::{HashMap, HashSet};
@@ -196,6 +198,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
         let mut next_reload = Instant::now();
         // First aggregation shortly after start (once some checks exist), then hourly.
         let mut next_hourly = Instant::now() + s.first_aggregation;
+        let mut first_aggregation = true;
         let mut next_daily = Instant::now();
         let mut tick = tokio::time::interval(s.tick);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -227,9 +230,13 @@ impl<R: Resolve + 'static> Scheduler<R> {
 
             if t >= next_hourly {
                 next_hourly = t + Duration::from_secs(3600);
-                if let Err(e) = dbp::aggregate_daily(&self.pool, now()).await {
-                    tracing::error!(error = %e, "scheduler: daily_uptime aggregation");
+                // The first run after a start rebuilds every complete day in the raw
+                // window, so days cut short by a restart or downtime are completed.
+                match dbp::aggregate_daily(&self.pool, now(), first_aggregation).await {
+                    Ok(n) => tracing::debug!(days = n, "scheduler: daily history rebuilt"),
+                    Err(e) => tracing::error!(error = %e, "scheduler: daily aggregation"),
                 }
+                first_aggregation = false;
             }
             if t >= next_daily {
                 next_daily = t + Duration::from_secs(86400);

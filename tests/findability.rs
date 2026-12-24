@@ -128,7 +128,9 @@ async fn privacy_page_says_what_and_how_long() {
         "ttyd_session",
         "ttyd_oauth",
         "Login sessions: 30 days.",
-        "Individual checks: 7 days.",
+        // 0.3.0: the raw window and the daily history, as db::probe::retention has them.
+        "Individual checks and player counts: 7 days.",
+        "kept as long as the listing exists, deleted with it.",
         "Backups: at most 30 days.",
         "within 30 days",
         "Delete account",
@@ -137,6 +139,12 @@ async fn privacy_page_says_what_and_how_long() {
     ] {
         assert!(body.contains(needle), "missing {needle:?}");
     }
+    assert_eq!(
+        ttyd::db::probe::RAW_DAYS,
+        7,
+        "the privacy page's raw window above is the code's"
+    );
+    assert!(!body.contains("400 days") && !body.contains("48 hours"));
     assert!(body.contains("<link rel=\"canonical\" href=\"http://localhost:8080/privacy\">"));
 }
 
@@ -402,7 +410,9 @@ async fn uptime_needs_24_hours_of_checks() {
             .unwrap();
         }
     }
-    ttyd::db::probe::aggregate_daily(&pool, now).await.unwrap();
+    ttyd::db::probe::aggregate_daily(&pool, now, false)
+        .await
+        .unwrap();
     let rows = ttyd::db::listing::load(&pool, now, 0).await.unwrap();
     let up = |slug: &str| rows.iter().find(|r| r.slug == slug).unwrap().uptime30;
     assert_eq!(up("young"), None, "an hour of checks: no uptime yet");

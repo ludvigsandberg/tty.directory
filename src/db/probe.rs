@@ -208,45 +208,124 @@ pub async fn record_meta(pool: &SqlitePool, app_id: i64, now: i64, m: &Meta) -> 
     tx.commit().await
 }
 
-/// Recomputes `daily_uptime` for yesterday and today (UTC) from `checks`. Idempotent.
-pub async fn aggregate_daily(pool: &SqlitePool, now: i64) -> sqlx::Result<()> {
-    let today = now.div_euclid(86400) * 86400;
-    for start in [today - 86400, today] {
-        sqlx::query(
-            "INSERT INTO daily_uptime (app_id, day, checks_total, checks_ok, avg_latency_ms)
-             SELECT app_id, ?1, COUNT(*), SUM(ok), CAST(AVG(latency_ms) AS INTEGER)
-             FROM checks WHERE checked_at >= ?2 AND checked_at < ?3 GROUP BY app_id
-             ON CONFLICT(app_id, day) DO UPDATE SET
-               checks_total = excluded.checks_total,
-               checks_ok = excluded.checks_ok,
-               avg_latency_ms = excluded.avg_latency_ms",
-        )
-        .bind(ymd(start))
-        .bind(start)
-        .bind(start + 86400)
-        .execute(pool)
-        .await?;
-    }
-    Ok(())
+/// How long the raw rows (`checks`, `player_samples`) are kept, in days. The daily tables
+/// are rebuilt from them, so a day can only be rebuilt while all of its raw rows exist.
+pub const RAW_DAYS: i64 = 7;
+const DAY: i64 = 86400;
+
+/// One UTC day of `daily_uptime` for every app with checks that day. `?1` the day's name,
+/// `[?2, ?3)` its span. Never shrinks a stored day: a rebuild from fewer checks than
+/// were counted before (raw rows pruned meanwhile) leaves the row as it was.
+const DAILY_UPTIME_SQL: &str =
+    "INSERT INTO daily_uptime (app_id, day, checks_total, checks_ok, avg_latency_ms)
+     SELECT app_id, ?1, COUNT(*), SUM(ok), CAST(AVG(latency_ms) AS INTEGER)
+     FROM checks WHERE checked_at >= ?2 AND checked_at < ?3 GROUP BY app_id
+     ON CONFLICT(app_id, day) DO UPDATE SET
+       checks_total = excluded.checks_total,
+       checks_ok = excluded.checks_ok,
+       avg_latency_ms = excluded.avg_latency_ms
+     WHERE excluded.checks_total >= daily_uptime.checks_total";
+
+/// The same for `players_daily` from `player_samples`.
+const PLAYERS_DAILY_SQL: &str =
+    "INSERT INTO players_daily (app_id, day, samples, players_sum, players_min, players_max)
+     SELECT app_id, ?1, COUNT(*), SUM(players), MIN(players), MAX(players)
+     FROM player_samples WHERE sampled_at >= ?2 AND sampled_at < ?3 GROUP BY app_id
+     ON CONFLICT(app_id, day) DO UPDATE SET
+       samples = excluded.samples,
+       players_sum = excluded.players_sum,
+       players_min = excluded.players_min,
+       players_max = excluded.players_max
+     WHERE excluded.samples >= players_daily.samples";
+
+/// Whether the UTC day starting at `start` still has all of its raw rows at `now`:
+/// retention only deletes rows older than `now - RAW_DAYS` days.
+pub fn day_is_complete(start: i64, now: i64) -> bool {
+    start >= now - RAW_DAYS * DAY
 }
 
-/// Retention (SPEC §4): checks 7 d, daily_uptime 400 d, player_samples 48 h,
-/// audit_log and status_transitions 1 year. Returns rows deleted.
+/// Rebuilds one UTC day (starting at `start`) of `daily_uptime` and `players_daily` from
+/// the raw rows. Idempotent. Does nothing (returns false) for a day whose raw rows may be
+/// partly pruned: rebuilding it would lose data.
+pub async fn rebuild_day(pool: &SqlitePool, start: i64, now: i64) -> sqlx::Result<bool> {
+    if !day_is_complete(start, now) {
+        return Ok(false);
+    }
+    let mut tx = pool.begin().await?;
+    for sql in [DAILY_UPTIME_SQL, PLAYERS_DAILY_SQL] {
+        sqlx::query(sql)
+            .bind(ymd(start))
+            .bind(start)
+            .bind(start + DAY)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The hourly aggregation (SPEC §4): rebuilds yesterday and today, plus every complete day
+/// in the raw window that has raw rows but no daily rows (days the server was down for).
+/// `full`: rebuild every complete day in the window (on start, so a day cut short by a
+/// restart is completed). Returns the days rebuilt.
+pub async fn aggregate_daily(pool: &SqlitePool, now: i64, full: bool) -> sqlx::Result<usize> {
+    let today = now.div_euclid(DAY) * DAY;
+    let window: Vec<i64> = (0..=RAW_DAYS)
+        .map(|i| today - i * DAY)
+        .filter(|d| day_is_complete(*d, now))
+        .collect();
+    let oldest = *window.last().unwrap_or(&today);
+    let have_uptime: std::collections::HashSet<String> =
+        sqlx::query_scalar("SELECT DISTINCT day FROM daily_uptime WHERE day >= ?")
+            .bind(ymd(oldest))
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .collect();
+    let have_players: std::collections::HashSet<String> =
+        sqlx::query_scalar("SELECT DISTINCT day FROM players_daily WHERE day >= ?")
+            .bind(ymd(oldest))
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .collect();
+    let mut n = 0;
+    for d in window {
+        let wanted = full
+            || d >= today - DAY
+            || {
+                let name = ymd(d);
+                let raw: (i64, i64) = sqlx::query_as(
+                "SELECT EXISTS (SELECT 1 FROM checks WHERE checked_at >= ?1 AND checked_at < ?2),
+                        EXISTS (SELECT 1 FROM player_samples WHERE sampled_at >= ?1 AND sampled_at < ?2)",
+            )
+            .bind(d)
+            .bind(d + DAY)
+            .fetch_one(pool)
+            .await?;
+                (raw.0 == 1 && !have_uptime.contains(&name))
+                    || (raw.1 == 1 && !have_players.contains(&name))
+            };
+        if wanted && rebuild_day(pool, d, now).await? {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// Retention (SPEC §4): checks and player_samples 7 days (`RAW_DAYS`); daily_uptime and
+/// players_daily forever (deleted only with the listing, by cascade); audit_log and
+/// status_transitions 1 year. Returns rows deleted.
 pub async fn retention(pool: &SqlitePool, now: i64) -> sqlx::Result<u64> {
-    let day = 86400;
+    let day = DAY;
     let mut n = 0;
     n += sqlx::query("DELETE FROM checks WHERE checked_at < ?")
-        .bind(now - 7 * day)
-        .execute(pool)
-        .await?
-        .rows_affected();
-    n += sqlx::query("DELETE FROM daily_uptime WHERE day < ?")
-        .bind(ymd(now - 400 * day))
+        .bind(now - RAW_DAYS * day)
         .execute(pool)
         .await?
         .rows_affected();
     n += sqlx::query("DELETE FROM player_samples WHERE sampled_at < ?")
-        .bind(now - 2 * day)
+        .bind(now - RAW_DAYS * day)
         .execute(pool)
         .await?
         .rows_affected();

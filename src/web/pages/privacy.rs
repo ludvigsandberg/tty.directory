@@ -68,7 +68,12 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                 ul {
                     li { "Your account, likes, submissions and claims: until you delete your account." }
                     li { "Login sessions: 30 days." }
-                    li { "Individual checks: 7 days. Daily uptime figures: 400 days. Player counts: 48 hours." }
+                    // The numbers come from db::probe::retention (RAW_DAYS), never retyped.
+                    li {
+                        "Individual checks and player counts: " (crate::db::probe::RAW_DAYS) " days. "
+                        "Daily uptime and daily player figures (samples, total, lowest, highest): "
+                        "kept as long as the listing exists, deleted with it."
+                    }
                     li { "Admin and ownership records: 1 year. They name the login involved, so they stay readable." }
                     li { "Backups: at most " (BACKUP_MAX_DAYS) " days." }
                 }

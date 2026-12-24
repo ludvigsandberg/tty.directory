@@ -224,41 +224,160 @@ async fn daily_aggregation_and_retention() {
     for t in [today + 10, today + 20, today + 30] {
         probe::record(&pool, id, t, &ok()).await.unwrap();
     }
-    probe::aggregate_daily(&pool, today + 40).await.unwrap();
-    probe::aggregate_daily(&pool, today + 40).await.unwrap(); // idempotent
-    let rows: Vec<(String, i64, i64, Option<i64>)> =
-        sqlx::query_as("SELECT day, checks_total, checks_ok, avg_latency_ms FROM daily_uptime WHERE app_id = ? ORDER BY day")
+    for (t, p) in [(today - 900, 4), (today - 300, 10), (today + 15, 7)] {
+        sample(&pool, id, t, p).await;
+    }
+    probe::aggregate_daily(&pool, today + 40, false)
+        .await
+        .unwrap();
+    probe::aggregate_daily(&pool, today + 40, false)
+        .await
+        .unwrap(); // idempotent
+    let uptime = || async {
+        sqlx::query_as::<_, (String, i64, i64, Option<i64>)>("SELECT day, checks_total, checks_ok, avg_latency_ms FROM daily_uptime WHERE app_id = ? ORDER BY day")
+            .bind(id)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let players = || async {
+        sqlx::query_as::<_, (String, i64, i64, i64, i64)>("SELECT day, samples, players_sum, players_min, players_max FROM players_daily WHERE app_id = ? ORDER BY day")
+            .bind(id)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let want_uptime = vec![
+        ("2024-10-03".to_string(), 2, 1, Some(42)),
+        ("2024-10-04".to_string(), 3, 3, Some(42)),
+    ];
+    let want_players = vec![
+        ("2024-10-03".to_string(), 2, 14, 4, 10),
+        ("2024-10-04".to_string(), 1, 7, 7, 7),
+    ];
+    assert_eq!(uptime().await, want_uptime);
+    assert_eq!(players().await, want_players);
+
+    // Retention: raw rows older than 7 days go; daily rows stay, at any age.
+    let deleted = probe::retention(&pool, today + 8 * day).await.unwrap();
+    assert!(deleted >= 8, "{deleted}");
+    let raw: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM checks), (SELECT COUNT(*) FROM player_samples)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(raw, (0, 0), "raw checks and samples pruned after 7 days");
+    probe::retention(&pool, today + 3650 * day).await.unwrap();
+    assert_eq!(uptime().await, want_uptime, "daily uptime is kept forever");
+    assert_eq!(
+        players().await,
+        want_players,
+        "daily players are kept forever"
+    );
+    // Rebuilding after the raw rows are gone never touches (or shrinks) a finished day.
+    let later = today + 8 * day;
+    assert!(!probe::rebuild_day(&pool, today, later).await.unwrap());
+    probe::aggregate_daily(&pool, later, true).await.unwrap();
+    assert_eq!(uptime().await, want_uptime);
+    assert_eq!(players().await, want_players);
+}
+
+async fn sample(pool: &sqlx::SqlitePool, id: i64, t: i64, players: i64) {
+    sqlx::query("INSERT INTO player_samples (app_id, sampled_at, players) VALUES (?, ?, ?)")
+        .bind(id)
+        .bind(t)
+        .bind(players)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_rebuild_never_shrinks_a_stored_day() {
+    // Even inside the window, a rebuild from fewer raw rows than were counted (e.g. rows
+    // deleted by hand) leaves the stored day as it was.
+    let (_d, pool) = setup().await;
+    let id = app(&pool, "live", 0).await;
+    let day = 86400;
+    let today = 20_000 * day;
+    for t in [today + 10, today + 20, today + 30] {
+        probe::record(&pool, id, t, &ok()).await.unwrap();
+        sample(&pool, id, t, 5).await;
+    }
+    probe::aggregate_daily(&pool, today + 40, false)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM checks WHERE checked_at = ?")
+        .bind(today + 10)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM player_samples WHERE sampled_at = ?")
+        .bind(today + 10)
+        .execute(&pool)
+        .await
+        .unwrap();
+    probe::aggregate_daily(&pool, today + 50, true)
+        .await
+        .unwrap();
+    let (total, samples): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT checks_total FROM daily_uptime), (SELECT samples FROM players_daily)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((total, samples), (3, 3));
+    // More rows than before do update it (today is still growing).
+    probe::record(&pool, id, today + 60, &ok()).await.unwrap();
+    probe::aggregate_daily(&pool, today + 70, false)
+        .await
+        .unwrap();
+    let total: i64 = sqlx::query_scalar("SELECT checks_total FROM daily_uptime")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        total, 3,
+        "two raw checks left + the new one: still not fewer"
+    );
+}
+
+#[tokio::test]
+async fn gaps_after_downtime_are_filled_within_the_raw_window() {
+    // The server was down: days 2-4 before today have raw rows but no daily rows. The next
+    // hourly run fills them; a day whose raw rows may be pruned is never rebuilt.
+    let (_d, pool) = setup().await;
+    let id = app(&pool, "live", 0).await;
+    let day = 86400;
+    let today = 20_000 * day;
+    for back in [2, 3, 4, 6] {
+        let t = today - back * day + 3600;
+        probe::record(&pool, id, t, &ok()).await.unwrap();
+        sample(&pool, id, t, 9).await;
+    }
+    let now = today + 12 * 3600;
+    let n = probe::aggregate_daily(&pool, now, false).await.unwrap();
+    let days: Vec<String> =
+        sqlx::query_scalar("SELECT day FROM daily_uptime WHERE app_id = ? ORDER BY day")
             .bind(id)
             .fetch_all(&pool)
             .await
             .unwrap();
     assert_eq!(
-        rows,
-        [
-            ("2024-10-03".into(), 2, 1, Some(42)),
-            ("2024-10-04".into(), 3, 3, Some(42))
-        ]
+        days,
+        ["2024-09-28", "2024-09-30", "2024-10-01", "2024-10-02"],
+        "every missing day with raw rows, back to 6 days ago"
     );
-
-    // Retention: checks older than 7 days go; daily rows within 400 days stay.
-    let deleted = probe::retention(&pool, today + 8 * day).await.unwrap();
-    assert!(deleted >= 5, "{deleted}");
-    let checks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM checks")
+    let players: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM players_daily")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(checks, 0);
-    let daily: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM daily_uptime")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(daily, 2);
-    probe::retention(&pool, today + 401 * day).await.unwrap();
-    let daily: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM daily_uptime")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(daily, 0);
+    assert_eq!(players, 4);
+    assert!(n >= 4);
+    // 7 days back starts before now - 7 days: its raw rows may already be pruned.
+    assert!(!probe::day_is_complete(today - 7 * day, now));
+    assert!(probe::day_is_complete(today - 6 * day, now));
 }
 
 #[tokio::test]

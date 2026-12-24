@@ -211,7 +211,18 @@ checks(id PK, app_id, checked_at, ok INTEGER, latency_ms INTEGER, error_kind TEX
   -- retention: 7 days
 
 daily_uptime(app_id, day TEXT /* YYYY-MM-DD UTC */, checks_total, checks_ok, avg_latency_ms,
-  PRIMARY KEY(app_id, day))                     -- retention: 400 days
+  PRIMARY KEY(app_id, day))                     -- retention: forever (0.3.0; was 400 days),
+                                                -- deleted only with the listing
+
+players_daily(app_id, day TEXT /* YYYY-MM-DD UTC */, samples, players_sum, players_min,
+  players_max, PRIMARY KEY(app_id, day))        -- 0.3.0: from player_samples; forever, deleted
+  -- with the listing. Averages over any span are SUM(players_sum) / SUM(samples), never an
+  -- average of daily averages.
+  -- Both daily tables are rebuilt hourly from the raw rows for yesterday and today, every
+  -- complete day in the raw window that has raw rows but no daily rows (gap fill after
+  -- downtime), and on the first run after a start every complete day in the window. A day
+  -- is complete while all its raw rows still exist (its start ≥ now − 7 days); older days
+  -- are never rebuilt, and a rebuild never lowers a stored day's counts.
 
 app_status(app_id PK, status TEXT /* up|degraded|down|unknown */, consecutive_failures,
   last_checked_at, last_ok_at, status_since,
@@ -226,7 +237,7 @@ status_transitions(id PK, app_id, from_status TEXT, to_status TEXT, at INTEGER)
 app_meta(app_id PK, players INTEGER,             -- MSSP only (D23); no source column reported_name TEXT,
   reported_uptime INTEGER, codebase TEXT, genre TEXT, website TEXT, raw_json TEXT, updated_at)
 
-player_samples(app_id, sampled_at, players)    -- retention: 48 hours
+player_samples(app_id, sampled_at, players)    -- retention: 7 days (0.3.0; was 48 hours)
 
 claims(id PK, app_id, user_id, token TEXT UNIQUE, created_at, expires_at,
   verified_at, method TEXT, pending_transfer_until INTEGER)
@@ -239,7 +250,7 @@ audit_log(id PK, at, actor_user_id, action TEXT, app_id, detail TEXT)
 
 **Field precedence when displaying:** owner-edited value > submitter value > MSSP value > empty. Resolved at display time: `apps` holds only human-entered values (owner edits overwrite submitter values in place), `app_meta` holds only MSSP-reported values, and MSSP data is **never** copied into `apps` (D18).
 
-**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `app_status`, `app_meta`, `player_samples`, `claims`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id` and `audit_log.app_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
+**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `players_daily`, `app_status`, `app_meta`, `player_samples`, `claims`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id` and `audit_log.app_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
 
 **Bans** (D20): `users.is_banned` is the only ban state. Visibility is computed, never written into `apps.state`: an app submitted by a banned user and not owned by a different verified owner is treated as hidden. Unbanning restores it with no data change.
 
@@ -281,7 +292,7 @@ Status (separate from state) for `live` apps: `up`; `degraded` after 1 failed ch
 - Liveness every `TTYD_PROBE_INTERVAL_SECS` for `verifying`, `live`, `dormant`. Dormant apps are checked every 6 hours instead.
 - MSSP every `TTYD_META_INTERVAL_SECS`, only for `live` telnet and telnet+tls apps without `probe_opt_out`. This is the only metadata probe (D23).
 - Never more than one connection at a time per (host, port). Never retry within the same interval.
-- Hourly: aggregate `checks` → `daily_uptime`. Daily: apply retention, apply dormant transitions.
+- Hourly: rebuild `daily_uptime` (from `checks`) and `players_daily` (from `player_samples`) as §4 describes. Daily: apply retention, apply dormant transitions.
 
 ### 6.2 Liveness
 All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
