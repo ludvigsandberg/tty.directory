@@ -7,12 +7,12 @@
 //!   how often it was seen.
 //! * A capture matching a stored fingerprint updates it; a new one is stored, up to
 //!   [`MAX_VERSIONS`] per app. Past the cap, matches still update but nothing new is stored.
-//! * Not listed on the site. A dormant listing (down for good) shows its most recently seen
-//!   version ([`last_seen`]).
+//! * Not shown on the site: this is the capped archive. What the site shows, a dormant
+//!   listing included, is always the latest successful capture (`app_previews`).
 //! * Kept forever; deleted with the listing (cascade) or when the owner opts out of
 //!   capture ([`delete_all`]). An admin hide only hides it from the site.
 
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::SqliteConnection;
 
 use crate::preview::Preview;
 
@@ -77,20 +77,6 @@ pub async fn delete_all(conn: &mut SqliteConnection, app_id: i64) -> sqlx::Resul
         .execute(&mut *conn)
         .await?;
     Ok(())
-}
-
-/// The most recently seen stored greeting and when it was last seen, for a dormant
-/// listing's page. `None` when there is none, the owner opted out or an admin hid it.
-pub async fn last_seen(pool: &SqlitePool, app_id: i64) -> sqlx::Result<Option<(Preview, i64)>> {
-    let row: Option<(Vec<u8>, i64)> = sqlx::query_as(
-        "SELECT v.content, v.last_seen FROM greeting_versions v JOIN apps a ON a.id = v.app_id
-         WHERE v.app_id = ? AND a.preview_hidden = 0 AND a.capture_opt_out = 0
-         ORDER BY v.last_seen DESC, v.id DESC LIMIT 1",
-    )
-    .bind(app_id)
-    .fetch_optional(pool)
-    .await?;
-    Ok(row.and_then(|(c, at)| decompress(&c).map(|p| (p, at))))
 }
 
 #[cfg(test)]

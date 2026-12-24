@@ -21,7 +21,8 @@ ALTER TABLE apps ADD COLUMN capture_tried_at INTEGER;
 -- counters, clocks and dates don't make new versions. `content`: the screen as ANSI
 -- (re-emitted from the sanitized cells), zstd-compressed; the most recent capture with
 -- this fingerprint. Kept forever, deleted with the listing or when the owner opts out of
--- capture. Not listed on the site: a dormant listing shows its most recently seen one.
+-- capture. Not shown on the site: the site always shows the latest successful capture
+-- (app_previews), a dormant listing included.
 CREATE TABLE greeting_versions (
   id          INTEGER PRIMARY KEY,
   app_id      INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
@@ -32,5 +33,3 @@ CREATE TABLE greeting_versions (
   times_seen  INTEGER NOT NULL CHECK (times_seen > 0),
   UNIQUE (app_id, fingerprint)
 ) STRICT;
--- The dormant page's "most recently seen" lookup.
-CREATE INDEX greeting_versions_app_last_seen ON greeting_versions (app_id, last_seen);

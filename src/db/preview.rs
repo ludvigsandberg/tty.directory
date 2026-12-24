@@ -15,20 +15,20 @@ pub const CAPTURE_EVERY_SECS: i64 = 86400;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     pub preview: Preview,
-    /// When it was captured, or for a dormant listing when it was last seen.
+    /// When it was captured (for a dormant listing: when it was last seen).
     pub updated_at: i64,
-    /// A dormant listing's last stored greeting ("last seen <date>").
+    /// A dormant listing: captioned "last seen <date>".
     pub dormant: bool,
 }
 
 /// What a capture attempt found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Capture {
-    /// Connected and drew something: replaces the stored capture, and is stored as a
+    /// Connected and drew something: replaces the stored capture (`app_previews`, the latest
+    /// successful capture, kept apart from the capped archive) and is recorded as a
     /// greeting version.
     Screen(Preview),
-    /// Connected, nothing visible: the stored capture goes (only the latest is kept). Not
-    /// stored as a version.
+    /// Connected, nothing visible: ignored, like a failed capture (the last screen stays).
     Empty,
     /// Couldn't connect or read, or the read hit the byte limit (truncated): nothing
     /// changes.
@@ -67,23 +67,15 @@ pub async fn shown(pool: &SqlitePool, app_id: i64) -> sqlx::Result<Option<Shown>
     }))
 }
 
-/// What an app page or expanded row shows: for a dormant listing (down for good) the most
-/// recently seen stored greeting, labelled with that date; otherwise the latest capture.
+/// What an app page or expanded row shows: always the latest successful capture, whether or
+/// not the capped archive (`greeting_versions`) stored it. For a dormant listing (down for
+/// good) it's labelled with the date it was last seen.
 pub async fn for_page(
     pool: &SqlitePool,
     app_id: i64,
     dormant: bool,
 ) -> sqlx::Result<Option<Shown>> {
-    if !dormant {
-        return shown(pool, app_id).await;
-    }
-    Ok(super::greeting::last_seen(pool, app_id)
-        .await?
-        .map(|(preview, at)| Shown {
-            preview,
-            updated_at: at,
-            dormant: true,
-        }))
+    Ok(shown(pool, app_id).await?.map(|s| Shown { dormant, ..s }))
 }
 
 /// Every shown preview by slug, for the list's hover popup (one request per page, D46).
@@ -159,13 +151,14 @@ pub async fn record_capture(
             .await?;
             super::greeting::record(&mut tx, app_id, now, p).await?;
         }
-        Capture::Screen(_) | Capture::Empty => {
+        // Opted out meanwhile: nothing is kept.
+        Capture::Screen(_) => {
             sqlx::query("DELETE FROM app_previews WHERE app_id = ?")
                 .bind(app_id)
                 .execute(&mut *tx)
                 .await?;
         }
-        Capture::Failed => {}
+        Capture::Empty | Capture::Failed => {}
     }
     tx.commit().await
 }

@@ -136,12 +136,12 @@ async fn latest_capture_failed_empty_and_truncated() {
         1,
         "failed captures store nothing"
     );
-    // Nothing visible: the stored screen goes (only the latest is kept); stored versions stay.
+    // Nothing visible: ignored like a failed capture; the last screen stays shown.
     assert_eq!(Capture::from_read(Some(b"\x1b[2J   ")), Capture::Empty);
     preview::record_capture(&pool, a.id, NOW + 2 * DAY, &Capture::Empty)
         .await
         .unwrap();
-    assert_eq!(shown().await, None);
+    assert_eq!(shown().await.as_deref(), Some("HELLO"));
     assert_eq!(versions(&pool, a.id).await, 1);
     // Dormant apps aren't captured; ssh apps never are (no capture_due row for the job).
     let d = insert(&pool, "sleepy", "telnet", "dormant").await;
@@ -220,15 +220,18 @@ async fn dead_listing_shows_its_last_stored_greeting() {
     capture(&pool, a.id, NOW - 40 * DAY, "OLD BANNER").await;
     capture(&pool, a.id, NOW - 30 * DAY, "NEW BANNER\r\nPlayers: 40").await;
     capture(&pool, a.id, NOW - 20 * DAY, "NEW BANNER\r\nPlayers: 41").await;
-    // Then the app went quiet: the latest capture was emptied (nothing visible), and after
+    // Then the app went quiet: an empty capture and failed ones change nothing, and after
     // 14 days down the listing is dormant.
     preview::record_capture(&pool, a.id, NOW - 19 * DAY, &Capture::Empty)
         .await
         .unwrap();
+    preview::record_capture(&pool, a.id, NOW - 18 * DAY, &Capture::Failed)
+        .await
+        .unwrap();
     let (_, page) = get(&app, "/a/mud", &[]).await;
     assert!(
-        !page.contains("BANNER"),
-        "live: only the latest capture shows"
+        page.contains("first screen, captured") && page.contains("Players: 41"),
+        "live: the latest capture"
     );
     set_state(&pool, a.id, "dormant").await;
     let last = ttyd::domain::text::ymd(NOW - 20 * DAY);
@@ -266,6 +269,62 @@ async fn dead_listing_shows_its_last_stored_greeting() {
 }
 
 #[tokio::test]
+async fn a_dead_listing_at_the_cap_shows_its_newest_screen() {
+    let (app, pool) = setup().await;
+    let a = insert(&pool, "busy", "telnet", "live").await;
+    for i in 0..ttyd::db::greeting::MAX_VERSIONS {
+        capture(
+            &pool,
+            a.id,
+            NOW - (100 - i) * DAY,
+            // Letters: digits alone don't make a new version.
+            &format!(
+                "BANNER {}{}",
+                (b'A' + (i % 26) as u8) as char,
+                (b'a' + (i / 26) as u8) as char
+            ),
+        )
+        .await;
+    }
+    assert_eq!(
+        versions(&pool, a.id).await,
+        ttyd::db::greeting::MAX_VERSIONS
+    );
+    // A new screen past the cap: not archived, but it is the latest capture.
+    capture(&pool, a.id, NOW - 30 * DAY, "THE FINAL SCREEN").await;
+    assert_eq!(
+        versions(&pool, a.id).await,
+        ttyd::db::greeting::MAX_VERSIONS
+    );
+    let archived: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM greeting_versions WHERE app_id = ? AND last_seen = ?",
+    )
+    .bind(a.id)
+    .bind(NOW - 30 * DAY)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(archived, 0, "the new screen isn't in the archive");
+    set_state(&pool, a.id, "dormant").await;
+    for path in ["/a/busy", "/a/busy/fragment"] {
+        let (_, page) = get(&app, path, &[]).await;
+        let fig = &page[page.find("<figure class=\"tpv\">").expect(path)..];
+        assert!(
+            fig.contains("THE FINAL SCREEN"),
+            "{path}: the latest capture"
+        );
+        assert!(
+            fig.contains(&format!(
+                ">{}</time>",
+                ttyd::domain::text::ymd(NOW - 30 * DAY)
+            )),
+            "{path}: dated when it was last seen"
+        );
+        assert!(!fig.contains("BANNER"), "{path}: not the last archived one");
+    }
+}
+
+#[tokio::test]
 async fn opt_out_deletes_every_version_and_hide_keeps_them() {
     let (app, pool) = setup().await;
     let a = insert(&pool, "mud", "telnet", "live").await;
@@ -276,10 +335,11 @@ async fn opt_out_deletes_every_version_and_hide_keeps_them() {
     assert!(preview::set_hidden(&pool, 2, &a, true, NOW).await.unwrap());
     assert!(preview::shown(&pool, a.id).await.unwrap().is_none());
     assert!(
-        ttyd::db::greeting::last_seen(&pool, a.id)
+        preview::for_page(&pool, a.id, true)
             .await
             .unwrap()
-            .is_none()
+            .is_none(),
+        "hidden on a dormant page too"
     );
     assert_eq!(versions(&pool, a.id).await, 2, "data kept");
     assert!(
