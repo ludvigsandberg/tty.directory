@@ -249,7 +249,7 @@ pub async fn edit<R: Resolve>(
         Follow::NoOwner
     };
     let mut tx = pool.begin().await?;
-    let r = apps::update_fields(&mut tx, app.id, &new, reverify, t).await;
+    let r = apps::update_fields(&mut tx, app.id, &new, reverify, Some(user.user_id), t).await;
     match r {
         Ok(()) => {
             if follow != Follow::NoOwner {

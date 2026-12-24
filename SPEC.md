@@ -246,8 +246,21 @@ app_previews(app_id PK, body TEXT /* cells + colours, ≤ 16 KB */, updated_at)
   -- the latest successful capture: what the site shows
 greeting_versions(id PK, app_id, fingerprint BLOB /* SHA-256, 32 bytes */,
   content BLOB /* the screen as ANSI, zstd, ≤ 32 KB */, first_seen, last_seen, times_seen,
-  UNIQUE(app_id, fingerprint))                  -- forever; at most 50 per app; index
-                                                -- (app_id, last_seen) for the dormant page
+  UNIQUE(app_id, fingerprint))                  -- forever; at most 50 per app (the capped
+                                                -- archive; the site shows app_previews)
+
+-- What probes see, kept forever (0.3.0, D48); one row per distinct value
+mssp_snapshots(id PK, app_id, fingerprint BLOB /* SHA-256 without PLAYERS, UPTIME, *PLAYERS*, *TIME* */,
+  data TEXT /* the full set as first seen, JSON */, first_seen, last_seen, UNIQUE(app_id, fingerprint))
+app_reboots(app_id, booted_at /* MSSP UPTIME */, first_seen, last_seen, PRIMARY KEY(app_id, booted_at))
+  -- a boot time within 2 minutes of the latest is the same boot
+app_identity(id PK, app_id, kind TEXT /* ssh_host_key | ssh_version | telnet_options */, value TEXT,
+  first_seen, last_seen, UNIQUE(app_id, kind, value))
+apps.identity_tried_at                          -- last SSH identity read (at most once a day)
+directory_daily(day PK, listings, up /* live listings, up: today's last hourly snapshot */,
+  players_avg REAL /* Σ apps' daily averages */, players_peak /* busiest hour's total */)
+listing_changes(id PK, app_id, at, user_id /* SET NULL */, field TEXT /* name|host|port|kind|description */,
+  old_value, new_value)                         -- index (app_id, at); admins only
 
 claims(id PK, app_id, user_id, token TEXT UNIQUE, created_at, expires_at,
   verified_at, method TEXT, pending_transfer_until INTEGER)
@@ -260,7 +273,7 @@ audit_log(id PK, at, actor_user_id, action TEXT, app_id, detail TEXT)
 
 **Field precedence when displaying:** owner-edited value > submitter value > MSSP value > empty. Resolved at display time: `apps` holds only human-entered values (owner edits overwrite submitter values in place), `app_meta` holds only MSSP-reported values, and MSSP data is **never** copied into `apps` (D18).
 
-**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `players_daily`, `app_status`, `app_meta`, `player_samples`, `claims`, `app_previews`, `greeting_versions`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id` and `audit_log.app_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
+**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `players_daily`, `app_status`, `app_meta`, `player_samples`, `claims`, `app_previews`, `greeting_versions`, `mssp_snapshots`, `app_reboots`, `app_identity`, `listing_changes`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id`, `audit_log.app_id` and `listing_changes.user_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
 
 **Bans** (D20): `users.is_banned` is the only ban state. Visibility is computed, never written into `apps.state`: an app submitted by a banned user and not owned by a different verified owner is treated as hidden. Unbanning restores it with no data change.
 
@@ -302,7 +315,8 @@ Status (separate from state) for `live` apps: `up`; `degraded` after 1 failed ch
 - Liveness every `TTYD_PROBE_INTERVAL_SECS` for `verifying`, `live`, `dormant`. Dormant apps are checked every 6 hours instead.
 - MSSP every `TTYD_META_INTERVAL_SECS`, only for `live` telnet and telnet+tls apps without `probe_opt_out`. This is the only metadata probe (D23).
 - Never more than one connection at a time per (host, port). Never retry within the same interval.
-- Hourly: rebuild `daily_uptime` (from `checks`) and `players_daily` (from `player_samples`) as §4 describes. Daily: apply retention, apply dormant transitions.
+- Hourly: rebuild `daily_uptime` (from `checks`) and `players_daily` (from `player_samples`) as §4 describes, with the players half of `directory_daily` for the same days, then today's `directory_daily` listings snapshot (D48). Daily: apply retention, apply dormant transitions.
+- The meta job also runs for live SSH apps (D48): at most once a day, the SSH identity read (§6.6).
 
 ### 6.2 Liveness
 All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
@@ -322,6 +336,7 @@ All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
 - All MSSP values are untrusted: sanitize (§14.1) and cap each at 200 chars.
 - `PLAYERS` outside 0–100,000 is ignored (not stored, not sampled) and logged as a warning with the app's slug, so one broken or hostile server can't inflate the online total.
 - The plain-text `MSSP-REQUEST` login command some MUDs support is not used in v1; such MUDs simply show no player count.
+- 0.3.0 (D48): every reading also goes to `mssp_snapshots` (deduplicated on everything but `PLAYERS`, `UPTIME` and any name containing `PLAYERS` or `TIME`; a repeat only updates `last_seen`), and a plausible `UPTIME` boot time (2000-01-01 … now + 5 min) to `app_reboots`. Every telnet session of the meta job records the options the server offered (`WILL` or `DO`, by name: GMCP, MSDP, MCCP2, MXP, MSSP, NAWS…, unknown ones as `OPT-<n>`) in `app_identity`. Offers made after an MSSP reply ends the session aren't seen.
 
 ### 6.4 Crawler etiquette
 - Our probe source IP has reverse DNS `probe.tty.directory` (documented in the README as a deploy step).
@@ -331,14 +346,19 @@ All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
 ### 6.5 Greeting capture (0.3.0, D46/D47)
 - **What:** the first screen a `live` telnet, telnet+tls or tcp app sends: whatever arrives in the first 4 s, at most 64 KB, rendered onto an 80×25 screen (`preview.rs`: cursor movement, erase, SGR colours and CP437; every character through `sanitize::screen_char`, §14.1). SSH apps are never captured (that would need authenticating).
 - **How:** on the meta job's connection, at most once a day per app (`apps.capture_tried_at`), whether it succeeds or not. Nothing is sent except the telnet replies MSSP already uses (accept MSSP, refuse every other option); tcp apps get no byte at all (D38). Never credentials, never input, never a second screen. An app without MSSP (or with `probe_opt_out`) is connected to only when a capture is due.
-- **Outcomes:** a screen replaces `app_previews`; an empty capture (nothing visible) deletes it; a failed capture (no connection) or a truncated one (64 KB reached) changes nothing, here or in the stored versions.
+- **Outcomes:** a screen replaces `app_previews` (the latest successful capture, kept apart from the capped archive); an empty capture (nothing visible), a failed one (no connection) and a truncated one (64 KB reached) change nothing, here or in the stored versions.
 - **Versions** (`greeting_versions`, D47): every successful capture is stored by fingerprint:
   - **Fingerprint:** SHA-256 over the screen's cells and colours with every number (digits, with `,` `.` `:` between digits) replaced by `#` and runs of spaces collapsed, so player counts, clocks and dates never make a new version.
   - **Match:** a capture with a stored fingerprint updates its `last_seen`, `times_seen` and content (the latest screen with that fingerprint). A new fingerprint is stored at once.
   - **Cap:** at most 50 versions per app. Past the cap, matches still update `last_seen`; new fingerprints are not stored.
-  - **Shown:** never listed. A dormant listing (§5: down for good) shows its most recently seen version in place of the latest capture, captioned "Greeting · last seen 2026-11-13" (§12.6).
+  - **Shown:** never listed; the archive isn't read by the site. What a listing shows is always the latest successful capture (`app_previews`), stored or not past the cap. A dormant listing (§5: down for good) shows it captioned "Greeting · last seen 2026-11-13" (§12.6).
   - **Retention:** forever; deleted with the listing, or when the owner turns capture off. An admin hide only hides it from the site.
 - **Opt-out and hide:** the owner turns capture off in the owner settings (deletes `app_previews` and every stored version, stops capturing); an admin can hide the greeting from the site, the latest capture and a dormant listing's stored one alike (capture continues, nothing is deleted). Both audited.
+
+### 6.6 SSH identity (0.3.0, D48)
+- At most once a day per live SSH app (`apps.identity_tried_at`), on the meta job's slot (one connection per endpoint as always): read the identification line, then run key exchange with the russh client to learn the host key the server proves, then disconnect. **No authentication of any kind**, not even `none`. A server with only `ssh-rsa` keys gives its version line but no key (no RSA in our build).
+- Recorded in `app_identity`: `ssh_version` (the line, sanitized) and `ssh_host_key` ("ssh-ed25519 SHA256:…").
+- **Host key changed:** when the newest key was first seen in the last 30 days and an earlier key of the same algorithm exists, the listing (expanded row and app page) shows "Host key · Changed 2026-12-20" in the meta list. A server that only adds a key type isn't a change.
 
 ---
 
@@ -566,9 +586,9 @@ Content, in this order:
    - **Players** (MSSP apps only): the sparkline's 1.5px line, 24 px high, the average per bucket (every sample for 24h), broken where there is no data, with the latest value and the range's peak beside it.
    - **Uptime:** the strip's bars, one per bucket (6 px, 2 px apart while up to 60 fit; touching beyond), shaded with the strip's colours. Hourly buckets: ≥ 99.5% `--up`, ≥ 95% the lighter mix, > 0% `--degraded`, 0% `--down`, no checks `--nodata`. Daily and weekly buckets: shaded only below 99%. Each bar has a `<title>`; the hidden table lists every bucket.
    - **Endpoint:** `/a/<slug>/chart?range=`: the chart alone, `Cache-Control: public, max-age=60`, 404 unless the listing is public (checked against the cached listing). One SQL statement per request, every part through an index starting with `app_id` (tested with `EXPLAIN QUERY PLAN`).
-3. **Greeting preview** (0.3.0, D46; telnet, telnet+tls and tcp apps with a shown capture, §6.5): a quiet caption "Greeting · first screen, captured 5 h ago", then the 80×25 screen in mono with its ANSI colours on a dark terminal panel (`--tp-bg`/`--tp-fg`, the same in both themes), scaled down to fit narrow screens. A dormant listing shows its most recently seen stored greeting instead (D47), captioned "Greeting · last seen 2026-11-13" (UTC date in `<time>`). Nothing when there is none, the owner opted out, or an admin hid it.
+3. **Greeting preview** (0.3.0, D46; telnet, telnet+tls and tcp apps with a shown capture, §6.5): a quiet caption "Greeting · first screen, captured 5 h ago", then the 80×25 screen in mono with its ANSI colours on a dark terminal panel (`--tp-bg`/`--tp-fg`, the same in both themes), scaled down to fit narrow screens. Always the latest successful capture; on a dormant listing it is captioned "Greeting · last seen 2026-11-13" instead (D47; UTC date in `<time>`). Nothing when there is none, the owner opted out, or an admin hid it.
 4. **Description** (~65ch measure).
-5. **Meta** as a two-column key/value list: Website · Source · Access · Terminal · Codebase · Genre · Tags · Added · Submitted by (`@login`, no avatar) · "Verified owner" mark.
+5. **Meta** as a two-column key/value list: Website · Source · Access · Terminal · Codebase · Genre · Tags · Added · Submitted by (`@login`, no avatar) · "Verified owner" mark. SSH apps whose host key changed in the last 30 days: "Host key · Changed 2026-12-20" (D48, §6.6).
 6. **Quiet links:** Permalink · Claim this listing (or Edit, if you're the owner).
 
 ### 12.7 Charts (`web/chart.rs`)
@@ -700,8 +720,8 @@ Client IP: the TCP peer address, unless the peer is listed in `TTYD_TRUSTED_PROX
 - Only strictly necessary cookies (session, CSRF). Private connect uses `localStorage`, set only by the user. No third-party scripts, analytics, fonts or CDNs, so no cookie banner is needed.
 - `/privacy`: a short, plain page covering what is stored, why, how long, and how to delete it.
 - `/me` → **Delete account**: deletes the user, their likes and claims; anonymizes `submitted_by` on their submissions (the listings stay); releases ownership of apps they own.
-- The probe crawler stores only what operators publish via MSSP and, for telnet and tcp apps, the first screen they send to anyone who connects (§6.5), documented on `/about/crawler`.
-- Retention as `/privacy` states it (0.3.0): individual checks and player counts 7 days; daily uptime and daily player figures, and the stored greetings (up to 50 per app), as long as the listing exists (the greetings also until the owner turns capture off); admin and ownership records 1 year. A test holds the page to the constants in code.
+- The probe crawler stores only what operators publish via MSSP and what their servers show anyone who connects: for telnet and tcp apps the first screen (§6.5) and the telnet options offered, for SSH apps the version line and host key (§6.6), documented on `/about/crawler`.
+- Retention as `/privacy` states it (0.3.0): individual checks and player counts 7 days; daily uptime and daily player figures, and the stored greetings (up to 50 per app), as long as the listing exists (the greetings also until the owner turns capture off); what a server publishes or shows anyone (MSSP sets and boot times, SSH version and host key fingerprint, telnet options) and the listing change log (with the editor's login, admins only; the login goes with the account), as long as the listing exists; admin and ownership records 1 year. A test holds the page to the constants in code.
 
 ---
 
@@ -710,7 +730,8 @@ Client IP: the TCP peer address, unless the peer is listed in `TTYD_TRUSTED_PROX
 Kept deliberately small:
 - Recent submissions (last 50) with state and check results
 - App actions: hide/unhide (with reason), delete, set/clear `featured_rank`, edit any field. Unhiding sends the app through verification again (3 checks): hidden apps aren't probed, so their status is stale; `live_at` is kept.
-- Greeting (0.3.0): hide or show an app's greeting preview and history on the site; the data is kept and capture continues (§6.5)
+- Greeting (0.3.0): hide or show an app's greeting on the site; the data is kept and capture continues (§6.5)
+- Changes (0.3.0, D48): the listing change log, newest first (last 200): when, field, who (`@login`, or "deleted account"), old → new. Only here.
 - Pending ownership transfers: block or allow now
 - Users: ban/unban (banning hides their non-owned submissions and voids their likes; both are computed from `users.is_banned`, so unban restores everything, D20)
 - `audit_log` view (last 200)
@@ -892,7 +913,8 @@ Rendered in mono in the expanded row, the app page and the terminal details view
 | D44 | History is kept forever (0.3.0): `daily_uptime` is no longer pruned; a new `players_daily` (samples, sum, min, max per UTC day; no peak time) is built from `player_samples`, which with `checks` are kept 7 days. Daily rows are rebuilt only from complete raw days and never shrink; gaps inside the raw window are filled; the migration backfills from the samples there are. Deleted only with the listing (§4) | Long-term uptime and player history is the directory's unique data and costs a few MB a year; 7 days of raw rows give the 7-day chart its hourly detail. Sums, not averages, keep any longer average exact |
 | D45 | One history chart with a range picker (24h · 7d · 30d · 1y · All) replaces the 30-day strip and the 24-hour sparkline, drawn with their elements and colours; plain `?range=` links swapped in place with JS from a cacheable one-query endpoint; a range is offered only when it would show more than the next shorter one (§12.6) | Lets people see whether a server is reliably alive over months without adding a chart library, a new visual style, or a slow page |
 | D46 | Greeting previews (0.3.0; the backlog's "Text previews" item 1, restored from the reverted work without its page styling): the first screen of telnet, telnet+tls and tcp apps, captured once a day under the probe rules (nothing sent but telnet refusals, first screen only, never credentials), shown 80×25 with colours in the expanded row and app page, and instantly on hover in the list from one prefetched `/previews.json`. Owner opt-out deletes; admin hide hides (§6.5, §12.6, §12.8). Not built: owner paste, terminal view | A greeting shows what a MUD or BBS is like before connecting. Prefetching once keeps hover instant without putting 40 screens in the list HTML; text only, per D37 |
-| D47 | Greeting versions (0.3.0, simplified before release at your request): only `greeting_versions`. Every distinct greeting kept forever as zstd-compressed ANSI, keyed by a fingerprint that ignores numbers; a match updates `last_seen`; at most 50 per app (past the cap matches still update, nothing new is stored); failed, empty and truncated captures are ignored. No change log, no debounce, no rotation detection, no public history UI: a dormant listing's page keeps showing the most recently seen one, labelled with that date. Owner opt-out deletes them, admin hide only hides (§6.5, §12.6). About 1–3 MB a year at 500 apps | When a server goes down for good, its greeting is what's left of what it looked like. One table and one rule are easy to trust; ignoring numbers keeps counters from making versions, and the cap bounds rotating banners without detecting them |
+| D47 | Greeting versions (0.3.0, simplified before release at your request): only `greeting_versions`. Every distinct greeting kept forever as zstd-compressed ANSI, keyed by a fingerprint that ignores numbers; a match updates `last_seen`; at most 50 per app (past the cap matches still update, nothing new is stored); failed, empty and truncated captures are ignored. No change log, no debounce, no rotation detection, no public history UI. The site never reads the archive: what a listing shows is always the latest successful capture (`app_previews`), so an app past the cap still shows its newest screen; on a dormant listing it is labelled "last seen <date>". Owner opt-out deletes them, admin hide only hides (§6.5, §12.6). About 1–3 MB a year at 500 apps | When a server goes down for good, its greeting is what's left of what it looked like. One table and one rule are easy to trust; ignoring numbers keeps counters from making versions, and the cap bounds rotating banners without detecting them |
+| D48 | Probe history and listing change log (0.3.0): `mssp_snapshots` (the full MSSP set, deduplicated without PLAYERS, UPTIME and names containing PLAYERS or TIME), `app_reboots` (distinct MSSP boot times, 2 minutes' slack), `app_identity` (SSH host key fingerprint and version line from a daily key-exchange-only read; telnet options offered), all one row per distinct value with first and last seen; "Host key · Changed <date>" on SSH listings for 30 days after a same-algorithm key change; `directory_daily` (live listings and up as of the day's last hourly run, players average and busiest hour) from the hourly job; `listing_changes` (name, host, port, kind, description: old, new, when, who), shown only on the admin app page. All forever, deleted with the listing; the editor's login goes with their account. No other new UI. About 4 MB a year at 500 apps (PROGRESS) | What probes see is already in hand and costs almost nothing to keep; it lets later work answer "when did this server change, reboot, or swap its key". A host key change is the one fact worth telling visitors, since their SSH client will warn them. The change log makes edits accountable for admins without publishing who edited what |
 
 ---
 

@@ -260,7 +260,15 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
                 li {
                     strong { "MSSP" } ", every " (minutes(config.meta_interval_secs)) " (± 10 %), telnet apps only. "
                     "If your server offers MSSP (telnet option 70), we ask for it and store the "
-                    "player count, name, codebase, genre, website and uptime it publishes."
+                    "player count, name, codebase, genre, website and uptime it publishes. "
+                    "We also note which telnet options your server offers (GMCP, MCCP and so on); "
+                    "we accept none of them but MSSP."
+                }
+                li {
+                    strong { "SSH identity" } ", at most once a day, SSH apps. "
+                    "We read your server's version line and run key exchange to see its host key, "
+                    "then disconnect before authentication: no user name, password or key is sent. "
+                    "If the host key changes, the listing says so for 30 days."
                 }
                 li {
                     strong { "Greeting" } ", at most once a day, telnet and raw TCP apps. "
@@ -287,7 +295,10 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
             p {
                 "Each check's time, result and latency, and the player counts your server publishes "
                 "(kept " (crate::db::probe::RAW_DAYS) " days, and summarised per day for as long "
-                "as the listing exists), the other MSSP values, and your app's greeting as text: "
+                "as the listing exists), the other MSSP values (each distinct set, ignoring the "
+                "player count and other values that change every time, and each boot time UPTIME "
+                "reports), the SSH version line and host key fingerprint or the telnet options "
+                "offered (each distinct value, with when it was first and last seen), and your app's greeting as text: "
                 "80×25 characters and their colours, with every other control code removed. The "
                 "latest greeting is shown on hover in the list, in the expanded row and on the app "
                 "page. Every distinct greeting (up to " (crate::db::greeting::MAX_VERSIONS) ") is kept, "

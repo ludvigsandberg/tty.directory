@@ -135,6 +135,10 @@ async fn privacy_page_says_what_and_how_long() {
         "captured at most once a day",
         "one, up to 50, with when it was first and last seen): as long as the listing exists.",
         "owners can turn capture off, which deletes them all",
+        // D48: probe history and the listing change log.
+        "SSH version and host key fingerprint, telnet options): every distinct value, as long as",
+        "with the GitHub login of who made",
+        "the entries stay without your login.",
         "Backups: at most 30 days.",
         "within 30 days",
         "Delete account",

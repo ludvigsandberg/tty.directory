@@ -434,6 +434,10 @@ async fn run_meta<R: Resolve>(
         state: None,
         ok: true,
     };
+    if target.wants_identity() {
+        run_ssh_identity(pool, guard, target, port).await;
+        return done;
+    }
     let capture = target.wants_capture()
         && target.state == State::Live
         && crate::db::preview::capture_due(pool, target.id, now())
@@ -443,7 +447,11 @@ async fn run_meta<R: Resolve>(
     if !mssp_on && !capture {
         return done;
     }
-    let (outcome, screen) = mssp::probe_with_capture(
+    let mssp::MetaProbe {
+        outcome,
+        screen,
+        options,
+    } = mssp::probe_full(
         guard,
         target.protocol,
         &target.host,
@@ -453,6 +461,14 @@ async fn run_meta<R: Resolve>(
         capture,
     )
     .await;
+    // D48: the telnet options the server offered, whenever a session took place.
+    if let Some(o) = &options {
+        let value = crate::db::identity::telnet_options_value(o);
+        let kind = crate::db::identity::Kind::TelnetOptions;
+        if let Err(e) = crate::db::identity::record(pool, target.id, kind, &value, now()).await {
+            tracing::error!(app = %target.slug, error = %e, "recording telnet options");
+        }
+    }
     if capture {
         let result = crate::db::preview::Capture::from_read(screen.as_deref());
         if let Err(e) = crate::db::preview::record_capture(pool, target.id, now(), &result).await {
@@ -477,6 +493,39 @@ async fn run_meta<R: Resolve>(
         }
     }
     done
+}
+
+/// The SSH identity read (D48): at most once a day for a live SSH app, the version line and
+/// the host key from key exchange. Never authenticates.
+async fn run_ssh_identity<R: Resolve>(
+    pool: &SqlitePool,
+    guard: &Guard<R>,
+    target: &Target,
+    port: u16,
+) {
+    use crate::db::identity::{self, Kind};
+    if !identity::ssh_due(pool, target.id, now())
+        .await
+        .unwrap_or(false)
+    {
+        return;
+    }
+    if let Err(e) = identity::ssh_tried(pool, target.id, now()).await {
+        tracing::error!(app = %target.slug, error = %e, "recording SSH identity attempt");
+        return;
+    }
+    let Some(id) =
+        crate::probe::ssh_identity::read(guard, &target.host, port, Duration::from_secs(10)).await
+    else {
+        return;
+    };
+    let mut values = vec![(Kind::SshVersion, id.version)];
+    values.extend(id.host_key.map(|k| (Kind::SshHostKey, k)));
+    for (kind, value) in values {
+        if let Err(e) = identity::record(pool, target.id, kind, &value, now()).await {
+            tracing::error!(app = %target.slug, error = %e, "recording SSH identity");
+        }
+    }
 }
 
 #[cfg(test)]

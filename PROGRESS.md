@@ -105,15 +105,24 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
    - `/about`, `/about/crawler` and `/privacy` text.
 4. **Greeting versions (D47), simplified at your request before release (2026-12-24):**
    - Only `greeting_versions` (`db/greeting.rs`): the fingerprint ignores numbers; a match updates `last_seen`, `times_seen` and the content; a new fingerprint is stored at once, up to 50 per app; past the cap, matches still update and nothing new is stored. Content is zstd-compressed ANSI.
-   - No public history UI. A dormant listing's page and expanded row show its most recently seen version, captioned "Greeting · last seen 2026-12-05" (`db::preview::for_page`).
-   - Removed, not kept unused: `greeting_changes`, `greeting_state`, the two-capture debounce, rotation detection, the "Greeting history" list, `?greeting=`, its CSS, the fixture history and their tests. Migration 0010 was edited in place (it was never deployed).
-5. Also:
+   - No public history UI, and the site never reads the archive. What a listing shows is always the latest successful capture (`app_previews`), stored as a version or not (past the cap). On a dormant listing it's captioned "Greeting · last seen 2026-12-05" (`db::preview::for_page`). Empty captures no longer delete it: like failed and truncated ones, they're ignored (your original rule).
+   - Removed, not kept unused: `greeting_changes`, `greeting_state`, the two-capture debounce, rotation detection, the "Greeting history" list, `?greeting=`, its CSS, the fixture history, the archive lookup and its index, and their tests. Migration 0010 was edited in place (it was never deployed).
+5. **Probe history and change log (D48, migration 0011):**
+   - `mssp_snapshots`: every MSSP reading, deduplicated on a SHA-256 of the set without PLAYERS, UPTIME and names containing PLAYERS or TIME; `data` is the full set as first seen; repeats update `last_seen` (`db::identity::record_mssp`, inside `record_meta`'s transaction).
+   - `app_reboots`: each distinct MSSP boot time (2000-01-01 … now + 5 min; within 2 minutes of the latest is the same boot). The migration seeds it from `app_meta.reported_uptime`.
+   - `app_identity`: telnet options the server offered on every meta session (`mssp::probe_full`, names like GMCP, MCCP2, MSSP, NAWS); for SSH apps, once a day, the version line and host key fingerprint from a key-exchange-only read (`probe/ssh_identity.rs`, reusing the claim check's ident reader through `net_guard`; no authentication at all).
+   - "Host key · Changed <date>" in the listing's meta list (existing `dt`/`dd`) for 30 days after a key of the same algorithm changed.
+   - `directory_daily`: players average and busiest hour per day (rebuilt with the other daily tables, peak never shrinks) and today's live listings and up count, snapshot by each hourly run.
+   - `listing_changes`: name, host, port, kind, description edits with old, new, when, who (`apps::update_fields`, the only path that edits them), shown in a "Changes" section on the admin app page (`ol.audit`, like the audit log).
+   - `/about/crawler` and `/privacy` describe it all; the privacy test checks the new lines.
+6. Fixture: a down or dormant fake app's chart now shows its outage (and no players while down).
+7. Also:
    - Permissions-Policy without `interest-cohort` / `browsing-topics` (browsers log errors for them).
    - The chart's hidden table sits in a `div.sr` (a table can't shrink to 1 px, so it widened phones).
    - `.spark-row` wraps on narrow screens.
 
 ### Verified
-- `cargo fmt`, `cargo clippy --all-targets -D warnings` and `cargo test` all pass: 279 unit, 133 integration.
+- `cargo fmt`, `cargo clippy --all-targets -D warnings` and `cargo test` all pass: 284 unit, 140 integration.
 - Tests you asked for:
   - daily rows survive pruning;
   - the rebuild is idempotent and never shrinks a finished day;
@@ -126,25 +135,40 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
   - failed, empty and truncated captures are ignored;
   - the 50-version cap (and matches past it still update `last_seen`);
   - a dead (dormant) listing shows its last stored greeting, dated, and honours hide and opt-out;
+  - an app at 50 versions captures a new screen, goes dormant, and shows the new screen;
+  - MSSP dedupe (players, uptime, peak players don't count; a real change does; deleted with the listing);
+  - reboot detection (clock drift is the same boot, a later boot is a reboot, nonsense UPTIME ignored);
+  - identity values kept once each, sanitized; telnet options read from a fake MUD;
+  - the SSH identity read against a real russh server: version and Ed25519 key, zero authentication attempts;
+  - host key change display (first key and an added key type aren't changes; shown on page and row; gone after 30 days; never on telnet apps);
+  - `directory_daily` values, the snapshot, the peak never shrinking;
+  - the change log (only changed fields, who, admin-only, survives account deletion without the login);
+  - the dormant fixture chart is all down;
   - opt-out deletes and hide keeps;
   - previews are not in the list HTML and are fetched once;
   - the privacy text matches the constants.
 - Also: the chart query uses indexes only (`EXPLAIN QUERY PLAN`).
-- `scripts/browser_check.mjs` on the fake-data server: all 616 checks pass at 320–1280 px, light and dark. New checks:
+- `scripts/browser_check.mjs` on the fake-data server: all 622 checks pass at 320–1280 px, light and dark. New checks:
   - the no-JS 7d chart;
   - the in-place 30d swap with the URL and focus following;
   - the hover readout and its restore;
   - the popup shows at once (opacity 1, transition 0 s) with the `?` list's surface;
   - no request on hover;
   - Esc, focus and blur;
-  - no greeting history anywhere; the dormant fixture (Old Gods MUSH) shows "Greeting · last seen <date>" at 375 and 1280 without overflow.
-- Screenshots looked at: `1280-greeting-popup.png`, `1280-greeting-dormant.png`, `1280-history-chart.png`.
+  - no greeting history anywhere; the dormant fixture (Old Gods MUSH) shows "Greeting · last seen <date>" and a chart with the outage at 375 and 1280 without overflow;
+  - "Host key · Changed <date>" on the SSH fixture (chess-at-midnight) at 375 and 1280.
+- Screenshots looked at: `1280-greeting-popup.png`, `1280-greeting-dormant.png`, `1280-history-chart.png`, `1280-host-key.png`.
 
 ### Assumptions
 - An admin hide doesn't stop capture (versions keep being stored, so a later "show" is current).
 - "Truncated" means the 64 KB cap was reached. A capture that is merely cut off by the 4 s window counts as the screen.
 - "Permanently down" means the `dormant` state (§5: down for more than 14 days, or set dormant by the owner). Before that, a down app shows its latest capture as before. If it comes back, it is live again and shows the latest capture.
-- The dormant page shows the version with the latest `last_seen`. With the cap reached, that can be older than the last screen actually captured (which wasn't stored).
+- "Anything else that changes every poll" in MSSP is a name rule (contains PLAYERS or TIME), not detection. A MUD that reports, say, a changing object count every poll would make a snapshot per change; nothing caps that yet (see storage).
+- Telnet options are the ones the server *offered* (`WILL`/`DO`); we refuse all but MSSP, so nothing more is negotiated. Offers made after an MSSP reply ends a session aren't seen.
+- The SSH identity read has no owner opt-out of its own (no new UI): it's one connection a day, like a liveness check plus key exchange. `/about/crawler` says what it does.
+- A host key change counts only against an earlier key of the same algorithm (an added key type isn't a change). One sighting is enough; no debounce.
+- `directory_daily.listings`/`up` are snapshots (they can't be rebuilt later), so days before 0.3.0 have them NULL; the players columns come from the daily tables and the 7-day raw window.
+- Change log "who" is the logged-in editor (owner, submitter or admin). There is no other edit path (the importer never edits existing rows).
 - The backfilled day of migration 0009 can be partial (the raw rows only reach back 48 hours in 0.1.0). Later rebuilds only ever add to it.
 - The stored ANSI round-trips to the same screen, except bold reverse video on one of the 8 basic colours, which comes back one shade brighter.
 - The greeting panel keeps the terminal's own colours (`--tp-bg`/`--tp-fg` and the 256-colour palette from the reverted work). That is the app's content, not site styling. Everything around it (caption, popup surface) uses existing components.
@@ -153,7 +177,7 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
 ### Not built (said plainly)
 - Owner-pasted previews (backlog item 2) and the greeting in the terminal details view.
 - The popup is desktop-only (hover-capable pointer). Phones see the greeting in the expanded row.
-- Dev fixture only: the fake-data chart rows don't follow the fixture's status, so a dormant fixture app's 24h chart reads 100% uptime. Real data has no such problem.
+- Nothing displays MSSP snapshots, reboots, telnet options, SSH versions or `directory_daily` yet (as asked: stored only). The change log is admin-only.
 
 ### Expected storage at 500 apps
 - **`daily_uptime`:** about 500 × 365 = 183k rows a year, about 8–9 MB a year.
@@ -163,7 +187,13 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
   - A stable app gains a few versions a year: 300 × 3 × about 1 KB ≈ 1 MB a year.
   - A rotating banner fills its 50 at once (every variant is a version now): 50 × 1.5 KB ≈ 75 KB per app, then stops growing; 20 rotating apps ≈ 1.5 MB in total.
   - `app_previews` stays at about 1 MB (one row per app).
-- **Total:** roughly 12–15 MB in the first year, then about 10–12 MB a year, mostly `daily_uptime`. The raw tables stay flat (7 days).
+- **D48, all together about 4 MB a year:**
+  - `mssp_snapshots`: about 150 MSSP apps × a set of 1–3 KB. Stable sets change on updates, a handful of times a year: 150 × 10 × 2 KB ≈ 3 MB a year. Risk: a MUD whose set changes every poll in a field the name rule misses would add up to ~1 MB a year on its own (daily-ish changes × 2 KB … every poll would be far more); worth a look after a month.
+  - `app_reboots`: 150 × ~50 boots a year × ~40 B ≈ 0.3 MB a year.
+  - `app_identity`: ~500 apps × a few new values a year (upgrades, key changes) × ~100 B ≈ 0.2 MB a year; repeats only update `last_seen`.
+  - `directory_daily`: 365 rows × ~40 B ≈ 15 KB a year.
+  - `listing_changes`: maybe 1,000 edits a year × 100 B–4 KB (descriptions are the big ones) ≈ 0.1–1 MB a year.
+- **Total:** roughly 16–19 MB in the first year, then about 14–16 MB a year, mostly `daily_uptime`. The raw tables stay flat (7 days). Writes: one extra `UPDATE` per MSSP poll and per meta session, one SSH read per SSH app a day.
 
 ### Deploy steps (0.1.0 → 0.3.0)
 1. **Check production first** (on the server):
@@ -171,7 +201,7 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
    - `sudo sqlite3 /var/lib/ttyd/ttyd.sqlite "SELECT version, success FROM _sqlx_migrations ORDER BY version"` must list 1–8, all `1`.
    - If anything else shows (a 9, 10 or 11 from the reverted 0.2.0), stop: those checksums don't match 0.3.0's migrations.
 2. **Push (yours to confirm):** `git push origin main` (a fast-forward from `378ca0a`), then `git push origin v0.3.0`. Wait for the Release workflow: both tarballs and the checksums.
-3. **Install:** `sudo bash /usr/share/ttyd/deploy/update.sh 0.3.0` (README "Upgrading"; if that copy is missing, fetch `deploy/update.sh` from the `v0.3.0` tag as in the README's first install). The new `ttyd` backs up the database before migrating (`pre-migrate-10`), applies 0009 and 0010, runs the health check and rolls back by itself on failure.
+3. **Install:** `sudo bash /usr/share/ttyd/deploy/update.sh 0.3.0` (README "Upgrading"; if that copy is missing, fetch `deploy/update.sh` from the `v0.3.0` tag as in the README's first install). The new `ttyd` backs up the database before migrating (`pre-migrate-11`), applies 0009, 0010 and 0011, runs the health check and rolls back by itself on failure.
 4. **Smoke check:**
    - `/healthz` answers `ok`, and `ttyd --version` shows 0.3.0.
    - An app page shows the chart with 24h; 7d appears once there is more than a day of data.
@@ -184,7 +214,9 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
 
 - **2026-12-24, 0.3.0:**
   - §4: `daily_uptime` forever, `players_daily`, the rebuild rules, `player_samples` 7 days, the greeting tables and columns, and the deletes list.
-  - §6.1: the hourly line. §6.4: crawler mention. §6.5 (new): greeting capture and stored versions (simplified the same day: no change log, debounce, rotation detection or history UI; a dormant listing shows its last one).
+  - §4 (D48): `mssp_snapshots`, `app_reboots`, `app_identity`, `apps.identity_tried_at`, `directory_daily`, `listing_changes`.
+  - §6.1: the hourly line and SSH meta job. §6.3: snapshots, reboots, telnet options. §6.4: crawler mention. §6.5 (new): greeting capture and stored versions (simplified the same day: no change log, debounce, rotation detection or history UI; the site always shows the latest capture). §6.6 (new): SSH identity and the host-key notice.
+  - §12.6 item 5: the host-key line. §15: crawler and retention lines. §16: the admin change log. §22: D48.
   - §12.1: the chart and `/previews.json` routes.
   - §12.6: item 2 (history chart), item 3 (greeting preview, and a dormant listing's last stored greeting).
   - §12.8: the greeting popup.

@@ -11,6 +11,7 @@ mod client_parity;
 mod findability;
 mod greetings;
 mod history;
+mod identity;
 mod import;
 mod log_lint;
 mod migrations;

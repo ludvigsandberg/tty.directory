@@ -11,6 +11,7 @@ pub mod claims;
 pub mod detail;
 pub mod export;
 pub mod greeting;
+pub mod identity;
 pub mod listing;
 pub mod preview;
 pub mod probe;

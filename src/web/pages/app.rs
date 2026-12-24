@@ -6,7 +6,7 @@ use maud::{Markup, html};
 use crate::db::detail::Detail;
 use crate::domain::connect::{self, KEY_IDENTITY_NOTE, TLS_HINT};
 use crate::domain::labels::{access_label, safe_url, short_url, tls_note_label, users_label};
-use crate::domain::text::{ago, rfc3339, span, thousands, utc_stamp};
+use crate::domain::text::{ago, rfc3339, span, thousands, utc_stamp, ymd};
 use crate::domain::{Kind, Protocol, State, Status};
 use crate::web::pages::directory::copyable;
 use crate::web::pages::layout::{Head, Site, page};
@@ -167,6 +167,10 @@ pub fn expanded(d: &Detail, now: i64, like: &LikeBox, chart: &Markup) -> Markup 
                 }
                 @if r.uses_key_identity && r.protocol == Protocol::Ssh {
                     dt { "Identity" } dd { (KEY_IDENTITY_NOTE) "." }
+                }
+                // D48: shown for 30 days after the server's SSH host key changed.
+                @if let Some(at) = d.host_key_changed {
+                    dt { "Host key" } dd { "Changed " (time(at, ymd(at))) }
                 }
                 @if let Some(w) = &website { dt { "Website" } dd { (ext_link(w)) } }
                 @if let Some(s) = &d.source_url { dt { "Source" } dd { (ext_link(s)) } }

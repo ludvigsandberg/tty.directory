@@ -41,9 +41,15 @@ impl Target {
             )
     }
 
-    /// The app gets the meta job at all: MSSP, a capture, or both.
+    /// The SSH identity read (D48): SSH apps; whether one is due is decided per run (at most
+    /// once a day, live only).
+    pub fn wants_identity(&self) -> bool {
+        self.protocol == Protocol::Ssh
+    }
+
+    /// The app gets the meta job at all: MSSP, a capture, an SSH identity read.
     pub fn wants_meta_job(&self) -> bool {
-        self.wants_meta() || self.wants_capture()
+        self.wants_meta() || self.wants_capture() || self.wants_identity()
     }
 }
 
@@ -189,7 +195,8 @@ pub async fn record(
 }
 
 /// Stores MSSP results (SPEC §6.3): upserts `app_meta` and, when PLAYERS is present (and
-/// in range), appends a `player_samples` row. MSSP data never touches `apps` (D18).
+/// in range), appends a `player_samples` row; records the snapshot and boot time (D48).
+/// MSSP data never touches `apps` (D18).
 pub async fn record_meta(pool: &SqlitePool, app_id: i64, now: i64, m: &Meta) -> sqlx::Result<()> {
     let mut tx = pool.begin().await?;
     sqlx::query(
@@ -222,6 +229,8 @@ pub async fn record_meta(pool: &SqlitePool, app_id: i64, now: i64, m: &Meta) -> 
         .execute(&mut *tx)
         .await?;
     }
+    // 0.3.0 (D48): the full set, deduplicated, and the boot time.
+    super::identity::record_mssp(&mut tx, app_id, now, &m.raw, m.uptime).await?;
     tx.commit().await
 }
 
@@ -255,21 +264,51 @@ const PLAYERS_DAILY_SQL: &str =
        players_max = excluded.players_max
      WHERE excluded.samples >= players_daily.samples";
 
+/// The players half of `directory_daily` (D48) for one day, after `players_daily`:
+/// `players_avg` is the sum over reporting apps of each app's average that day (from
+/// `players_daily`, sums over samples); `players_peak` the busiest hour's total (each app's
+/// average in that hour, summed; from `player_samples`). The peak never shrinks.
+const DIRECTORY_PLAYERS_SQL: &str = "INSERT INTO directory_daily (day, players_avg, players_peak)
+     SELECT ?1,
+       (SELECT SUM(CAST(players_sum AS REAL) / samples) FROM players_daily WHERE day = ?1),
+       (SELECT CAST(ROUND(MAX(total)) AS INTEGER) FROM
+          (SELECT SUM(avg_p) AS total FROM
+             (SELECT app_id, (sampled_at - ?2) / 3600 AS h, AVG(players) AS avg_p
+              FROM player_samples WHERE sampled_at >= ?2 AND sampled_at < ?3 GROUP BY app_id, h)
+           GROUP BY h))
+     WHERE EXISTS (SELECT 1 FROM players_daily WHERE day = ?1)
+     ON CONFLICT(day) DO UPDATE SET
+       players_avg = excluded.players_avg,
+       players_peak = MAX(COALESCE(directory_daily.players_peak, 0), COALESCE(excluded.players_peak, 0))";
+
+/// The listings half of `directory_daily` (D48), for today: live public listings (the D20
+/// ban rule as in the directory) and how many are up right now. The day's last hourly run
+/// leaves its final value.
+const DIRECTORY_LISTINGS_SQL: &str = "INSERT INTO directory_daily (day, listings, up)
+     SELECT ?1, COUNT(*), COALESCE(SUM(s.status = 'up'), 0)
+     FROM apps a LEFT JOIN app_status s ON s.app_id = a.id
+     LEFT JOIN users sub ON sub.id = a.submitted_by
+     WHERE a.state = 'live'
+       AND NOT (COALESCE(sub.is_banned, 0) = 1
+                AND NOT (a.owner_id IS NOT NULL AND a.owner_verified_at IS NOT NULL
+                         AND a.owner_id IS NOT a.submitted_by))
+     ON CONFLICT(day) DO UPDATE SET listings = excluded.listings, up = excluded.up";
+
 /// Whether the UTC day starting at `start` still has all of its raw rows at `now`:
 /// retention only deletes rows older than `now - RAW_DAYS` days.
 pub fn day_is_complete(start: i64, now: i64) -> bool {
     start >= now - RAW_DAYS * DAY
 }
 
-/// Rebuilds one UTC day (starting at `start`) of `daily_uptime` and `players_daily` from
-/// the raw rows. Idempotent. Does nothing (returns false) for a day whose raw rows may be
-/// partly pruned: rebuilding it would lose data.
+/// Rebuilds one UTC day (starting at `start`) of `daily_uptime`, `players_daily` and the
+/// players half of `directory_daily` from the raw rows. Idempotent. Does nothing (returns
+/// false) for a day whose raw rows may be partly pruned: rebuilding it would lose data.
 pub async fn rebuild_day(pool: &SqlitePool, start: i64, now: i64) -> sqlx::Result<bool> {
     if !day_is_complete(start, now) {
         return Ok(false);
     }
     let mut tx = pool.begin().await?;
-    for sql in [DAILY_UPTIME_SQL, PLAYERS_DAILY_SQL] {
+    for sql in [DAILY_UPTIME_SQL, PLAYERS_DAILY_SQL, DIRECTORY_PLAYERS_SQL] {
         sqlx::query(sql)
             .bind(ymd(start))
             .bind(start)
@@ -284,7 +323,8 @@ pub async fn rebuild_day(pool: &SqlitePool, start: i64, now: i64) -> sqlx::Resul
 /// The hourly aggregation (SPEC §4): rebuilds yesterday and today, plus every complete day
 /// in the raw window that has raw rows but no daily rows (days the server was down for).
 /// `full`: rebuild every complete day in the window (on start, so a day cut short by a
-/// restart is completed). Returns the days rebuilt.
+/// restart is completed). Then today's `directory_daily` listings snapshot (D48). Returns
+/// the days rebuilt.
 pub async fn aggregate_daily(pool: &SqlitePool, now: i64, full: bool) -> sqlx::Result<usize> {
     let today = now.div_euclid(DAY) * DAY;
     let window: Vec<i64> = (0..=RAW_DAYS)
@@ -327,6 +367,10 @@ pub async fn aggregate_daily(pool: &SqlitePool, now: i64, full: bool) -> sqlx::R
             n += 1;
         }
     }
+    sqlx::query(DIRECTORY_LISTINGS_SQL)
+        .bind(ymd(today))
+        .execute(pool)
+        .await?;
     Ok(n)
 }
 

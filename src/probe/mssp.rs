@@ -6,7 +6,7 @@
 //! server sends first (a login banner) is read and ignored meanwhile. All values are
 //! untrusted: sanitized and capped at 200 chars.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -200,38 +200,69 @@ pub async fn probe_with_capture<R: Resolve>(
     mssp: bool,
     capture: bool,
 ) -> (MetaOutcome, Option<Vec<u8>>) {
+    let p = probe_full(guard, protocol, host, port, t, mssp, capture).await;
+    (p.outcome, p.screen)
+}
+
+/// Everything one meta connection showed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetaProbe {
+    pub outcome: MetaOutcome,
+    /// The captured bytes (see [`probe_with_capture`]).
+    pub screen: Option<Vec<u8>>,
+    /// telnet and telnet+tls (D48): the options the server offered (`WILL` or `DO`), all of
+    /// which but MSSP we refused. `None` when no telnet session took place.
+    pub options: Option<BTreeSet<u8>>,
+}
+
+/// [`probe_with_capture`], plus the telnet options the server offered (D48).
+pub async fn probe_full<R: Resolve>(
+    guard: &Guard<R>,
+    protocol: Protocol,
+    host: &str,
+    port: u16,
+    t: MetaTimeouts,
+    mssp: bool,
+    capture: bool,
+) -> MetaProbe {
+    let fail = |outcome| MetaProbe {
+        outcome,
+        screen: None,
+        options: None,
+    };
     let telnet = matches!(protocol, Protocol::Telnet | Protocol::TelnetTls);
     let mssp = mssp && telnet;
     // SSH apps are never connected to here; raw TCP only to capture.
     if protocol == Protocol::Ssh || !(mssp || capture) {
-        return (MetaOutcome::NoMssp, None);
+        return fail(MetaOutcome::NoMssp);
     }
     let start = Instant::now();
     let connect_deadline = start + t.offer;
     let target = match timeout_at(connect_deadline, guard.validate(host, port)).await {
         Err(_) => {
-            return (
-                MetaOutcome::Failed(ErrorKind::Dns, "DNS lookup timed out".into()),
-                None,
-            );
+            return fail(MetaOutcome::Failed(
+                ErrorKind::Dns,
+                "DNS lookup timed out".into(),
+            ));
         }
-        Ok(Err(e)) => return (MetaOutcome::Failed(e.kind(), e.to_string()), None),
+        Ok(Err(e)) => return fail(MetaOutcome::Failed(e.kind(), e.to_string())),
         Ok(Ok(v)) => v,
     };
     let tcp = match connect_tcp(&target, connect_deadline).await {
         Ok(s) => s,
-        Err(e) => return (MetaOutcome::Failed(e.kind, e.detail), None),
+        Err(e) => return fail(MetaOutcome::Failed(e.kind, e.detail)),
     };
     match protocol {
         Protocol::Telnet => session(tcp, start, t, mssp, capture).await,
         Protocol::TelnetTls => match connect_tls(tcp, &target, connect_deadline).await {
             Ok((tls, _)) => session(tls, start, t, mssp, capture).await,
-            Err(e) => (MetaOutcome::Failed(e.kind, e.detail), None),
+            Err(e) => fail(MetaOutcome::Failed(e.kind, e.detail)),
         },
-        Protocol::Tcp => (
-            MetaOutcome::NoMssp,
-            Some(read_only(tcp, start + t.capture).await),
-        ),
+        Protocol::Tcp => MetaProbe {
+            outcome: MetaOutcome::NoMssp,
+            screen: Some(read_only(tcp, start + t.capture).await),
+            options: None,
+        },
         Protocol::Ssh => unreachable!("returned above"),
     }
 }
@@ -255,7 +286,8 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     t: MetaTimeouts,
     mssp: bool,
     capture: bool,
-) -> (MetaOutcome, Option<Vec<u8>>) {
+) -> MetaProbe {
+    let mut offered: BTreeSet<u8> = BTreeSet::new();
     let mut parser = Parser::default();
     let accept: &[u8] = if mssp { &[OPT_MSSP] } else { &[] };
     let mut neg = Negotiator::new(accept, &[]);
@@ -285,6 +317,9 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
         parser.feed(&buf[..n], &mut events);
         let mut reply: Vec<u8> = Vec::new();
         for ev in &events {
+            if let Event::Will(o) | Event::Do(o) = ev {
+                offered.insert(*o);
+            }
             match ev {
                 Event::Data(d) if capture => {
                     let room = CAPTURE_MAX.saturating_sub(screen.len());
@@ -330,10 +365,11 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
         }
     }
     let _ = timeout_at(Instant::now() + Duration::from_millis(200), s.shutdown()).await;
-    (
-        found.unwrap_or(MetaOutcome::NoMssp),
-        capture.then_some(screen),
-    )
+    MetaProbe {
+        outcome: found.unwrap_or(MetaOutcome::NoMssp),
+        screen: capture.then_some(screen),
+        options: Some(offered),
+    }
 }
 
 #[cfg(test)]
@@ -493,6 +529,52 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn records_the_options_the_server_offered() {
+        // The fake MUD sends WILL MCCP2, DO NAWS and WILL MSSP.
+        let port = mud(b"Hi\r\n", true, payload(&[("NAME", &["X"])])).await;
+        let p = probe_full(
+            &guard(),
+            Protocol::Telnet,
+            "127.0.0.1",
+            port,
+            FAST,
+            true,
+            false,
+        )
+        .await;
+        assert!(matches!(p.outcome, MetaOutcome::Mssp(_)), "{p:?}");
+        let names = crate::db::identity::telnet_options_value(&p.options.unwrap());
+        assert_eq!(names, "MCCP2,MSSP,NAWS");
+        // Without MSSP the other offers still count; no connection is none.
+        let port = mud(b"Hi\r\n", false, vec![]).await;
+        let p = probe_full(
+            &guard(),
+            Protocol::Telnet,
+            "127.0.0.1",
+            port,
+            FAST,
+            true,
+            false,
+        )
+        .await;
+        assert_eq!(p.options.map(|o| o.len()), Some(2), "MCCP2 and NAWS");
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = closed.local_addr().unwrap().port();
+        drop(closed);
+        let p = probe_full(
+            &guard(),
+            Protocol::Telnet,
+            "127.0.0.1",
+            port,
+            FAST,
+            true,
+            false,
+        )
+        .await;
+        assert_eq!(p.options, None);
     }
 
     #[tokio::test]

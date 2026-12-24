@@ -81,6 +81,16 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                         "off, which deletes them all, and we hide a greeting on request ("
                         a href="/about/crawler" { "the crawler" } ")."
                     }
+                    li {
+                        "What a listing's server publishes or shows to anyone who connects (its MSSP values and boot "
+                        "times, SSH version and host key fingerprint, telnet options): every distinct value, as long as "
+                        "the listing exists. No personal data; see " a href="/about/crawler" { "the crawler" } "."
+                    }
+                    li {
+                        "Edits to a listing's name, host, port, kind and description, with the GitHub login of who made "
+                        "them: as long as the listing exists, seen only by admins. If you delete your account, the "
+                        "entries stay without your login."
+                    }
                     li { "Admin and ownership records: 1 year. They name the login involved, so they stay readable." }
                     li { "Backups: at most " (BACKUP_MAX_DAYS) " days." }
                 }

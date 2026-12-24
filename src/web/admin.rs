@@ -98,12 +98,17 @@ pub async fn app(
         .fetch_one(&state.pool)
         .await
         .unwrap_or(None);
+    let changes = match admin::listing_changes(&state.pool, app.id).await {
+        Ok(c) => c,
+        Err(e) => return super::server_error("loading the change log", e.into()),
+    };
     pages::app_page(
         state.site_for(Some(&user)),
         &app,
         owner.as_deref(),
         submitter.as_deref(),
         note.as_deref(),
+        &changes,
         None,
     )
 }
@@ -197,6 +202,7 @@ pub async fn app_action(
                             owner.as_deref(),
                             None,
                             Some(&form.note),
+                            &[],
                             Some("The rank must be 1–99, or empty to take it out of Start here."),
                         );
                     }
@@ -216,6 +222,7 @@ pub async fn app_action(
                         owner.as_deref(),
                         None,
                         Some(&form.note),
+                        &[],
                         Some(&msg),
                     );
                 }

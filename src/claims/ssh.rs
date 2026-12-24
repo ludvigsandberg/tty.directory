@@ -71,7 +71,8 @@ pub async fn read(
 
 /// Reads up to and including the identification line. Returns the line and every byte read
 /// (which may run past the line), so the SSH client can be handed the stream unchanged.
-async fn read_ident<S: AsyncRead + Unpin>(
+/// Shared with the SSH identity read (`probe::ssh_identity`, D48).
+pub(crate) async fn read_ident<S: AsyncRead + Unpin>(
     s: &mut S,
     deadline: Instant,
 ) -> Result<(String, Vec<u8>), String> {
@@ -116,10 +117,16 @@ async fn read_ident<S: AsyncRead + Unpin>(
 }
 
 /// A stream that first replays bytes already read from it.
-struct Replay<S> {
+pub(crate) struct Replay<S> {
     pre: Vec<u8>,
     pos: usize,
     inner: S,
+}
+
+impl<S> Replay<S> {
+    pub(crate) fn new(pre: Vec<u8>, inner: S) -> Replay<S> {
+        Replay { pre, pos: 0, inner }
+    }
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for Replay<S> {

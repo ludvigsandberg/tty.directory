@@ -22,6 +22,29 @@ pub struct Submission {
     pub checks_run: i64,
 }
 
+/// One entry of a listing's change log (0.3.0, D48; admins only).
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct Change {
+    pub at: i64,
+    /// The editor's login; `None` once the account is deleted.
+    pub login: Option<String>,
+    pub field: String,
+    pub old_value: Option<String>,
+    pub new_value: Option<String>,
+}
+
+/// A listing's change log, newest first (the last 200).
+pub async fn listing_changes(pool: &SqlitePool, app_id: i64) -> sqlx::Result<Vec<Change>> {
+    sqlx::query_as(
+        "SELECT c.at, u.github_login AS login, c.field, c.old_value, c.new_value
+         FROM listing_changes c LEFT JOIN users u ON u.id = c.user_id
+         WHERE c.app_id = ? ORDER BY c.at DESC, c.id DESC LIMIT 200",
+    )
+    .bind(app_id)
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn recent_submissions(pool: &SqlitePool, limit: i64) -> sqlx::Result<Vec<Submission>> {
     sqlx::query_as(
         "SELECT a.id, a.slug, a.name, a.state, a.state_reason, a.created_at, a.imported,

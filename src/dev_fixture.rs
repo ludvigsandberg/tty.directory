@@ -337,7 +337,7 @@ pub fn preview(slug: &str, now: i64) -> Option<crate::db::preview::Shown> {
     })
 }
 
-/// A dormant fixture app's last stored greeting (D47): Old Gods MUSH, last seen 19 days ago.
+/// A dormant fixture app's latest capture (D47): Old Gods MUSH, last seen 19 days ago.
 fn last_seen_greeting(slug: &str, now: i64) -> Option<crate::db::preview::Shown> {
     (slug == "old-gods-mush").then_some(())?;
     let s = "\r\n  \x1b[1;31mOLD GODS\x1b[0m \x1b[37mMUSH\x1b[0m\r\n\r\n  \x1b[90mThe candles gutter. Something below the chapel is awake.\x1b[0m\r\n\r\n  \x1b[37mconnect <name> <password>\x1b[0m   or   \x1b[37mcreate <name> <password>\x1b[0m\r\n";
@@ -375,8 +375,12 @@ pub fn chart_rows(
         let w = ((t / day) as f64 / 7.0 * std::f64::consts::TAU).sin();
         (p * (0.75 + 0.2 * d.sin() + 0.05 * w)).round().max(0.0) as i64
     };
-    // Bad hours: one outage hour every few days, scaled to the uptime.
-    let bad = |h: i64| fail_rate > 0.0 && (h / hour + seed).rem_euclid(97) == 0;
+    // A down (or dormant) app has been down since its status changed: every check since
+    // then failed and no players were reported, so its chart shows the outage.
+    let down_from = (row.status == Down).then_some(row.status_since.unwrap_or(now));
+    let down = |t: i64| down_from.is_some_and(|f| t >= f);
+    // Bad hours: one outage hour every few days, scaled to the uptime, and the outage.
+    let bad = |h: i64| down(h) || (fail_rate > 0.0 && (h / hour + seed).rem_euclid(97) == 0);
     let mut out = Rows {
         oldest: Some(oldest),
         ..Rows::default()
@@ -385,7 +389,7 @@ pub fn chart_rows(
         let start = (now - 7 * day).max(oldest);
         let mut t = start - start.rem_euclid(1800);
         while t <= now {
-            if players.is_some() {
+            if players.is_some() && !down(t) {
                 out.samples.push((t, level(t)));
             }
             t += 1800;
@@ -401,11 +405,15 @@ pub fn chart_rows(
         while d <= now {
             let fails = (0..24).filter(|i| bad(d + i * hour)).count() as i64 * 12;
             out.uptime_daily.push((d, 288, 288 - fails.min(288)));
-            if players.is_some() {
-                let vals: Vec<i64> = (0..48).map(|k| level(d + k * 1800)).collect();
+            let vals: Vec<i64> = (0..48)
+                .map(|k| d + k * 1800)
+                .filter(|t| !down(*t))
+                .map(level)
+                .collect();
+            if players.is_some() && !vals.is_empty() {
                 out.players_daily.push((
                     d,
-                    48,
+                    vals.len() as i64,
                     vals.iter().sum(),
                     *vals.iter().min().unwrap_or(&0),
                     *vals.iter().max().unwrap_or(&0),
@@ -536,6 +544,8 @@ pub fn detail(slug: &str, now: i64, count: usize) -> Option<Detail> {
         }),
         days,
         samples,
+        // D48: one SSH app whose host key changed recently.
+        host_key_changed: (slug == "chess-at-midnight").then_some(now - 3 * 86400),
         preview: if row.state == State::Dormant {
             last_seen_greeting(slug, now)
         } else {
@@ -549,6 +559,34 @@ pub fn detail(slug: &str, now: i64, count: usize) -> Option<Detail> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn a_dormant_fixture_app_charts_as_down() {
+        use crate::domain::range::{Range, build};
+        let now = 1_800_000_000;
+        let n = 0;
+        let rows = chart_rows("old-gods-mush", Range::Day, now, n).unwrap();
+        assert!(!rows.hourly_checks.is_empty());
+        assert!(
+            rows.hourly_checks.iter().all(|(_, _, ok)| *ok == 0),
+            "all failed"
+        );
+        assert!(rows.samples.is_empty(), "no players while down");
+        let s = build(Range::Day, &rows, now);
+        assert_eq!(
+            s.buckets
+                .iter()
+                .filter_map(|b| b.uptime())
+                .fold(0.0, f64::max),
+            0.0
+        );
+        // Daily ranges: the 20 days down are 0 %, earlier ones aren't.
+        let daily = chart_rows("old-gods-mush", Range::Month, now, n).unwrap();
+        let ok_of = |d: i64| daily.uptime_daily.iter().find(|r| r.0 == d).map(|r| r.2);
+        let today = now.div_euclid(86400) * 86400;
+        assert_eq!(ok_of(today - 5 * 86400), Some(0));
+        assert!(ok_of(today - 25 * 86400).unwrap() > 0);
+    }
 
     #[test]
     fn fixture_is_well_formed() {

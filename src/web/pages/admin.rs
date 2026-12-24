@@ -7,12 +7,13 @@ use maud::{Markup, html};
 
 use super::account::{html_page, time};
 use super::layout::{Site, csrf_field};
-use crate::db::admin::{Submission, UserRow};
+use crate::db::admin::{Change, Submission, UserRow};
 use crate::db::apps::App;
 use crate::db::audit::Entry;
 use crate::db::claims::Transfer;
 use crate::domain::State;
 use crate::domain::text::span;
+use crate::sanitize::truncate_chars;
 
 pub struct AdminData {
     pub transfers: Vec<Transfer>,
@@ -181,15 +182,27 @@ pub fn admin_page(site: Site<'_>, d: &AdminData, now: i64) -> Response {
     )
 }
 
-/// One app's admin page: state, owner, Start here, hide/unhide, delete.
+/// A change-log value as shown: "-" for none, long text cut.
+fn shown_value(v: &Option<String>) -> String {
+    match v.as_deref() {
+        None | Some("") => "-".into(),
+        Some(s) if s.chars().count() > 120 => format!("{}…", truncate_chars(s, 120)),
+        Some(s) => s.into(),
+    }
+}
+
+/// One app's admin page: state, owner, Start here, hide/unhide, the change log (0.3.0),
+/// delete.
 pub fn app_page(
     site: Site<'_>,
     app: &App,
     owner: Option<&str>,
     submitter: Option<&str>,
     note: Option<&str>,
+    changes: &[Change],
     error: Option<&str>,
 ) -> Response {
+    let now = crate::domain::now();
     let csrf = site.viewer.map(csrf_field).unwrap_or_default();
     let base = format!("/admin/a/{}", app.slug);
     let status = if error.is_some() {
@@ -271,6 +284,24 @@ pub fn app_page(
                             "Shown if the app has one. "
                             a href={ "/a/" (app.slug) } { "See it on the app page" } ". "
                             button.linkbtn.underline type="submit" { "Hide the greeting" }
+                        }
+                    }
+                }
+            }
+            // D48: edits to name, host, port, kind and description (admins only).
+            section #changes {
+                h2 { "Changes" }
+                @if changes.is_empty() {
+                    p.quiet { "No edits yet." }
+                } @else {
+                    ol.audit {
+                        @for c in changes {
+                            li {
+                                (time(c.at, now)) " "
+                                strong { (c.field) } " "
+                                span.quiet { @match &c.login { Some(l) => { "@" (l) }, None => { "deleted account" } } }
+                                " " code { (shown_value(&c.old_value)) } " → " code { (shown_value(&c.new_value)) }
+                            }
                         }
                     }
                 }

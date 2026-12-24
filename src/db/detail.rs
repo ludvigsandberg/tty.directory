@@ -50,6 +50,8 @@ pub struct Detail {
     /// The greeting preview shown (D46): the latest capture, or for a dormant listing its
     /// most recently seen stored greeting (D47); none when opted out or hidden.
     pub preview: Option<super::preview::Shown>,
+    /// SSH apps (D48): when the host key changed, if that was in the last 30 days.
+    pub host_key_changed: Option<i64>,
 }
 
 /// The 30 UTC days ending today, oldest first.
@@ -139,9 +141,15 @@ pub async fn load(
 
     let dormant = row.state == crate::domain::State::Dormant;
     let preview = super::preview::for_page(pool, x.id, dormant).await?;
+    let host_key_changed = if row.protocol == crate::domain::Protocol::Ssh {
+        super::identity::host_key_changed(pool, x.id, now).await?
+    } else {
+        None
+    };
 
     Ok(Some(Detail {
         preview,
+        host_key_changed,
         row,
         description: x.description,
         homepage_url: x.homepage_url,

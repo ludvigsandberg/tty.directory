@@ -171,14 +171,52 @@ pub async fn insert_verifying(
 }
 
 /// Saves edited fields and tags (§8). `reverify`: start a new verification round
-/// (endpoint changed, or a rejected app is resubmitted). Call inside a transaction.
+/// (endpoint changed, or a rejected app is resubmitted). Changes to name, host, port, kind
+/// and description go to the listing change log with `actor` (0.3.0, D48). Call inside a
+/// transaction.
 pub async fn update_fields(
     conn: &mut SqliteConnection,
     id: i64,
     app: &ValidApp,
     reverify: bool,
+    actor: Option<i64>,
     now: i64,
 ) -> sqlx::Result<()> {
+    let old: (String, String, i64, String, Option<String>) =
+        sqlx::query_as("SELECT name, host, port, kind, description FROM apps WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?;
+    let new = (
+        app.name.clone(),
+        app.host.as_string(),
+        i64::from(app.port),
+        app.kind.as_str().to_string(),
+        app.description.clone(),
+    );
+    let changes: [(&str, Option<String>, Option<String>); 5] = [
+        ("name", Some(old.0), Some(new.0)),
+        ("host", Some(old.1), Some(new.1)),
+        ("port", Some(old.2.to_string()), Some(new.2.to_string())),
+        ("kind", Some(old.3), Some(new.3)),
+        ("description", old.4, new.4),
+    ];
+    for (field, before, after) in changes {
+        if before != after {
+            sqlx::query(
+                "INSERT INTO listing_changes (app_id, at, user_id, field, old_value, new_value)
+                 VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(id)
+            .bind(now)
+            .bind(actor)
+            .bind(field)
+            .bind(before)
+            .bind(after)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
     sqlx::query(
         "UPDATE apps SET name = ?, tagline = ?, description = ?, kind = ?, access = ?, protocol = ?,
                 host = ?, port = ?, ssh_user = ?, homepage_url = ?, source_url = ?, terminal_notes = ?,

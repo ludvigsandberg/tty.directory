@@ -1082,6 +1082,16 @@ for (const w of [375, 1280]) {
   check(/^Greeting · last seen \d{4}-\d{2}-\d{2}$/.test(cap), `${w} dormant: the last stored greeting, with the date last seen (${cap})`);
   check(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), `${w} dormant: no horizontal overflow`);
   if (w === 1280) writeFileSync(join(OUT, '1280-greeting-dormant.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  // The dormant app's chart shows it down (fixture follows the status).
+  check(await evaluate(`[...document.querySelectorAll('.chart.range rect')].some((r) => r.getAttribute('class') === 'u-zero')`), `${w} dormant: the chart shows the outage`);
+}
+// D48: a changed SSH host key shows in the listing's meta list, plain.
+for (const w of [375, 1280]) {
+  await load(BASE + '/a/chess-at-midnight', { width: w, height: 1400, js: false });
+  const hk = await evaluate(`(() => { const dt = [...document.querySelectorAll('dl.meta dt')].find((d) => d.textContent === 'Host key'); return dt ? dt.nextElementSibling.textContent : ''; })()`);
+  check(/^Changed \d{4}-\d{2}-\d{2}$/.test(hk), `${w}: host key changed, with the date (${hk})`);
+  check(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), `${w} host key: no horizontal overflow`);
+  if (w === 1280) writeFileSync(join(OUT, '1280-host-key.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 }
 check(errors.length === 0, `greetings: no console errors ${errors.join(' | ')}`);
 
