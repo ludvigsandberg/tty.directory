@@ -20,6 +20,7 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | Design tweak (mono font, `--fg-2` contrast, empty likes, Start here grid, 24 h uptime rule) | **Done** (2026-12-06): Geist Mono applied (D39). |
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
+| 0.3.0 — History kept forever, history chart, greeting previews and history (D44–D47) | **Code complete, 2026-12-24; not deployed.** See "0.3.0" below, with deploy steps. |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
 
 ### Launch checklist (open: M9 deploy acceptance, do before launch)
@@ -77,7 +78,113 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
 
+## 0.3.0 — History kept forever, history chart, greetings (2026-12-24)
+
+### How we got here
+- v0.2.0 (D44–D47 of that time: styling and history work) was tagged and pushed, then reverted at your request. Neither the tag nor the release was deleted or force-pushed. Local `main` was reset to `378ca0a` (the v0.2.0 commit), then one commit (`6bf8d1e`) restored the tree of `3339f2a` exactly. `backup/d44-d47-0.2.0` keeps the old work. 0.3.0 is built on top, so pushing `main` is a normal fast-forward.
+- 0.3.0 reuses the numbers D44–D47 for its own decisions (SPEC §22 says so). Code comments saying "D46" mean the 0.3.0 greeting previews.
+- Production has only ever run the first release (0.1.0, migrations 1–8). 0.3.0 adds migrations 0009 (history) and 0010 (greetings).
+
+### What exists
+1. **History kept forever (D44):**
+   - `daily_uptime` is never pruned.
+   - New `players_daily` (samples, sum, min, max per app and UTC day; no peak time).
+   - `checks` and `player_samples` are kept 7 days (`db::probe::RAW_DAYS`).
+   - The hourly rebuild covers yesterday and today, plus days in the 7-day window that have raw rows but no daily rows (gap fill). After a start, the first run rebuilds every complete day.
+   - Only complete days are rebuilt, and a rebuild never lowers a stored day (`WHERE excluded.x >= x`).
+   - Migration 0009 backfills from the samples that exist.
+   - The privacy page and SPEC §4 and §6.1 are updated.
+2. **History chart (D45):**
+   - `domain/range.rs` (pure bucketing), `db/chart.rs` (one statement), `web/chart.rs` (the old strip and sparkline elements and classes).
+   - The `/a/<slug>/chart?range=` endpoint, `?range=` on the app page, and the in-place swap and hover readout in `app.js`.
+3. **Greeting previews (D46):**
+   - Capture in the meta probe (`probe_with_capture`, 4 s, 64 KB, nothing sent but telnet refusals; nothing at all for tcp).
+   - `preview.rs` (80×25 screen, colours, CP437, `to_ansi`, `fingerprint`), `db/preview.rs` (latest capture, opt-out, hide), `web/preview.rs` (block, history, `/previews.json`).
+   - The popup in `app.js` (prefetched once, instant, keyboard focus, Esc/blur/scroll).
+   - Owner on/off in the owner settings and admin hide/show, both audited.
+   - `/about`, `/about/crawler` and `/privacy` text.
+4. **Greeting history (D47):** `db/greeting.rs`: fingerprint without numbers, two-capture debounce, rotation with hysteresis (more than 5 of 10 in, at most 2 of 10 out), 50-version cap, zstd content, "Greeting history" on the app page with `?greeting=<id>` links.
+5. Also:
+   - Permissions-Policy without `interest-cohort` / `browsing-topics` (browsers log errors for them).
+   - The chart's hidden table sits in a `div.sr` (a table can't shrink to 1 px, so it widened phones).
+   - `.spark-row` wraps on narrow screens.
+
+### Verified
+- `cargo fmt`, `cargo clippy --all-targets -D warnings` and `cargo test` all pass: 280 unit, 134 integration.
+- Tests you asked for:
+  - daily rows survive pruning;
+  - the rebuild is idempotent and never shrinks a finished day;
+  - gap fill after downtime;
+  - the migration backfills from production's version 8;
+  - range bucketing with weekly averages from sums;
+  - empty ranges are hidden;
+  - the no-JS range links;
+  - fingerprints ignore digit-only changes;
+  - debounce;
+  - failed, empty and truncated captures are ignored;
+  - rotation and the 50 cap;
+  - opt-out deletes and hide keeps;
+  - previews are not in the list HTML and are fetched once;
+  - the privacy text matches the constants.
+- Also: the chart query uses indexes only (`EXPLAIN QUERY PLAN`).
+- `scripts/browser_check.mjs` on the fake-data server: all 613 checks pass (twice in a row) at 320–1280 px, light and dark. New checks:
+  - the no-JS 7d chart;
+  - the in-place 30d swap with the URL and focus following;
+  - the hover readout and its restore;
+  - the popup shows at once (opacity 1, transition 0 s) with the `?` list's surface;
+  - no request on hover;
+  - Esc, focus and blur;
+  - the history links and the selected version.
+- Screenshots looked at: `1280-greeting-popup.png`, `1280-greeting-history.png`, `1280-history-chart.png`.
+
+### Assumptions
+- An admin hide doesn't stop capture (the history keeps building, so a later "show" is current).
+- "Truncated" means the 64 KB cap was reached. A capture that is merely cut off by the 4 s window counts as the screen.
+- A greeting's first version needs two captures (two days) before it shows in the history. The latest-screen preview shows after the first.
+- The backfilled day of migration 0009 can be partial (the raw rows only reach back 48 hours in 0.1.0). Later rebuilds only ever add to it.
+- The stored ANSI round-trips to the same screen, except bold reverse video on one of the 8 basic colours, which comes back one shade brighter.
+- The greeting panel keeps the terminal's own colours (`--tp-bg`/`--tp-fg` and the 256-colour palette from the reverted work). That is the app's content, not site styling. Everything around it (caption, popup surface, history list) uses existing components.
+- `/previews.json` over its limit (600/IP/hour) is a plain 429. The list then just shows no popups.
+
+### Not built (said plainly)
+- Owner-pasted previews (backlog item 2) and the greeting in the terminal details view.
+- The popup is desktop-only (hover-capable pointer). Phones see the greeting in the expanded row.
+
+### Expected storage at 500 apps
+- **`daily_uptime`:** about 500 × 365 = 183k rows a year, about 8–9 MB a year.
+- **`players_daily`:** MSSP apps only (about 150 of 500): about 55k rows, about 2–3 MB a year; under 8 MB even if all 500 reported.
+- **Greetings:** about 300 of 500 apps are telnet or tcp.
+  - Measured: the fixture screens are 386–886 bytes as ANSI and 194–379 bytes compressed. Real banners with ANSI art run maybe 1–4 KB, so about 0.3–1.5 KB compressed.
+  - A stable app gains a few versions a year: 300 × 3 × about 1 KB ≈ 1 MB a year.
+  - A rotating app is capped at 50 × 1.5 KB ≈ 75 KB once; 20 rotating apps ≈ 1.5 MB in total.
+  - `app_previews` and `greeting_state` stay at about 1–2 MB (one row per app).
+- **Total:** roughly 12–15 MB in the first year, then about 10–12 MB a year, mostly `daily_uptime`. The raw tables stay flat (7 days).
+
+### Deploy steps (0.1.0 → 0.3.0)
+1. **Check production first** (on the server):
+   - `ttyd --version` must show 0.1.0.
+   - `sudo sqlite3 /var/lib/ttyd/ttyd.sqlite "SELECT version, success FROM _sqlx_migrations ORDER BY version"` must list 1–8, all `1`.
+   - If anything else shows (a 9, 10 or 11 from the reverted 0.2.0), stop: those checksums don't match 0.3.0's migrations.
+2. **Push (yours to confirm):** `git push origin main` (a fast-forward from `378ca0a`), then `git push origin v0.3.0`. Wait for the Release workflow: both tarballs and the checksums.
+3. **Install:** `sudo bash /usr/share/ttyd/deploy/update.sh 0.3.0` (README "Upgrading"; if that copy is missing, fetch `deploy/update.sh` from the `v0.3.0` tag as in the README's first install). The new `ttyd` backs up the database before migrating (`pre-migrate-10`), applies 0009 and 0010, runs the health check and rolls back by itself on failure.
+4. **Smoke check:**
+   - `/healthz` answers `ok`, and `ttyd --version` shows 0.3.0.
+   - An app page shows the chart with 24h; 7d appears once there is more than a day of data.
+   - `/privacy` shows "7 days".
+   - After about a day, `SELECT COUNT(*) FROM app_previews` is above 0 and a telnet MUD's row shows the popup.
+   - After two days, `greeting_versions` has rows.
+5. **Local dev database:** `./data/ttyd.sqlite` may have the reverted 0.2.0's migrations 9–11 applied, which won't match. Delete it and run `cargo run -- init` (or `migrate`) and `import` again.
+
 ## Spec changes log
+
+- **2026-12-24, 0.3.0:**
+  - §4: `daily_uptime` forever, `players_daily`, the rebuild rules, `player_samples` 7 days, the greeting tables and columns, and the deletes list.
+  - §6.1: the hourly line. §6.4: crawler mention. §6.5 (new): greeting capture and history.
+  - §12.1: the chart, greeting and `/previews.json` routes.
+  - §12.6: item 2 (history chart), item 3 (greeting preview), "Greeting history" on the app page.
+  - §12.8: the greeting popup.
+  - §14.1: greetings as a sanitize source. §14.3: the previews bucket. §15: the crawler and retention lines. §16: admin greeting hide.
+  - Backlog: Text previews status. §22: D44–D47.
 
 - **2026-12-07, during M9.7 review:**
   - §12.9: the < 400 px rules, and the home page hides the terminal line below 360 px.
@@ -1381,6 +1488,8 @@ Simplest-option choices made under CLAUDE.md rule 4:
 | `sha2` 0.11 | SHA-256 of session tokens (only hashes are stored). Already in the build via sqlx. |
 | `hmac` 0.13 | `HMAC(daily salt, ip)` for rate-limit keys, so raw IPs are never kept (§15). Already in the build. |
 | `russh` 0.65 (`ring` only; default features off) | The SSH server the spec names (§3.2). Leaving defaults off means no aws-lc-rs (CMake/NASM on Windows), no zlib, and no `rsa` crate, which has an open timing-attack advisory and isn't needed with an Ed25519 host key. Its client half is used in tests. |
+
+| `zstd` 0.14 (default features off) | 0.3.0: compresses stored greeting versions (D47), about 2–4× smaller than raw ANSI. The standard binding to the reference C library, widely used. |
 
 M9 added no crates (one feature flag on `tower-http`, above). Deploy-only, not in Cargo: Litestream 0.3.13 and Caddy 2.8.4 (images or packages), rclone. Dev-only: Docker for the image smoke test, Lighthouse 12 via `npx` (downloaded on first run).
 
