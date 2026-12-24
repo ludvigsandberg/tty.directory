@@ -406,7 +406,7 @@ kill %1
 systemd (recommended): [tag a release](#releasing), then on the server:
 
 ```sh
-sudo bash /usr/share/ttyd/deploy/update.sh 0.2.0
+sudo bash /usr/share/ttyd/deploy/update.sh 0.3.0
 ```
 
 It downloads and verifies the release, checks that the new binary runs on this server, keeps
