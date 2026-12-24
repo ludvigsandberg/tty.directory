@@ -61,9 +61,11 @@ pub const MAX_BODY: usize = 64 * 1024;
 /// Longest a request may take, claim checks included (≈ 5 s each).
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// SPEC §14.2 additions (M9): no powerful browser features, own browsing context group.
+/// `interest-cohort` and `browsing-topics` were removed: current browsers no longer know
+/// them and log an error on every page; with no third-party scripts there is nothing for
+/// them to block.
 pub const PERMISSIONS_POLICY: &str = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), \
-                                      magnetometer=(), microphone=(), payment=(), usb=(), \
-                                      interest-cohort=(), browsing-topics=()";
+                                      magnetometer=(), microphone=(), payment=(), usb=()";
 
 type Cached = Option<(Instant, Arc<Vec<ListingRow>>)>;
 /// Rendered `/listings.json` and `/sitemap.xml`.
