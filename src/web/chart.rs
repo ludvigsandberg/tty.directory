@@ -182,12 +182,15 @@ pub fn range_chart(slug: &str, s: &Series, offered: &[Range], collecting: bool) 
                     }
                 }
             }
-            table.sr {
-                caption { (title) }
-                thead { tr { th scope="col" { "Period" } th scope="col" { "Value" } } }
-                tbody {
-                    @for (b, t) in s.buckets.iter().zip(&tips) {
-                        tr { td { (period(b, s.step)) } td { (t.split_once(" · ").map(|x| x.1).unwrap_or("")) } }
+            // A table can't shrink below its content, so a block wrapper does the clipping.
+            div.sr {
+                table {
+                    caption { (title) }
+                    thead { tr { th scope="col" { "Period" } th scope="col" { "Value" } } }
+                    tbody {
+                        @for (b, t) in s.buckets.iter().zip(&tips) {
+                            tr { td { (period(b, s.step)) } td { (t.split_once(" · ").map(|x| x.1).unwrap_or("")) } }
+                        }
                     }
                 }
             }

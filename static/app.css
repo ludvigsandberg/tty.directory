@@ -570,7 +570,8 @@ kbd {
 .u-none { fill: var(--nodata); }
 
 .spark { fill: none; stroke: var(--fg-2); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.spark-row { display: flex; align-items: center; gap: var(--s-12); }
+/* The numbers go under the line when the history chart's 238 px don't leave room (phones). */
+.spark-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-12); }
 .spark-nums { color: var(--fg-2); font-size: var(--t-13); white-space: nowrap; }
 .spark-nums .num { color: var(--fg); font-variant-numeric: tabular-nums; }
 
