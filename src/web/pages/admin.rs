@@ -258,6 +258,24 @@ pub fn app_page(
                 }
             }
             section {
+                h2 { "Greeting" }
+                @if app.preview_hidden {
+                    form method="post" action={ (base) "/show_preview" } {
+                        (csrf)
+                        p { "Hidden: no greeting or greeting history is shown (both are kept). " button.linkbtn.underline type="submit" { "Show it again" } }
+                    }
+                } @else {
+                    form method="post" action={ (base) "/hide_preview" } {
+                        (csrf)
+                        p {
+                            "Shown if the app has one. "
+                            a href={ "/a/" (app.slug) } { "See it on the app page" } ". "
+                            button.linkbtn.underline type="submit" { "Hide the greeting" }
+                        }
+                    }
+                }
+            }
+            section {
                 h2 { "Delete" }
                 form.danger method="post" action={ (base) "/delete" } {
                     (csrf)

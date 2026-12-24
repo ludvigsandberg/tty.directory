@@ -21,6 +21,8 @@ pub struct Target {
     pub state: State,
     /// Owner opted out of MSSP (liveness stays).
     pub probe_opt_out: bool,
+    /// Owner opted out of screen capture (D46).
+    pub capture_opt_out: bool,
 }
 
 impl Target {
@@ -28,11 +30,26 @@ impl Target {
     pub fn wants_meta(&self) -> bool {
         !self.probe_opt_out && matches!(self.protocol, Protocol::Telnet | Protocol::TelnetTls)
     }
+
+    /// Screen capture (D46) applies to telnet, telnet+tls and raw TCP apps that haven't
+    /// opted out; whether one is due is decided per run (at most once a day, live only).
+    pub fn wants_capture(&self) -> bool {
+        !self.capture_opt_out
+            && matches!(
+                self.protocol,
+                Protocol::Telnet | Protocol::TelnetTls | Protocol::Tcp
+            )
+    }
+
+    /// The app gets the meta job at all: MSSP, a capture, or both.
+    pub fn wants_meta_job(&self) -> bool {
+        self.wants_meta() || self.wants_capture()
+    }
 }
 
 pub async fn targets(pool: &SqlitePool) -> sqlx::Result<Vec<Target>> {
     sqlx::query_as(
-        "SELECT id, slug, protocol, host, port, state, probe_opt_out FROM apps
+        "SELECT id, slug, protocol, host, port, state, probe_opt_out, capture_opt_out FROM apps
          WHERE state IN ('verifying', 'live', 'dormant') ORDER BY id",
     )
     .fetch_all(pool)

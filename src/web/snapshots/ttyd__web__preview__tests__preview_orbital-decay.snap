@@ -1,0 +1,13 @@
+---
+source: src/web/preview.rs
+expression: "block(&s, NOW).into_string()"
+---
+<figure class="tpv"><figcaption class="tp-cap">Greeting · first screen, captured <time datetime="2027-01-15T03:00:00Z" title="2027-01-15 03:00 UTC">5 h ago</time></figcaption><div class="tp-box"><pre class="tp"><span class="f208">  ORBITAL DECAY  </span><span class="f244">station time 06:42</span>
+
+  Oxygen  <span class="g131">              </span><span class="g236">      </span>
+  Power   <span class="g101">         </span><span class="g236">           </span>
+  Hull    <span class="g167">                 </span><span class="g236">   </span>
+  Morale  <span class="g65">      </span><span class="g236">              </span>
+
+  <span class="f45">56 crew awake </span>· next shift in 1h 18m
+  &gt;</pre></div></figure>

@@ -9,6 +9,7 @@ mod badges;
 mod categories;
 mod client_parity;
 mod findability;
+mod greetings;
 mod history;
 mod import;
 mod log_lint;

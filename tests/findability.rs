@@ -131,6 +131,10 @@ async fn privacy_page_says_what_and_how_long() {
         // 0.3.0: the raw window and the daily history, as db::probe::retention has them.
         "Individual checks and player counts: 7 days.",
         "kept as long as the listing exists, deleted with it.",
+        // 0.3.0: the greeting and its history (db::preview, db::greeting).
+        "captured at most once a day",
+        "history (every distinct greeting, with when it was first and last seen): as long as the listing exists.",
+        "owners can turn capture off, which deletes the history",
         "Backups: at most 30 days.",
         "within 30 days",
         "Delete account",
@@ -143,6 +147,11 @@ async fn privacy_page_says_what_and_how_long() {
         ttyd::db::probe::RAW_DAYS,
         7,
         "the privacy page's raw window above is the code's"
+    );
+    assert_eq!(
+        ttyd::db::preview::CAPTURE_EVERY_SECS,
+        86400,
+        "the privacy page's \"at most once a day\" is the code's"
     );
     assert!(!body.contains("400 days") && !body.contains("48 hours"));
     assert!(body.contains("<link rel=\"canonical\" href=\"http://localhost:8080/privacy\">"));

@@ -87,6 +87,8 @@
   --degraded: #a8761c;
   --down: #b23b31;
   --nodata: #d9dadd;
+  --tp-bg: #0c0c0e;   /* greeting previews: a dark terminal panel in both themes (D46) */
+  --tp-fg: #c8c8c8;
 
   color-scheme: light dark;
 }
@@ -105,6 +107,7 @@
     --degraded: #d1a24a;
     --down: #e0685e;
     --nodata: #2a2b2f;
+    --tp-bg: #17181c; /* a step above the page, so the panel reads as one */
   }
 }
 
@@ -638,6 +641,43 @@ kbd {
 .keys dt { text-align: right; }
 .keys dd { margin: 0; color: var(--fg-2); }
 
+/* ---------- Greeting previews (D46, 0.3.0) ---------------------------------
+   An 80-column terminal grid in Geist Mono on a dark panel in both themes, its colours
+   from the terminal palette at the end of this file (classes only: no styles in the
+   markup). 11 px, scaled down to fit narrow containers (container query units). */
+
+.tpv { margin: 0 0 var(--s-16); container-type: inline-size; }
+.tp-cap { margin-bottom: 6px; color: var(--fg-3); font-size: var(--t-12); }
+.tp-box { display: inline-block; max-width: 100%; padding: 10px 12px; background: var(--tp-bg); }
+.tp {
+  margin: 0;
+  width: 80ch;
+  color: var(--tp-fg);
+  font-family: var(--font-mono);
+  font-size: min(11px, calc((100cqi - 24px) / 48.2));
+  line-height: 1.25;
+  white-space: pre;
+  overflow: hidden;
+  font-feature-settings: normal;
+  font-variant-ligatures: none;
+}
+.tp .b { font-weight: 700; }
+/* The hover popup beside a list row: fixed, so nothing moves, and the shortcut list's own
+   surface (.keys: the same border, background and padding). It never takes the pointer. */
+.tp-pop {
+  position: fixed;
+  z-index: 30;
+  margin: 0;
+  padding: var(--s-12) var(--s-16);
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  pointer-events: none;
+}
+.tp-pop .tpv { margin: 0; container-type: normal; }
+.tp-pop .tp { font-size: var(--tp-size, 11px); }
+@media (hover: none) { .tp-pop { display: none; } }
+.greetings .mylist a[aria-current="true"] { font-weight: 500; }
+
 /* ---------- Footer & plain pages ------------------------------------------ */
 
 .foot {
@@ -934,3 +974,72 @@ input.short { width: 9rem; max-width: 40vw; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- Terminal palette for text previews (D46) -----------------------
+   f<n> foreground, g<n> background, n = xterm colour index. 0-15 are tuned for the dark
+   panel (readable, close to VGA); 16-255 are the standard xterm cube and grey ramp.
+   Generated: keep it in step with preview.rs (indices only, never values in markup). */
+.tp .f0{color:#0c0c0e} .tp .f1{color:#c5372f} .tp .f2{color:#3a9a45} .tp .f3{color:#c19c00} .tp .f4{color:#3b6fd6} .tp .f5{color:#a24ab7} .tp .f6{color:#2fa3b5} .tp .f7{color:#c8c8c8}
+.tp .f8{color:#6b6b6e} .tp .f9{color:#f0645a} .tp .f10{color:#5fd16a} .tp .f11{color:#f2d84b} .tp .f12{color:#6d9cf7} .tp .f13{color:#d77ee6} .tp .f14{color:#5fd8e6} .tp .f15{color:#f2f2f2}
+.tp .f16{color:#000000} .tp .f17{color:#00005f} .tp .f18{color:#000087} .tp .f19{color:#0000af} .tp .f20{color:#0000d7} .tp .f21{color:#0000ff} .tp .f22{color:#005f00} .tp .f23{color:#005f5f}
+.tp .f24{color:#005f87} .tp .f25{color:#005faf} .tp .f26{color:#005fd7} .tp .f27{color:#005fff} .tp .f28{color:#008700} .tp .f29{color:#00875f} .tp .f30{color:#008787} .tp .f31{color:#0087af}
+.tp .f32{color:#0087d7} .tp .f33{color:#0087ff} .tp .f34{color:#00af00} .tp .f35{color:#00af5f} .tp .f36{color:#00af87} .tp .f37{color:#00afaf} .tp .f38{color:#00afd7} .tp .f39{color:#00afff}
+.tp .f40{color:#00d700} .tp .f41{color:#00d75f} .tp .f42{color:#00d787} .tp .f43{color:#00d7af} .tp .f44{color:#00d7d7} .tp .f45{color:#00d7ff} .tp .f46{color:#00ff00} .tp .f47{color:#00ff5f}
+.tp .f48{color:#00ff87} .tp .f49{color:#00ffaf} .tp .f50{color:#00ffd7} .tp .f51{color:#00ffff} .tp .f52{color:#5f0000} .tp .f53{color:#5f005f} .tp .f54{color:#5f0087} .tp .f55{color:#5f00af}
+.tp .f56{color:#5f00d7} .tp .f57{color:#5f00ff} .tp .f58{color:#5f5f00} .tp .f59{color:#5f5f5f} .tp .f60{color:#5f5f87} .tp .f61{color:#5f5faf} .tp .f62{color:#5f5fd7} .tp .f63{color:#5f5fff}
+.tp .f64{color:#5f8700} .tp .f65{color:#5f875f} .tp .f66{color:#5f8787} .tp .f67{color:#5f87af} .tp .f68{color:#5f87d7} .tp .f69{color:#5f87ff} .tp .f70{color:#5faf00} .tp .f71{color:#5faf5f}
+.tp .f72{color:#5faf87} .tp .f73{color:#5fafaf} .tp .f74{color:#5fafd7} .tp .f75{color:#5fafff} .tp .f76{color:#5fd700} .tp .f77{color:#5fd75f} .tp .f78{color:#5fd787} .tp .f79{color:#5fd7af}
+.tp .f80{color:#5fd7d7} .tp .f81{color:#5fd7ff} .tp .f82{color:#5fff00} .tp .f83{color:#5fff5f} .tp .f84{color:#5fff87} .tp .f85{color:#5fffaf} .tp .f86{color:#5fffd7} .tp .f87{color:#5fffff}
+.tp .f88{color:#870000} .tp .f89{color:#87005f} .tp .f90{color:#870087} .tp .f91{color:#8700af} .tp .f92{color:#8700d7} .tp .f93{color:#8700ff} .tp .f94{color:#875f00} .tp .f95{color:#875f5f}
+.tp .f96{color:#875f87} .tp .f97{color:#875faf} .tp .f98{color:#875fd7} .tp .f99{color:#875fff} .tp .f100{color:#878700} .tp .f101{color:#87875f} .tp .f102{color:#878787} .tp .f103{color:#8787af}
+.tp .f104{color:#8787d7} .tp .f105{color:#8787ff} .tp .f106{color:#87af00} .tp .f107{color:#87af5f} .tp .f108{color:#87af87} .tp .f109{color:#87afaf} .tp .f110{color:#87afd7} .tp .f111{color:#87afff}
+.tp .f112{color:#87d700} .tp .f113{color:#87d75f} .tp .f114{color:#87d787} .tp .f115{color:#87d7af} .tp .f116{color:#87d7d7} .tp .f117{color:#87d7ff} .tp .f118{color:#87ff00} .tp .f119{color:#87ff5f}
+.tp .f120{color:#87ff87} .tp .f121{color:#87ffaf} .tp .f122{color:#87ffd7} .tp .f123{color:#87ffff} .tp .f124{color:#af0000} .tp .f125{color:#af005f} .tp .f126{color:#af0087} .tp .f127{color:#af00af}
+.tp .f128{color:#af00d7} .tp .f129{color:#af00ff} .tp .f130{color:#af5f00} .tp .f131{color:#af5f5f} .tp .f132{color:#af5f87} .tp .f133{color:#af5faf} .tp .f134{color:#af5fd7} .tp .f135{color:#af5fff}
+.tp .f136{color:#af8700} .tp .f137{color:#af875f} .tp .f138{color:#af8787} .tp .f139{color:#af87af} .tp .f140{color:#af87d7} .tp .f141{color:#af87ff} .tp .f142{color:#afaf00} .tp .f143{color:#afaf5f}
+.tp .f144{color:#afaf87} .tp .f145{color:#afafaf} .tp .f146{color:#afafd7} .tp .f147{color:#afafff} .tp .f148{color:#afd700} .tp .f149{color:#afd75f} .tp .f150{color:#afd787} .tp .f151{color:#afd7af}
+.tp .f152{color:#afd7d7} .tp .f153{color:#afd7ff} .tp .f154{color:#afff00} .tp .f155{color:#afff5f} .tp .f156{color:#afff87} .tp .f157{color:#afffaf} .tp .f158{color:#afffd7} .tp .f159{color:#afffff}
+.tp .f160{color:#d70000} .tp .f161{color:#d7005f} .tp .f162{color:#d70087} .tp .f163{color:#d700af} .tp .f164{color:#d700d7} .tp .f165{color:#d700ff} .tp .f166{color:#d75f00} .tp .f167{color:#d75f5f}
+.tp .f168{color:#d75f87} .tp .f169{color:#d75faf} .tp .f170{color:#d75fd7} .tp .f171{color:#d75fff} .tp .f172{color:#d78700} .tp .f173{color:#d7875f} .tp .f174{color:#d78787} .tp .f175{color:#d787af}
+.tp .f176{color:#d787d7} .tp .f177{color:#d787ff} .tp .f178{color:#d7af00} .tp .f179{color:#d7af5f} .tp .f180{color:#d7af87} .tp .f181{color:#d7afaf} .tp .f182{color:#d7afd7} .tp .f183{color:#d7afff}
+.tp .f184{color:#d7d700} .tp .f185{color:#d7d75f} .tp .f186{color:#d7d787} .tp .f187{color:#d7d7af} .tp .f188{color:#d7d7d7} .tp .f189{color:#d7d7ff} .tp .f190{color:#d7ff00} .tp .f191{color:#d7ff5f}
+.tp .f192{color:#d7ff87} .tp .f193{color:#d7ffaf} .tp .f194{color:#d7ffd7} .tp .f195{color:#d7ffff} .tp .f196{color:#ff0000} .tp .f197{color:#ff005f} .tp .f198{color:#ff0087} .tp .f199{color:#ff00af}
+.tp .f200{color:#ff00d7} .tp .f201{color:#ff00ff} .tp .f202{color:#ff5f00} .tp .f203{color:#ff5f5f} .tp .f204{color:#ff5f87} .tp .f205{color:#ff5faf} .tp .f206{color:#ff5fd7} .tp .f207{color:#ff5fff}
+.tp .f208{color:#ff8700} .tp .f209{color:#ff875f} .tp .f210{color:#ff8787} .tp .f211{color:#ff87af} .tp .f212{color:#ff87d7} .tp .f213{color:#ff87ff} .tp .f214{color:#ffaf00} .tp .f215{color:#ffaf5f}
+.tp .f216{color:#ffaf87} .tp .f217{color:#ffafaf} .tp .f218{color:#ffafd7} .tp .f219{color:#ffafff} .tp .f220{color:#ffd700} .tp .f221{color:#ffd75f} .tp .f222{color:#ffd787} .tp .f223{color:#ffd7af}
+.tp .f224{color:#ffd7d7} .tp .f225{color:#ffd7ff} .tp .f226{color:#ffff00} .tp .f227{color:#ffff5f} .tp .f228{color:#ffff87} .tp .f229{color:#ffffaf} .tp .f230{color:#ffffd7} .tp .f231{color:#ffffff}
+.tp .f232{color:#080808} .tp .f233{color:#121212} .tp .f234{color:#1c1c1c} .tp .f235{color:#262626} .tp .f236{color:#303030} .tp .f237{color:#3a3a3a} .tp .f238{color:#444444} .tp .f239{color:#4e4e4e}
+.tp .f240{color:#585858} .tp .f241{color:#626262} .tp .f242{color:#6c6c6c} .tp .f243{color:#767676} .tp .f244{color:#808080} .tp .f245{color:#8a8a8a} .tp .f246{color:#949494} .tp .f247{color:#9e9e9e}
+.tp .f248{color:#a8a8a8} .tp .f249{color:#b2b2b2} .tp .f250{color:#bcbcbc} .tp .f251{color:#c6c6c6} .tp .f252{color:#d0d0d0} .tp .f253{color:#dadada} .tp .f254{color:#e4e4e4} .tp .f255{color:#eeeeee}
+.tp .g0{background:#0c0c0e} .tp .g1{background:#c5372f} .tp .g2{background:#3a9a45} .tp .g3{background:#c19c00} .tp .g4{background:#3b6fd6} .tp .g5{background:#a24ab7} .tp .g6{background:#2fa3b5} .tp .g7{background:#c8c8c8}
+.tp .g8{background:#6b6b6e} .tp .g9{background:#f0645a} .tp .g10{background:#5fd16a} .tp .g11{background:#f2d84b} .tp .g12{background:#6d9cf7} .tp .g13{background:#d77ee6} .tp .g14{background:#5fd8e6} .tp .g15{background:#f2f2f2}
+.tp .g16{background:#000000} .tp .g17{background:#00005f} .tp .g18{background:#000087} .tp .g19{background:#0000af} .tp .g20{background:#0000d7} .tp .g21{background:#0000ff} .tp .g22{background:#005f00} .tp .g23{background:#005f5f}
+.tp .g24{background:#005f87} .tp .g25{background:#005faf} .tp .g26{background:#005fd7} .tp .g27{background:#005fff} .tp .g28{background:#008700} .tp .g29{background:#00875f} .tp .g30{background:#008787} .tp .g31{background:#0087af}
+.tp .g32{background:#0087d7} .tp .g33{background:#0087ff} .tp .g34{background:#00af00} .tp .g35{background:#00af5f} .tp .g36{background:#00af87} .tp .g37{background:#00afaf} .tp .g38{background:#00afd7} .tp .g39{background:#00afff}
+.tp .g40{background:#00d700} .tp .g41{background:#00d75f} .tp .g42{background:#00d787} .tp .g43{background:#00d7af} .tp .g44{background:#00d7d7} .tp .g45{background:#00d7ff} .tp .g46{background:#00ff00} .tp .g47{background:#00ff5f}
+.tp .g48{background:#00ff87} .tp .g49{background:#00ffaf} .tp .g50{background:#00ffd7} .tp .g51{background:#00ffff} .tp .g52{background:#5f0000} .tp .g53{background:#5f005f} .tp .g54{background:#5f0087} .tp .g55{background:#5f00af}
+.tp .g56{background:#5f00d7} .tp .g57{background:#5f00ff} .tp .g58{background:#5f5f00} .tp .g59{background:#5f5f5f} .tp .g60{background:#5f5f87} .tp .g61{background:#5f5faf} .tp .g62{background:#5f5fd7} .tp .g63{background:#5f5fff}
+.tp .g64{background:#5f8700} .tp .g65{background:#5f875f} .tp .g66{background:#5f8787} .tp .g67{background:#5f87af} .tp .g68{background:#5f87d7} .tp .g69{background:#5f87ff} .tp .g70{background:#5faf00} .tp .g71{background:#5faf5f}
+.tp .g72{background:#5faf87} .tp .g73{background:#5fafaf} .tp .g74{background:#5fafd7} .tp .g75{background:#5fafff} .tp .g76{background:#5fd700} .tp .g77{background:#5fd75f} .tp .g78{background:#5fd787} .tp .g79{background:#5fd7af}
+.tp .g80{background:#5fd7d7} .tp .g81{background:#5fd7ff} .tp .g82{background:#5fff00} .tp .g83{background:#5fff5f} .tp .g84{background:#5fff87} .tp .g85{background:#5fffaf} .tp .g86{background:#5fffd7} .tp .g87{background:#5fffff}
+.tp .g88{background:#870000} .tp .g89{background:#87005f} .tp .g90{background:#870087} .tp .g91{background:#8700af} .tp .g92{background:#8700d7} .tp .g93{background:#8700ff} .tp .g94{background:#875f00} .tp .g95{background:#875f5f}
+.tp .g96{background:#875f87} .tp .g97{background:#875faf} .tp .g98{background:#875fd7} .tp .g99{background:#875fff} .tp .g100{background:#878700} .tp .g101{background:#87875f} .tp .g102{background:#878787} .tp .g103{background:#8787af}
+.tp .g104{background:#8787d7} .tp .g105{background:#8787ff} .tp .g106{background:#87af00} .tp .g107{background:#87af5f} .tp .g108{background:#87af87} .tp .g109{background:#87afaf} .tp .g110{background:#87afd7} .tp .g111{background:#87afff}
+.tp .g112{background:#87d700} .tp .g113{background:#87d75f} .tp .g114{background:#87d787} .tp .g115{background:#87d7af} .tp .g116{background:#87d7d7} .tp .g117{background:#87d7ff} .tp .g118{background:#87ff00} .tp .g119{background:#87ff5f}
+.tp .g120{background:#87ff87} .tp .g121{background:#87ffaf} .tp .g122{background:#87ffd7} .tp .g123{background:#87ffff} .tp .g124{background:#af0000} .tp .g125{background:#af005f} .tp .g126{background:#af0087} .tp .g127{background:#af00af}
+.tp .g128{background:#af00d7} .tp .g129{background:#af00ff} .tp .g130{background:#af5f00} .tp .g131{background:#af5f5f} .tp .g132{background:#af5f87} .tp .g133{background:#af5faf} .tp .g134{background:#af5fd7} .tp .g135{background:#af5fff}
+.tp .g136{background:#af8700} .tp .g137{background:#af875f} .tp .g138{background:#af8787} .tp .g139{background:#af87af} .tp .g140{background:#af87d7} .tp .g141{background:#af87ff} .tp .g142{background:#afaf00} .tp .g143{background:#afaf5f}
+.tp .g144{background:#afaf87} .tp .g145{background:#afafaf} .tp .g146{background:#afafd7} .tp .g147{background:#afafff} .tp .g148{background:#afd700} .tp .g149{background:#afd75f} .tp .g150{background:#afd787} .tp .g151{background:#afd7af}
+.tp .g152{background:#afd7d7} .tp .g153{background:#afd7ff} .tp .g154{background:#afff00} .tp .g155{background:#afff5f} .tp .g156{background:#afff87} .tp .g157{background:#afffaf} .tp .g158{background:#afffd7} .tp .g159{background:#afffff}
+.tp .g160{background:#d70000} .tp .g161{background:#d7005f} .tp .g162{background:#d70087} .tp .g163{background:#d700af} .tp .g164{background:#d700d7} .tp .g165{background:#d700ff} .tp .g166{background:#d75f00} .tp .g167{background:#d75f5f}
+.tp .g168{background:#d75f87} .tp .g169{background:#d75faf} .tp .g170{background:#d75fd7} .tp .g171{background:#d75fff} .tp .g172{background:#d78700} .tp .g173{background:#d7875f} .tp .g174{background:#d78787} .tp .g175{background:#d787af}
+.tp .g176{background:#d787d7} .tp .g177{background:#d787ff} .tp .g178{background:#d7af00} .tp .g179{background:#d7af5f} .tp .g180{background:#d7af87} .tp .g181{background:#d7afaf} .tp .g182{background:#d7afd7} .tp .g183{background:#d7afff}
+.tp .g184{background:#d7d700} .tp .g185{background:#d7d75f} .tp .g186{background:#d7d787} .tp .g187{background:#d7d7af} .tp .g188{background:#d7d7d7} .tp .g189{background:#d7d7ff} .tp .g190{background:#d7ff00} .tp .g191{background:#d7ff5f}
+.tp .g192{background:#d7ff87} .tp .g193{background:#d7ffaf} .tp .g194{background:#d7ffd7} .tp .g195{background:#d7ffff} .tp .g196{background:#ff0000} .tp .g197{background:#ff005f} .tp .g198{background:#ff0087} .tp .g199{background:#ff00af}
+.tp .g200{background:#ff00d7} .tp .g201{background:#ff00ff} .tp .g202{background:#ff5f00} .tp .g203{background:#ff5f5f} .tp .g204{background:#ff5f87} .tp .g205{background:#ff5faf} .tp .g206{background:#ff5fd7} .tp .g207{background:#ff5fff}
+.tp .g208{background:#ff8700} .tp .g209{background:#ff875f} .tp .g210{background:#ff8787} .tp .g211{background:#ff87af} .tp .g212{background:#ff87d7} .tp .g213{background:#ff87ff} .tp .g214{background:#ffaf00} .tp .g215{background:#ffaf5f}
+.tp .g216{background:#ffaf87} .tp .g217{background:#ffafaf} .tp .g218{background:#ffafd7} .tp .g219{background:#ffafff} .tp .g220{background:#ffd700} .tp .g221{background:#ffd75f} .tp .g222{background:#ffd787} .tp .g223{background:#ffd7af}
+.tp .g224{background:#ffd7d7} .tp .g225{background:#ffd7ff} .tp .g226{background:#ffff00} .tp .g227{background:#ffff5f} .tp .g228{background:#ffff87} .tp .g229{background:#ffffaf} .tp .g230{background:#ffffd7} .tp .g231{background:#ffffff}
+.tp .g232{background:#080808} .tp .g233{background:#121212} .tp .g234{background:#1c1c1c} .tp .g235{background:#262626} .tp .g236{background:#303030} .tp .g237{background:#3a3a3a} .tp .g238{background:#444444} .tp .g239{background:#4e4e4e}
+.tp .g240{background:#585858} .tp .g241{background:#626262} .tp .g242{background:#6c6c6c} .tp .g243{background:#767676} .tp .g244{background:#808080} .tp .g245{background:#8a8a8a} .tp .g246{background:#949494} .tp .g247{background:#9e9e9e}
+.tp .g248{background:#a8a8a8} .tp .g249{background:#b2b2b2} .tp .g250{background:#bcbcbc} .tp .g251{background:#c6c6c6} .tp .g252{background:#d0d0d0} .tp .g253{background:#dadada} .tp .g254{background:#e4e4e4} .tp .g255{background:#eeeeee}

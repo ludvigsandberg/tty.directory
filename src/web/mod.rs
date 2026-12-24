@@ -13,6 +13,7 @@ pub mod findability;
 mod flow_tests;
 pub mod github;
 pub mod pages;
+pub mod preview;
 pub mod rate_limit;
 
 use std::collections::BTreeMap;
@@ -282,6 +283,35 @@ impl AppState {
         )))
     }
 
+    /// The app page's greeting history (0.3.0), with version `selected` shown when it's
+    /// one of the app's. Empty when the owner opted out or an admin hid the greeting.
+    async fn greetings(
+        &self,
+        d: &crate::db::detail::Detail,
+        selected: Option<i64>,
+        now: i64,
+    ) -> Result<maud::Markup> {
+        let slug = &d.row.slug;
+        let (versions, screen) = if self.config.dev_fake_data.is_some() {
+            let vs = crate::dev_fixture::greeting_versions(slug, now);
+            let screen = selected
+                .filter(|id| vs.iter().any(|v| v.id == *id))
+                .and_then(|_| crate::dev_fixture::preview(slug, now).map(|s| s.preview));
+            (vs, screen)
+        } else {
+            let vs = crate::db::greeting::versions(&self.pool, d.id).await?;
+            let screen = match selected {
+                Some(id) => crate::db::greeting::screen(&self.pool, d.id, id).await?,
+                None => None,
+            };
+            (vs, screen)
+        };
+        let chosen = selected
+            .and_then(|id| versions.iter().find(|v| v.id == id))
+            .zip(screen.as_ref());
+        Ok(preview::history(slug, &versions, chosen))
+    }
+
     pub fn site(&self) -> Site<'_> {
         self.site_for(None)
     }
@@ -377,6 +407,7 @@ pub fn router(state: AppState) -> Router {
         .route("/robots.txt", get(robots))
         .route("/llms.txt", get(llms))
         .route("/listings.json", get(listings_json))
+        .route("/previews.json", get(preview::bundle))
         .route("/static/{*path}", get(static_file))
         .route("/healthz", get(healthz))
         .route("/badge/{file}", get(badge_file));
@@ -589,6 +620,14 @@ async fn guide(
 
 /// `/a/<slug>`: live and dormant apps; everything else 404s (§12.1), except that the
 /// submitter and admins see a notice for an app that isn't public yet.
+/// `?greeting=<id>`: a version in the app page's greeting history (0.3.0).
+fn greeting_param(raw: Option<&str>) -> Option<i64> {
+    url::form_urlencoded::parse(raw.unwrap_or("").as_bytes())
+        .filter(|(k, _)| k == "greeting")
+        .last()
+        .and_then(|(_, v)| v.parse().ok())
+}
+
 /// `?range=` for the history chart (0.3.0); anything else is the default, 24h.
 fn range_param(raw: Option<&str>) -> crate::domain::range::Range {
     url::form_urlencoded::parse(raw.unwrap_or("").as_bytes())
@@ -615,11 +654,25 @@ async fn app_page(
                 Ok(c) => c.unwrap_or_default(),
                 Err(e) => return server_error("loading the history chart", e),
             };
+            let greetings = match state
+                .greetings(&d, greeting_param(raw.as_deref()), now)
+                .await
+            {
+                Ok(g) => g,
+                Err(e) => return server_error("loading the greeting history", e),
+            };
             html_response(
                 &headers,
                 StatusCode::OK,
-                pages::app::page_for(state.site_for(viewer.as_ref()), &d, now, &lb, &chart)
-                    .into_string(),
+                pages::app::page_for(
+                    state.site_for(viewer.as_ref()),
+                    &d,
+                    now,
+                    &lb,
+                    &chart,
+                    &greetings,
+                )
+                .into_string(),
                 viewer.as_ref(),
             )
         }

@@ -403,7 +403,8 @@ const headBefore = await evaluate(`(() => { const r = document.querySelector('.h
 await evaluate(`window.scrollTo(0, 1500)`);
 await sleep(100);
 const stuck = await evaluate(`(() => { const h = document.querySelector('.head'); const cs = getComputedStyle(h); const r = h.getBoundingClientRect();
-  const others = [...document.querySelectorAll('body *')].filter(e => e !== h && ['sticky', 'fixed'].includes(getComputedStyle(e).position) && !e.closest('#keys')).map(e => e.className);
+  // Popups (the shortcut list, the greeting popup) are fixed by design, not sticky.
+  const others = [...document.querySelectorAll('body *')].filter(e => e !== h && ['sticky', 'fixed'].includes(getComputedStyle(e).position) && !e.closest('#keys') && !e.classList.contains('tp-pop')).map(e => e.className);
   return { pos: cs.position, top: Math.round(r.top), bg: cs.backgroundColor, border: cs.borderBottomWidth + ' ' + cs.borderBottomStyle, others }; })()`);
 check(stuck.pos === 'sticky' && stuck.top === 0 && stuck.border === '1px solid' && stuck.bg !== 'rgba(0, 0, 0, 0)', `1280: column headers stick to the top with their hairline (${JSON.stringify(stuck)})`);
 check(stuck.others.length === 0, `1280: nothing else is sticky (${stuck.others.join(', ')})`);
@@ -587,7 +588,8 @@ check(errors.length === 0, `private connect: no console errors ${errors.join(' |
 // App page and expanded row on a phone, plus app pages without JS.
 await load(BASE + '/a/glasswater-shores', { width: 1280, height: 1000 });
 writeFileSync(join(OUT, '1280-app-page.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-check(await evaluate(`!!document.querySelector('.chart.players svg') && !!document.querySelector('.chart.uptime svg') && document.title === 'Glasswater Shores · tty.directory'`), 'app page renders charts and title');
+// 0.3.0: the history chart (players line and uptime bars) replaces the strip and sparkline.
+check(await evaluate(`!!document.querySelector('.chart.range polyline.spark') && document.querySelectorAll('.chart.range rect').length > 0 && document.title === 'Glasswater Shores · tty.directory'`), 'app page renders charts and title');
 await load(BASE + '/a/old-gods-mush', { width: 375, height: 900 });
 writeFileSync(join(OUT, '375-app-page-dormant.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 const o375 = await evaluate(overflowExpr);
@@ -995,6 +997,90 @@ if (DB && SESSION) {
 } else {
   console.log('skip logged-in M7 checks (set TTYD_CHECK_DB_URL and TTYD_CHECK_SESSION)');
 }
+
+// ---- 0.3.0: the history chart (ranges, in-place swap, hover) ----
+errors = [];
+// No JS: the range links are real links to the app page.
+await load(BASE + '/a/glasswater-shores?range=7d', { width: 1280, height: 1000, js: false });
+const nojsChart = await evaluate(`(() => { const f = document.querySelector('figure[data-range-chart]');
+  return { cur: f.querySelector('.ranges a[aria-current]').textContent, bars: f.querySelectorAll('rect').length, label: f.querySelector('.range-title').textContent,
+    hrefs: [...f.querySelectorAll('.ranges a')].map((a) => a.getAttribute('href')) }; })()`);
+check(nojsChart.cur === '7d' && nojsChart.bars === 168 && nojsChart.label === 'Players · 7 days' && nojsChart.hrefs[2] === '/a/glasswater-shores?range=30d',
+  `no-JS: ?range=7d shows 7 days per hour, links are plain (${JSON.stringify(nojsChart)})`);
+// With JS: in place on the app page (the URL follows), and inside an expanded row.
+await load(BASE + '/a/glasswater-shores', { width: 1280, height: 1000 });
+await evaluate(`window.__same = 1; document.querySelector('figure[data-range-chart] .ranges a[data-range="30d"]').click()`);
+await sleep(400);
+const swapped = await evaluate(`(() => { const f = document.querySelector('figure[data-range-chart]'); return { same: window.__same === 1, path: location.pathname + location.search,
+  cur: f.querySelector('.ranges a[aria-current]').textContent, focus: document.activeElement.textContent, bars: f.querySelectorAll('rect').length }; })()`);
+check(swapped.same && swapped.path === '/a/glasswater-shores?range=30d' && swapped.cur === '30d' && swapped.focus === '30d' && swapped.bars === 30,
+  `app page: 30d swaps in place, URL and focus follow (${JSON.stringify(swapped)})`);
+const plot = await evaluate(`(() => { const r = document.querySelector('figure[data-range-chart] svg.range-plot:last-of-type').getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: plot.x + plot.w - 2, y: plot.y });
+await sleep(60);
+const readOut = await evaluate(`document.querySelector('.range-read').textContent`);
+check(/^\d{4}-\d\d-\d\d · avg [\d,]+ players · [\d.]+% uptime$/.test(readOut), `hover shows the bucket under the pointer (${readOut})`);
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+await sleep(60);
+check((await evaluate(`document.querySelector('.range-read').textContent`)) === (await evaluate(`document.querySelector('.range-read').dataset.default`)), 'leaving the chart restores the label');
+await load(BASE + '/#glasswater-shores', { width: 1280, height: 1000 });
+await sleep(700);
+await evaluate(`document.querySelector('#exp-glasswater-shores .ranges a[data-range="7d"]').click()`);
+await sleep(400);
+const inRow = await evaluate(`(() => ({ path: location.pathname + location.search, cur: document.querySelector('#exp-glasswater-shores .ranges a[aria-current]').textContent }))()`);
+check(inRow.path === '/' && inRow.cur === '7d', `expanded row: 7d swaps in place, the list's URL stays (${JSON.stringify(inRow)})`);
+// An SSH app: uptime bars only, no players line.
+await load(BASE + '/a/pixelwar?range=30d', { width: 1280, height: 900 });
+check(await evaluate(`!document.querySelector('figure[data-range-chart] polyline') && document.querySelector('.range-title').textContent === 'Uptime · 30 days'`), 'apps without player counts: uptime bars only');
+writeFileSync(join(OUT, '1280-history-chart.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+check(errors.length === 0, `history chart: no console errors ${errors.join(' | ')}`);
+
+// ---- 0.3.0: greeting previews on hover (instant, prefetched) and the greeting history ----
+errors = [];
+await load(BASE + '/', { width: 1280, height: 900 });
+check(!(await evaluate(`document.documentElement.innerHTML.includes('class="tp"')`)), 'no preview data in the list HTML');
+// Every request from here on, by URL: hovering must not make any.
+const requests = [];
+const onReq = (m) => { if (m.method === 'Network.requestWillBeSent') requests.push(m.params.request.url); };
+listeners.push(onReq);
+await send('Network.enable');
+await sleep(400); // the one prefetch after load has landed
+const reqsBefore = requests.length;
+const popAt = async (id) => {
+  const b = await evaluate(`(() => { const r = document.querySelector('#${id} .nm').getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x, y: b.y });
+};
+const popState = () => evaluate(`(() => { const p = document.querySelector('.tp-pop'); const r = p.getBoundingClientRect(); const cs = getComputedStyle(p);
+  return { shown: !p.hidden, text: p.textContent.slice(0, 30), border: cs.borderTopWidth + ' ' + cs.borderTopStyle, bg: cs.backgroundColor, inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, opacity: cs.opacity, transition: cs.transitionDuration }; })()`);
+await popAt('glasswater-shores');
+const p1 = await popState();
+check(p1.shown && p1.text.startsWith('Greeting · first screen') && p1.inView && p1.opacity === '1' && p1.transition === '0s',
+  `hover: the popup is there at once, no fade (${JSON.stringify(p1)})`);
+writeFileSync(join(OUT, '1280-greeting-popup.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+check(p1.border === '1px solid' && p1.bg === (await evaluate(`getComputedStyle(document.body).backgroundColor`)), `the popup uses the shortcut list's plain surface (${p1.border}, ${p1.bg})`);
+await popAt('pixelwar');
+check(!(await popState()).shown, 'a row without a greeting shows none');
+await popAt('qsl-board');
+check((await popState()).text.includes('first screen'), 'the next row with a greeting shows at once');
+check(requests.length === reqsBefore, `no network request on hover (${requests.slice(reqsBefore).join(', ')})`);
+check(requests.length === 0 || !requests.some((u) => u.includes('/preview')), 'no per-row preview requests at all');
+await key('Escape', 'Escape', 27);
+check(!(await popState()).shown, 'Esc hides it');
+// Keyboard: focusing a row shows it; leaving the row (blur) hides it.
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+await evaluate(`document.getElementById('orbital-decay').focus()`);
+check((await popState()).shown, 'keyboard focus on a row shows its greeting');
+await evaluate(`document.getElementById('orbital-decay').blur()`);
+check(!(await popState()).shown, 'blur hides it');
+listeners.splice(listeners.indexOf(onReq), 1);
+// The app page's greeting history: links work without JS and show that screen.
+await load(BASE + '/a/glasswater-shores', { width: 1280, height: 1400, js: false });
+const gh = await evaluate(`(() => { const s = document.getElementById('greetings'); return s ? [...s.querySelectorAll('li a')].map((a) => a.getAttribute('href')) : []; })()`);
+check(gh.length === 3, `greeting history: three versions, newest first (${gh.join(' ')})`);
+await load(BASE + gh[1], { width: 1280, height: 1400, js: false });
+check(await evaluate(`!!document.querySelector('#greetings figure.tpv') && document.querySelector('#greetings a[aria-current="true"]').getAttribute('href') === ${JSON.stringify(gh[1])}`), 'selecting a version shows that screen (no JS)');
+writeFileSync(join(OUT, '1280-greeting-history.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+check(errors.length === 0, `greetings: no console errors ${errors.join(' | ')}`);
 
 ws.close();
 proc.kill();

@@ -306,7 +306,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                     // Keep an existing schedule. Just went live: if the verification round
                     // already ran MSSP, the next one is a full interval later (no second
                     // connection right away); if it never ran, probe now.
-                    State::Live if e.target.wants_meta() => e.meta_due.or_else(|| {
+                    State::Live if e.target.wants_meta_job() => e.meta_due.or_else(|| {
                         Some(if e.verify_meta_done {
                             now_i + jitter(s.meta_interval)
                         } else {
@@ -320,7 +320,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                 if e.target.state == State::Verifying {
                     e.verify_meta_done = true;
                 }
-                e.meta_due = (e.target.wants_meta() && e.target.state != State::Dormant)
+                e.meta_due = (e.target.wants_meta_job() && e.target.state != State::Dormant)
                     .then(|| now_i + jitter(s.meta_interval));
                 if e.target.state == State::Verifying {
                     // The next one is scheduled once the app goes live (see above).
@@ -349,7 +349,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                         e.verify_meta_done = false;
                         e.meta_due = None;
                     }
-                    if !t.wants_meta() || t.state == State::Dormant {
+                    if !t.wants_meta_job() || t.state == State::Dormant {
                         e.meta_due = None;
                     } else if t.state == State::Live && e.meta_due.is_none() {
                         e.meta_due = Some(now_i);
@@ -369,7 +369,7 @@ impl<R: Resolve + 'static> Scheduler<R> {
                     } else {
                         spread(self.settings.startup_spread)
                     };
-                    let meta_due = (t.state == State::Live && t.wants_meta())
+                    let meta_due = (t.state == State::Live && t.wants_meta_job())
                         .then(|| now_i + spread(self.settings.startup_spread));
                     entries.insert(
                         t.id,
@@ -416,6 +416,11 @@ async fn run_liveness<R: Resolve>(
     }
 }
 
+/// The meta job: MSSP (telnet apps that haven't opted out) and, at most once a day for live
+/// apps, a screen capture on the same connection (D46). A raw TCP app, or a telnet app
+/// without MSSP, is connected to only when a capture is due, and then only read from (tcp)
+/// or answered with the usual option refusals (telnet). Nothing else is ever sent, and no
+/// credentials or keys are ever used.
 async fn run_meta<R: Resolve>(
     pool: &SqlitePool,
     guard: &Guard<R>,
@@ -423,7 +428,41 @@ async fn run_meta<R: Resolve>(
     t: MetaTimeouts,
 ) -> Done {
     let port = u16::try_from(target.port).unwrap_or(0);
-    match mssp::probe(guard, target.protocol, &target.host, port, t).await {
+    let done = Done {
+        id: target.id,
+        job: Job::Meta,
+        state: None,
+        ok: true,
+    };
+    let capture = target.wants_capture()
+        && target.state == State::Live
+        && crate::db::preview::capture_due(pool, target.id, now())
+            .await
+            .unwrap_or(false);
+    let mssp_on = target.wants_meta();
+    if !mssp_on && !capture {
+        return done;
+    }
+    let (outcome, screen) = mssp::probe_with_capture(
+        guard,
+        target.protocol,
+        &target.host,
+        port,
+        t,
+        mssp_on,
+        capture,
+    )
+    .await;
+    if capture {
+        let result = crate::db::preview::Capture::from_read(screen.as_deref());
+        if let Err(e) = crate::db::preview::record_capture(pool, target.id, now(), &result).await {
+            tracing::error!(app = %target.slug, error = %e, "recording screen capture");
+        }
+    }
+    if !mssp_on {
+        return done;
+    }
+    match outcome {
         MetaOutcome::Mssp(m) => {
             if let Some(bad) = &m.players_rejected {
                 tracing::warn!(app = %target.slug, value = %bad, "ignoring MSSP PLAYERS outside 0-100000");
@@ -437,12 +476,7 @@ async fn run_meta<R: Resolve>(
             tracing::debug!(app = %target.slug, %kind, %detail, "MSSP probe failed")
         }
     }
-    Done {
-        id: target.id,
-        job: Job::Meta,
-        state: None,
-        ok: true,
-    }
+    done
 }
 
 #[cfg(test)]
@@ -499,6 +533,7 @@ mod tests {
             meta_timeouts: MetaTimeouts {
                 offer: Duration::from_millis(500),
                 data: Duration::from_millis(500),
+                capture: Duration::from_millis(500),
             },
             tick: Duration::from_millis(20),
             reload_every: Duration::from_millis(100),

@@ -92,6 +92,10 @@ pub fn about(site: Site<'_>, config: &Config, live_count: usize) -> Markup {
                 "; every listing says when it was last checked, so quote status with that time. "
                 "AI tools can start at " a href="/llms.txt" { "/llms.txt" } "."
             }
+            p {
+                "Greetings (an app's first screen) are its operator's content, not ours: they "
+                "aren't under CC BY and aren't in the downloadable data."
+            }
             h2 #badges { "Status badges" }
             p {
                 "Every listing has a small status badge for READMEs and websites, at "
@@ -258,6 +262,14 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
                     "If your server offers MSSP (telnet option 70), we ask for it and store the "
                     "player count, name, codebase, genre, website and uptime it publishes."
                 }
+                li {
+                    strong { "Greeting" } ", at most once a day, telnet and raw TCP apps. "
+                    "We keep the text your server sends in the first 4 seconds after we connect (on "
+                    "the MSSP connection for telnet apps), so visitors can see what your app looks "
+                    "like before they connect. We never type, never log in and never answer a "
+                    "prompt: telnet gets only the usual option refusals, raw TCP apps get nothing at "
+                    "all. Captures that fail, show nothing or run past the size limit are ignored."
+                }
                 li { "New listings get three liveness checks about two minutes apart before they appear." }
             }
 
@@ -273,8 +285,15 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
 
             h2 { "What is stored" }
             p {
-                "Each check's time, result and latency (kept 7 days, then summarised per day), and "
-                "the MSSP values your server publishes. Nothing else from your server is stored."
+                "Each check's time, result and latency, and the player counts your server publishes "
+                "(kept " (crate::db::probe::RAW_DAYS) " days, and summarised per day for as long "
+                "as the listing exists), the other MSSP values, and your app's greeting as text: "
+                "80×25 characters and their colours, with every other control code removed. The "
+                "latest greeting is shown on hover in the list, in the expanded row and on the app "
+                "page. Every distinct greeting is kept in the listing's greeting history (when it "
+                "was first and last seen; changes in numbers alone, like a player count or a clock, "
+                "don't count as a new one), for as long as the listing exists. Greetings aren't part "
+                "of the downloadable data. Nothing else from your server is stored."
             }
 
             h2 #mssp { "Show live player counts" }
@@ -283,9 +302,11 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
             h2 { "Opting out" }
             p {
                 "Owners can claim their listing (\"Claim this listing\" on its page) and then turn "
-                "off MSSP probing in its owner settings (liveness checks stay, since they are what "
-                "keeps the listing accurate), or delete the listing. You can also contact "
-                (contact(config)) "."
+                "off MSSP probing or the greeting capture in its owner settings (turning capture "
+                "off deletes the stored greeting and the whole greeting history; liveness checks "
+                "stay, since they are what keeps the listing accurate), or delete the listing. "
+                "If a greeting shows something it shouldn't, such as who is online, contact "
+                (contact(config)) " and we'll hide it."
             }
         }
     };

@@ -1,7 +1,9 @@
 //! The ONLY way to turn untrusted text into storable / displayable text (SPEC §14.1).
 //!
-//! Sources: form input, MSSP, GitHub profile data, CSV imports.
+//! Sources: form input, MSSP, GitHub profile data, CSV imports, text previews (D46).
 //!
+//! * [`screen_char`]: which characters a text preview's screen may hold (`preview.rs`
+//!   interprets the escape sequences around them and stores only cells and colours).
 //! * [`clean_line`] / [`clean_multiline`]: for storage and HTML. Strips controls, bidi and
 //!   zero-width characters and NFC-normalizes. HTML escaping itself is done by templates.
 //! * [`for_terminal`]: for the ASCII-only ssh/telnet interface and CLI output. The output
@@ -27,6 +29,20 @@ fn is_invisible(c: char) -> bool {
 /// C0 (except the ones mapped to whitespace by callers), DEL and C1.
 fn is_control(c: char) -> bool {
     c < ' ' || c == '\u{7F}' || ('\u{80}'..='\u{9F}').contains(&c)
+}
+
+/// One character of a text preview's screen (D46): `None` for controls (C0, DEL, C1), bidi
+/// controls, zero-width and tag characters, and combining marks (which would break the
+/// 80-column grid); space-like characters become a plain space. `preview.rs` decides where
+/// characters go; this decides which characters may be stored at all.
+pub fn screen_char(c: char) -> Option<char> {
+    if is_control(c) || is_bidi_control(c) || is_invisible(c) || is_combining_mark(c) {
+        return None;
+    }
+    if is_space_like(c) {
+        return Some(' ');
+    }
+    Some(c)
 }
 
 /// Whitespace that should become a plain space or line break.

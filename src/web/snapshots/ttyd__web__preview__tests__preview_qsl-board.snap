@@ -1,0 +1,14 @@
+---
+source: src/web/preview.rs
+expression: "block(&s, NOW).into_string()"
+---
+<figure class="tpv"><figcaption class="tp-cap">Greeting · first screen, captured <time datetime="2027-01-15T03:00:00Z" title="2027-01-15 03:00 UTC">5 h ago</time></figcaption><div class="tp-box"><pre class="tp"><span class="f15 g4 b">╔══════════════════════════════════════════════╗</span>
+<span class="f15 g4 b">║  QSL BOARD  -  for radio amateurs since 1994 ║</span>
+<span class="f15 g4 b">║                                              ║</span>
+<span class="f15 g4 b">║  [M] Message bases     [F] File areas        ║</span>
+<span class="f15 g4 b">║  [B] Band conditions   [L] Log a contact     ║</span>
+<span class="f15 g4 b">║  [G] Goodbye                                 ║</span>
+<span class="f15 g4 b">╚══════════════════════════════════════════════╝</span>
+<span class="f6">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>
+
+Call sign:</pre></div></figure>

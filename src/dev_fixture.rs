@@ -253,6 +253,125 @@ fn seed_of(s: &str) -> i64 {
         .fold(7i64, |h, b| (h * 31 + i64::from(b)) % 1_000_003)
 }
 
+/// Greeting previews for three fixture apps (D46): a MUD login drawn with cursor
+/// positioning (16 colours), a BBS menu in CP437, and a screen in 256 colours and truecolor.
+/// Every other app has none.
+pub fn preview(slug: &str, now: i64) -> Option<crate::db::preview::Shown> {
+    use crate::preview::Preview;
+    let bytes: Vec<u8> = match slug {
+        "glasswater-shores" => {
+            let mut s = String::from("\x1b[2J\x1b[H\x1b[1;36m");
+            for (i, l) in [
+                r"   ________                                 __                ",
+                r"  / ____/ /___ ______________      ______ _/ /____  _____     ",
+                r" / / __/ / __ `/ ___/ ___/ / | /| / / __ `/ __/ _ \/ ___/     ",
+                r"/ /_/ / / /_/ (__  |__  )| |/ |/ / /_/ / /_/  __/ /         ",
+                r"\____/_/\__,_/____/____/ |__/|__/\__,_/\__/\___/_/  SHORES   ",
+            ]
+            .iter()
+            .enumerate()
+            {
+                s.push_str(&format!("\x1b[{};4H{l}", i + 2));
+            }
+            s.push_str("\x1b[0m\x1b[8;6H\x1b[33mA tide-washed world of salt, storms and sunken kingdoms.\x1b[0m");
+            s.push_str("\x1b[10;6H\x1b[37mPlayers online: \x1b[1;32m1,284\x1b[0m   \x1b[37mUptime: \x1b[1;32m41 days\x1b[0m");
+            s.push_str("\x1b[12;6H\x1b[1;37m[N]\x1b[0m New character     \x1b[1;37m[L]\x1b[0m Log in     \x1b[1;37m[W]\x1b[0m Who's here");
+            s.push_str(
+                "\x1b[14;6H\x1b[90mBuilt on GlassMUD 3.2 · est. 1997 · glasswater.example\x1b[0m",
+            );
+            s.push_str("\x1b[16;6HWhat is your name, traveller? ");
+            s.into_bytes()
+        }
+        "qsl-board" => {
+            // CP437 box drawing (0xC9 ╔, 0xCD ═, 0xBB ╗, 0xBA ║, 0xC8 ╚, 0xBC ╝, 0xB0 ░).
+            let mut b: Vec<u8> = b"\x1b[0;1;37;44m".to_vec();
+            let line = |l: u8, m: u8, r: u8| {
+                let mut v = vec![l];
+                v.extend(std::iter::repeat_n(m, 46));
+                v.push(r);
+                v
+            };
+            b.extend(line(0xC9, 0xCD, 0xBB));
+            b.extend(b"\x1b[0m\r\n\x1b[1;37;44m");
+            for text in [
+                "  QSL BOARD  -  for radio amateurs since 1994  ",
+                "                                              ",
+                "  [M] Message bases     [F] File areas        ",
+                "  [B] Band conditions   [L] Log a contact     ",
+                "  [G] Goodbye                                 ",
+            ] {
+                b.push(0xBA);
+                b.extend(text.as_bytes().iter().take(46));
+                b.push(0xBA);
+                b.extend(b"\x1b[0m\r\n\x1b[1;37;44m");
+            }
+            b.extend(line(0xC8, 0xCD, 0xBC));
+            b.extend(b"\x1b[0m\r\n\x1b[36m");
+            b.extend(std::iter::repeat_n(0xB0, 48));
+            b.extend(b"\x1b[0m\r\n\r\nCall sign: ");
+            b
+        }
+        "orbital-decay" => {
+            let mut s = String::from(
+                "\x1b[38;5;208m  ORBITAL DECAY\x1b[0m  \x1b[38;5;244mstation time 06:42\x1b[0m\r\n\r\n",
+            );
+            for (i, label) in ["Oxygen", "Power", "Hull", "Morale"].iter().enumerate() {
+                let fill = [14, 9, 17, 6][i];
+                s.push_str(&format!(
+                    "  {label:<8}\x1b[48;2;{};{};60m{}\x1b[0m\x1b[48;5;236m{}\x1b[0m\r\n",
+                    40 + fill * 10,
+                    200 - fill * 8,
+                    " ".repeat(fill),
+                    " ".repeat(20 - fill)
+                ));
+            }
+            s.push_str("\r\n  \x1b[38;5;45m56 crew awake\x1b[0m · next shift in 1h 18m\r\n  > ");
+            s.into_bytes()
+        }
+        _ => return None,
+    };
+    Some(crate::db::preview::Shown {
+        preview: Preview::from_bytes(&bytes)?,
+        updated_at: now - 5 * 3600,
+    })
+}
+
+/// A fixture app's greeting history (0.3.0): three versions for Glasswater Shores (the
+/// banner changed twice), one for the other two apps with a preview.
+pub fn greeting_versions(slug: &str, now: i64) -> Vec<crate::db::greeting::Version> {
+    let day = 86400;
+    let id0 = seed_of(slug) * 10;
+    match slug {
+        "glasswater-shores" => vec![
+            crate::db::greeting::Version {
+                id: id0 + 3,
+                first_seen: now - 40 * day,
+                last_seen: now - 5 * 3600,
+                times_seen: 40,
+            },
+            crate::db::greeting::Version {
+                id: id0 + 2,
+                first_seen: now - 220 * day,
+                last_seen: now - 41 * day,
+                times_seen: 179,
+            },
+            crate::db::greeting::Version {
+                id: id0 + 1,
+                first_seen: now - 400 * day,
+                last_seen: now - 221 * day,
+                times_seen: 170,
+            },
+        ],
+        "qsl-board" | "orbital-decay" => vec![crate::db::greeting::Version {
+            id: id0 + 1,
+            first_seen: now - 60 * day,
+            last_seen: now - 5 * 3600,
+            times_seen: 60,
+        }],
+        _ => Vec::new(),
+    }
+}
+
 /// History-chart rows for one fixture app (0.3.0): history since the app went live (at least
 /// 60 days, 500 for apps older than that), players with a daily and weekly rhythm, and a
 /// few outages matching its 30-day uptime. Purely for layout work.
@@ -441,6 +560,8 @@ pub fn detail(slug: &str, now: i64, count: usize) -> Option<Detail> {
         }),
         days,
         samples,
+        id: seed,
+        preview: preview(slug, now),
         row,
     })
 }

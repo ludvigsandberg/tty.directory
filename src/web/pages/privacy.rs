@@ -74,6 +74,13 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                         "Daily uptime and daily player figures (samples, total, lowest, highest): "
                         "kept as long as the listing exists, deleted with it."
                     }
+                    li {
+                        "A listing's greeting (its first screen, captured at most once a day, as text) and its greeting "
+                        "history (every distinct greeting, with when it was first and last seen): as long as the listing "
+                        "exists. A greeting can show names, such as who is online; owners can turn capture off, which "
+                        "deletes the history, and we hide a greeting on request ("
+                        a href="/about/crawler" { "the crawler" } ")."
+                    }
                     li { "Admin and ownership records: 1 year. They name the login involved, so they stay readable." }
                     li { "Backups: at most " (BACKUP_MAX_DAYS) " days." }
                 }

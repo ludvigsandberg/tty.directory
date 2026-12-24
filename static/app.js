@@ -701,6 +701,72 @@
     });
   });
 
+  // ---- Greeting previews on hover (D46, 0.3.0) ----------------------------------------
+  // Desktop only (a pointer that hovers). Right after the page loads, one request fetches
+  // every preview at once (/previews.json, cached); after that the popup shows the moment
+  // the pointer enters a row, or a row gets keyboard focus, with no delay, no fade and no
+  // network request. It leaves with the pointer, on blur, Esc or scroll. Fixed beside the
+  // row, so nothing moves. Previews are never in the list HTML.
+
+  if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches && window.fetch) {
+    var previews = null;
+    var pop = document.createElement('div');
+    pop.className = 'tp-pop';
+    pop.hidden = true;
+    pop.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(pop);
+    var popRow = null;
+    var hidePop = function () { popRow = null; pop.hidden = true; };
+    var showPop = function (row) {
+      if (row === popRow) return;
+      var html = previews && row && previews[row.id];
+      if (!html) { hidePop(); return; }
+      popRow = row;
+      // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
+      pop.innerHTML = html;
+      var r = row.getBoundingClientRect();
+      var listBox = list.getBoundingClientRect();
+      var vw = document.documentElement.clientWidth;
+      // 80 columns at 11 px, or smaller when the window can't fit them.
+      var size = Math.max(6, Math.min(11, (Math.min(vw - 32, listBox.width) - 58) / 48.2));
+      pop.style.setProperty('--tp-size', size + 'px');
+      pop.style.left = '0px';
+      pop.style.top = '0px';
+      pop.style.visibility = 'hidden';
+      pop.hidden = false;
+      var w = pop.offsetWidth, h = pop.offsetHeight;
+      var left = Math.max(16, Math.min(listBox.right - w, vw - 16 - w));
+      var top = r.bottom + 6;
+      if (top + h > window.innerHeight - 8) top = r.top - 6 - h;
+      if (top < 8) top = Math.max(8, window.innerHeight - 8 - h);
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+      pop.style.visibility = '';
+    };
+    fetch('/previews.json')
+      .then(function (res) { return res.ok ? res.json() : {}; })
+      .then(function (map) { previews = map || {}; })
+      .catch(function () { previews = {}; });
+    list.addEventListener('mouseover', function (e) {
+      var row = e.target.closest && e.target.closest('li.row');
+      if (row) showPop(row); else hidePop();
+    });
+    list.addEventListener('mouseleave', hidePop);
+    list.addEventListener('focusin', function (e) {
+      var row = e.target.closest && e.target.closest('li.row');
+      if (row) showPop(row);
+    });
+    list.addEventListener('focusout', function (e) {
+      if (!(e.relatedTarget && popRow && popRow.contains(e.relatedTarget))) hidePop();
+    });
+    // Focusing a row off screen scrolls it into view: keep its popup and move it along.
+    window.addEventListener('scroll', function () {
+      var row = popRow;
+      if (row && row.contains(document.activeElement)) { popRow = null; showPop(row); } else hidePop();
+    }, { passive: true });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hidePop(); });
+  }
+
   // ---- Private connect: the toggle (SPEC §11) -----------------------------------------
   // Only the directory has the toggle; applying the setting happens on every page (above).
 

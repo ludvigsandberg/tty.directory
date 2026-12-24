@@ -427,6 +427,18 @@ pub async fn owner_action(
             apps::set_probe_opt_out(&state.pool, user.user_id, &app, form.action == "opt_out", t)
                 .await
         }
+        // D46, 0.3.0: screen capture off (the stored capture and the whole greeting
+        // history are deleted) or back on.
+        "capture_off" | "capture_on" => {
+            crate::db::preview::set_capture_opt_out(
+                &state.pool,
+                user.user_id,
+                &app,
+                form.action == "capture_off",
+                t,
+            )
+            .await
+        }
         "release" => crate::claims::ownership::release(&state.pool, user.user_id, &app, t).await,
         "delete" => {
             if form.confirm != "yes" {
