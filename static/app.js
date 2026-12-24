@@ -22,8 +22,7 @@
       status: d.status,
       dormant: d.dormant === '1',
       multi: d.m !== '0',
-      o: String(d.o || '').split(' ').map(Number),
-      pick: d.pick ? Number(d.pick) : 0 // D47: rank in the Picks tab, 0 = not a pick
+      o: String(d.o || '').split(' ').map(Number)
     };
   }
 
@@ -53,18 +52,13 @@
       p[f] = allowed[f].indexOf(v) >= 0 ? v : '';
     });
     var s = last('sort');
-    // `newest` is the old name of `added` (D47), as on the server.
-    if (s === 'newest') s = 'added';
     p.sort = allowed.sort.indexOf(s) >= 0 ? s : allowed.sort[0];
-    // The Picks tab (D47); a kind wins, as on the server.
-    p.picks = last('picks') === '1' && !p.kind;
     return p;
   }
 
   function matches(r, p, tokens) {
     if (r.dormant && !p.dormant) return false;
     if (p.multi && !r.multi) return false;
-    if (p.picks && !r.pick) return false;
     for (var i = 0; i < FIELDS.length; i++) {
       var f = FIELDS[i];
       if (p[f] && r[f] !== p[f]) return false;
@@ -76,18 +70,12 @@
   }
 
   // Returns rows in `p.sort` order, each with `visible`. `sorts` lists the data-o order.
-  // The Picks tab puts picks first by rank, the rest keeping the sort order (order_for).
   function apply(rows, p, sorts) {
     var si = Math.max(0, sorts.indexOf(p.sort));
     var tokens = tokensOf(p.q);
-    var rank = function (r) { return p.picks && r.pick ? r.pick : Infinity; };
     return rows
       .slice()
-      .sort(function (a, b) {
-        var ra = rank(a), rb = rank(b);
-        if (ra !== rb) return ra < rb ? -1 : 1;
-        return a.o[si] - b.o[si];
-      })
+      .sort(function (a, b) { return a.o[si] - b.o[si]; })
       .map(function (r) { return { row: r, visible: matches(r, p, tokens) }; });
   }
 
@@ -99,7 +87,6 @@
     if (p.multi) sp.append('multi', '1');
     if (p.dormant) sp.append('dormant', '1');
     if (p.sort !== defaultSort) sp.append('sort', p.sort);
-    if (p.picks) sp.append('picks', '1');
     return sp.toString();
   }
 
@@ -131,7 +118,7 @@
   function paramsFor(pathname, search, allowed, paths) {
     var p = parseParams(search, allowed);
     var k = kindFromPath(pathname, paths);
-    if (k) { p.kind = k; p.picks = false; }
+    if (k) p.kind = k;
     return p;
   }
 
@@ -341,242 +328,6 @@
   }
   applyPc(readPc());
 
-  // ---- History charts (D44): app pages and /stats --------------------------------------
-  // The charts are server-rendered SVG. This adds a readout (hover, or focus the chart and
-  // use ←/→, Home, End) that replaces the chart's label and marks the point, and switches
-  // ranges in place by fetching the server-rendered section. Without the script the range
-  // links load the page and the hidden tables carry the values.
-
-  var SVG_NS = 'http://www.w3.org/2000/svg';
-
-  function pad2(n) { return n < 10 ? '0' + n : String(n); }
-  function ymdOf(t) {
-    var d = new Date(t * 1000);
-    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
-  }
-  function stampOf(t) {
-    var d = new Date(t * 1000);
-    return ymdOf(t) + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ' UTC';
-  }
-  function num(n) { return Number(n).toLocaleString('en-US'); }
-
-  // "2026-12-17 14:00 UTC · 212 players", "2026-12-13 · 1,284 people online (daily average) · 23 apps reporting".
-  function pointText(fig, p) {
-    var daily = fig.getAttribute('data-res') === 'daily';
-    var unit = p[1] === 1 ? fig.getAttribute('data-one') : fig.getAttribute('data-many');
-    var s = (daily ? ymdOf(p[0]) : stampOf(p[0])) + ' · ' + num(p[1]) + ' ' + unit + (daily ? ' (daily average)' : '');
-    var n = fig.getAttribute('data-n');
-    if (n && p.length > 2) s += ' · ' + num(p[2]) + ' ' + n;
-    return s;
-  }
-
-  function svgEl(name, attrs, parent) {
-    var e = document.createElementNS(SVG_NS, name);
-    Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
-    parent.appendChild(e);
-    return e;
-  }
-  function pctOf(f) { return (Math.min(1, Math.max(0, f)) * 100).toFixed(3) + '%'; }
-
-  // A filled label (D45): a nested <svg> placed in percent, a rect sized to its text.
-  function makeTag(parent) {
-    var g = svgEl('svg', { 'class': 'sc-ctag', overflow: 'visible', visibility: 'hidden' }, parent);
-    return { g: g, r: svgEl('rect', { y: '-8', height: '16' }, g), t: svgEl('text', { y: '4' }, g) };
-  }
-  // `side`: 'right' or 'left' of x (with a gap), or 'center'.
-  function placeTag(tag, text, x, y, side) {
-    tag.t.textContent = text;
-    var w = Math.ceil(tag.t.getComputedTextLength()) + 10;
-    var left = side === 'left' ? -w - 8 : side === 'center' ? -w / 2 : 8;
-    tag.g.setAttribute('x', x);
-    tag.g.setAttribute('y', y);
-    tag.r.setAttribute('x', String(left));
-    tag.r.setAttribute('width', String(w));
-    tag.t.setAttribute('x', String(left + 5));
-    tag.g.setAttribute('visibility', 'visible');
-  }
-
-  // Steps through `n` items with the keys; `show(i)` / `hide()` draw.
-  function chartKeys(fig, n, state, show, hide) {
-    fig.addEventListener('keydown', function (e) {
-      var next = null;
-      if (e.key === 'ArrowRight') next = state.cur < 0 ? n - 1 : state.cur + 1;
-      else if (e.key === 'ArrowLeft') next = state.cur < 0 ? n - 1 : state.cur - 1;
-      else if (e.key === 'Home') next = 0;
-      else if (e.key === 'End') next = n - 1;
-      else if (e.key === 'Escape' && state.cur >= 0) { e.preventDefault(); e.stopPropagation(); hide(); return; }
-      if (next === null) return;
-      e.preventDefault();
-      show(Math.max(0, Math.min(n - 1, next)), true);
-    });
-    fig.addEventListener('blur', hide);
-  }
-
-  function nearestIndex(items, frac) {
-    var best = 0;
-    for (var i = 1; i < items.length; i++) {
-      if (Math.abs(items[i].fx - frac) < Math.abs(items[best].fx - frac)) best = i;
-    }
-    return best;
-  }
-
-  // The crosshair (D45): dotted vertical and horizontal lines snapped to a real point, the
-  // time in a filled tag on the x axis, the value in a tag beside the point. Mouse: hover.
-  // Touch and pen: press and drag (the plot keeps vertical scrolling, touch-action: pan-y).
-  // Keyboard: focus the chart, ←/→, Home, End; Escape or leaving clears it.
-  function setupStock(fig) {
-    var raw = fig.getAttribute('data-pts');
-    var plot = fig.querySelector('.sc-plot');
-    var xax = fig.querySelector('.sc-x');
-    if (!raw || !plot || !xax) return;
-    var start = Number(fig.getAttribute('data-start'));
-    var span = Math.max(1, Number(fig.getAttribute('data-end')) - start);
-    var lo = Number(fig.getAttribute('data-lo'));
-    var hi = Number(fig.getAttribute('data-hi'));
-    var daily = fig.getAttribute('data-res') === 'daily';
-    var nLabel = fig.getAttribute('data-n');
-    // The uptime bucket each point falls in (D45 ribbon): `start,end,state` per bucket.
-    var UP_WORDS = { u: 'up', g: 'degraded', d: 'down', n: 'no data' };
-    var buckets = (fig.getAttribute('data-up') || '').split(';').filter(Boolean).map(function (s) {
-      var b = s.split(',');
-      return { a: Number(b[0]), z: Number(b[1]), w: UP_WORDS[b[2]] || '' };
-    });
-    var upAt = function (t) {
-      for (var i = 0; i < buckets.length; i++) {
-        if (t >= buckets[i].a && (t < buckets[i].z || i === buckets.length - 1)) return buckets[i].w;
-      }
-      return '';
-    };
-    var items = raw.split(';').map(function (s) {
-      var p = s.split(',').map(Number);
-      var up = buckets.length ? upAt(p[0]) : '';
-      return { fx: (p[0] - start) / span, fy: (hi - p[1]) / Math.max(1e-9, hi - lo), p: p, up: up,
-        text: pointText(fig, p) + (up ? ' · uptime: ' + up : '') };
-    });
-    fig.setAttribute('tabindex', '0');
-    var vline = svgEl('line', { 'class': 'sc-cross', y1: '0', y2: '100%', visibility: 'hidden' }, plot);
-    var hline = svgEl('line', { 'class': 'sc-cross', x1: '0', x2: '100%', visibility: 'hidden' }, plot);
-    var dot = svgEl('circle', { 'class': 'sc-cdot', r: '3', visibility: 'hidden' }, plot);
-    var vtag = makeTag(plot);
-    var ttag = makeTag(xax);
-    var state = { cur: -1 };
-    var dragging = false;
-    function show(i, speak) {
-      state.cur = i;
-      var it = items[i];
-      var x = pctOf(it.fx), y = pctOf(it.fy);
-      vline.setAttribute('x1', x); vline.setAttribute('x2', x);
-      hline.setAttribute('y1', y); hline.setAttribute('y2', y);
-      dot.setAttribute('cx', x); dot.setAttribute('cy', y);
-      [vline, hline, dot].forEach(function (e) { e.setAttribute('visibility', 'visible'); });
-      var value = num(it.p[1]) + (nLabel && it.p.length > 2 ? ' · ' + num(it.p[2]) + ' ' + nLabel : '') + (it.up ? ' · ' + it.up : '');
-      placeTag(vtag, value, x, y, it.fx > 0.6 ? 'left' : 'right');
-      var when = daily ? ymdOf(it.p[0]) : stampOf(it.p[0]).replace(' UTC', '');
-      placeTag(ttag, when, x, '9', it.fx < 0.12 ? 'right' : it.fx > 0.88 ? 'left' : 'center');
-      if (speak) announce.textContent = it.text;
-    }
-    function hide() {
-      state.cur = -1;
-      [vline, hline, dot, vtag.g, ttag.g].forEach(function (e) { e.setAttribute('visibility', 'hidden'); });
-    }
-    function at(e) {
-      var r = plot.getBoundingClientRect();
-      return nearestIndex(items, (e.clientX - r.left) / Math.max(1, r.width));
-    }
-    plot.addEventListener('pointerdown', function (e) {
-      if (e.pointerType === 'mouse') return;
-      dragging = true;
-      try { plot.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
-      show(at(e), false);
-    });
-    plot.addEventListener('pointermove', function (e) {
-      if (e.pointerType === 'mouse' || dragging) show(at(e), false);
-    });
-    ['pointerup', 'pointercancel'].forEach(function (t) {
-      plot.addEventListener(t, function () { if (dragging) { dragging = false; hide(); } });
-    });
-    plot.addEventListener('pointerleave', function (e) {
-      if (e.pointerType === 'mouse' && document.activeElement !== fig) hide();
-    });
-    chartKeys(fig, items.length, state, show, hide);
-  }
-
-  // The uptime ribbon: hover or the keys show a bucket's period and uptime in place of the
-  // header (each bucket has an invisible rect with its title).
-  function setupBars(fig) {
-    var label = fig.querySelector('.chart-label');
-    var svg = fig.querySelector('.sc-ribbon');
-    if (!label || !svg) return;
-    var items = Array.prototype.map.call(svg.querySelectorAll('rect.sc-hit'), function (r) {
-      var t = r.querySelector('title');
-      return { fx: (parseFloat(r.getAttribute('x')) + parseFloat(r.getAttribute('width')) / 2) / 100, text: t ? t.textContent : '' };
-    });
-    if (!items.length) return;
-    fig.setAttribute('tabindex', '0');
-    var idle = Array.prototype.map.call(label.childNodes, function (n) { return n.cloneNode(true); });
-    var mark = svgEl('line', { 'class': 'sc-cross', y1: '0', y2: '100%', visibility: 'hidden' }, svg);
-    var state = { cur: -1 };
-    function show(i, speak) {
-      state.cur = i;
-      var x = pctOf(items[i].fx);
-      mark.setAttribute('x1', x); mark.setAttribute('x2', x);
-      mark.setAttribute('visibility', 'visible');
-      label.textContent = items[i].text;
-      if (speak) announce.textContent = items[i].text;
-    }
-    function hide() {
-      state.cur = -1;
-      mark.setAttribute('visibility', 'hidden');
-      label.replaceChildren.apply(label, idle.map(function (n) { return n.cloneNode(true); }));
-    }
-    function at(e) {
-      var r = svg.getBoundingClientRect();
-      return nearestIndex(items, (e.clientX - r.left) / Math.max(1, r.width));
-    }
-    svg.addEventListener('pointermove', function (e) { show(at(e), false); });
-    svg.addEventListener('pointerleave', function () { if (document.activeElement !== fig) hide(); });
-    chartKeys(fig, items.length, state, show, hide);
-  }
-
-  function setupCharts(root) {
-    Array.prototype.forEach.call(root.querySelectorAll('figure[data-tip]'), function (fig) {
-      if (fig.getAttribute('data-ready')) return;
-      fig.setAttribute('data-ready', '1');
-      if (fig.getAttribute('data-tip') === 'stock') setupStock(fig); else setupBars(fig);
-    });
-  }
-  setupCharts(document);
-
-  // Range links: load the section for that range in place, keep the URL in step (so it can
-  // be shared and reloads show the same range), and keep focus on the chosen range.
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('.ranges a[data-range]');
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    var sec = a.closest('section.history');
-    var url = sec && sec.getAttribute('data-charts');
-    if (!url || !window.fetch) return;
-    e.preventDefault();
-    var range = a.getAttribute('data-range');
-    var href = a.getAttribute('href').split('#')[0];
-    sec.setAttribute('aria-busy', 'true');
-    fetch(url + '?range=' + encodeURIComponent(range), { cache: 'no-store' })
-      .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
-      .then(function (html) {
-        // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
-        var tpl = document.createElement('template');
-        tpl.innerHTML = html;
-        var fresh = tpl.content.querySelector('section.history');
-        if (!fresh) throw new Error('no history section');
-        sec.parentNode.replaceChild(fresh, sec);
-        setupCharts(fresh);
-        history.replaceState(null, '', href + location.hash);
-        var link = fresh.querySelector('.ranges a[data-range="' + range + '"]');
-        if (link) link.focus();
-        announce.textContent = 'Showing ' + a.textContent + ' of history';
-      })
-      .catch(function () { location.href = a.getAttribute('href'); });
-  });
-
   // ---- DOM ---------------------------------------------------------------------------
 
   var form = document.getElementById('controls');
@@ -612,25 +363,23 @@
     if (k && path !== '/') paths[k] = path;
   });
   var cats = Array.prototype.slice.call(document.querySelectorAll('.cat[data-kind]'));
-  var picksTab = document.querySelector('.tab[data-picks]');
-  var dir = document.querySelector('main.dir');
+  var startSection = document.querySelector('section.start');
+  var picks = Array.prototype.slice.call(document.querySelectorAll('.picks li[data-kind]'));
+  var newline = document.querySelector('.newline');
 
   var items = Array.prototype.map.call(list.children, function (el) {
     var r = rowFromData(el.dataset);
     r.el = el;
     return r;
   });
-  // The order on screen: the sort, and whether picks lead (D47).
-  var orderKey = function (p) { return p.sort + (p.picks ? '+picks' : ''); };
-  var currentOrder = orderKey(paramsFor(location.pathname, location.search, allowed, paths));
+  var currentSort = parseParams(location.search, allowed).sort;
 
   function formParams() {
     var p = {
       q: cleanQuery(search.value),
       multi: form.elements.multi.checked,
       dormant: form.elements.dormant.checked,
-      sort: form.elements.sort.value,
-      picks: form.elements.picks.value === '1'
+      sort: form.elements.sort.value
     };
     FIELDS.forEach(function (f) { p[f] = form.elements[f].value; });
     return p;
@@ -640,14 +389,11 @@
     var o = {};
     Object.keys(p).forEach(function (k) { o[k] = p[k]; });
     o[key] = value;
-    // A kind and the Picks tab are exclusive (D47).
-    if (key === 'kind') o.picks = false;
-    if (key === 'picks' && value) o.kind = '';
     return hrefFor(o, sorts[0], paths);
   }
 
-  // The heading, title and search placeholder for the kind (D40), and the picks' notes
-  // (D47). The server rendered all of them; this only shows and hides.
+  // The heading, title, search placeholder, Start here and New this week for the kind
+  // (D40). The server rendered all of them; this only shows and hides.
   function syncCategory(p) {
     var k = paths[p.kind] ? p.kind : '';
     cats.forEach(function (c) {
@@ -658,20 +404,25 @@
         search.setAttribute('placeholder', c.getAttribute('data-search'));
       }
     });
-    if (p.picks) dir.setAttribute('data-picks', '1'); else dir.removeAttribute('data-picks');
+    var shown = 0;
+    picks.forEach(function (li) {
+      var visible = !k || li.getAttribute('data-kind') === k;
+      li.hidden = !visible;
+      // Phones show only the first 4 picks shown.
+      if (visible && shown >= 4) li.setAttribute('data-extra', '1'); else li.removeAttribute('data-extra');
+      if (visible) shown++;
+    });
+    if (startSection) startSection.hidden = shown === 0;
+    if (newline) newline.hidden = !!k;
   }
 
   // Keep tabs, sort headers and the filter count in step with the state.
   function syncControls(p) {
     tabs.forEach(function (a) {
       var k = a.getAttribute('data-kind');
-      if (!p.picks && k === p.kind) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      if (k === p.kind) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
       a.setAttribute('href', withOverride(p, 'kind', k));
     });
-    if (picksTab) {
-      if (p.picks) picksTab.setAttribute('aria-current', 'true'); else picksTab.removeAttribute('aria-current');
-      picksTab.setAttribute('href', withOverride(p, 'picks', true));
-    }
     sortLinks.forEach(function (a) {
       var s = a.getAttribute('data-sort');
       var active = s === p.sort;
@@ -681,7 +432,7 @@
       a.setAttribute('href', withOverride(p, 'sort', s));
     });
     var n = (p.protocol ? 1 : 0) + (p.access ? 1 : 0) + (p.status ? 1 : 0) + (p.multi ? 1 : 0) + (p.dormant ? 1 : 0);
-    fcount.textContent = n ? ' ' + n : '';
+    fcount.textContent = n ? ' · ' + n : '';
   }
 
   // `push`: a kind tab was followed, so it gets its own history entry (D40); everything
@@ -690,14 +441,14 @@
     var p = formParams();
     var result = apply(items, p, sorts);
     var shown = 0;
-    if (orderKey(p) !== currentOrder) {
+    if (p.sort !== currentSort) {
       var frag = document.createDocumentFragment();
       result.forEach(function (x) {
         frag.appendChild(x.row.el);
         if (x.row.exp) frag.appendChild(x.row.exp); // an expansion travels with its row
       });
       list.appendChild(frag);
-      currentOrder = orderKey(p);
+      currentSort = p.sort;
     }
     result.forEach(function (x) {
       if (x.visible) shown++;
@@ -724,7 +475,6 @@
     form.elements.multi.checked = p.multi;
     form.elements.dormant.checked = p.dormant;
     form.elements.sort.value = p.sort;
-    form.elements.picks.value = p.picks ? '1' : '';
     update(false);
   }
   window.addEventListener('popstate', restore);
@@ -739,19 +489,9 @@
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
       form.elements.kind.value = a.getAttribute('data-kind');
-      form.elements.picks.value = '';
       update(true);
     });
   });
-  if (picksTab) {
-    picksTab.addEventListener('click', function (e) {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      e.preventDefault();
-      form.elements.kind.value = '';
-      form.elements.picks.value = '1';
-      update(true);
-    });
-  }
   sortLinks.forEach(function (a) {
     a.addEventListener('click', function (e) {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -763,9 +503,6 @@
 
   var hint = document.querySelector('.keyhint');
   if (hint) hint.hidden = false;
-  // The "/" key hint in the search box: shortcuts need JS and a keyboard.
-  var slash = document.querySelector('.slash');
-  if (slash && window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) slash.hidden = false;
 
   // ---- Status refresh (SPEC §12.8) -----------------------------------------------------
   // Every 60 s (and when the tab becomes visible) update status, players and uptime in
@@ -844,7 +581,6 @@
       .then(function (html) {
         // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
         cell.innerHTML = html;
-        setupCharts(cell);
         r.fetchedAt = Date.now();
       })
       .catch(function () {
@@ -906,149 +642,13 @@
   window.addEventListener('hashchange', openFromHash);
   openFromHash();
 
-  // ---- Text previews on hover (D46) ----------------------------------------------------
-  // Desktop only (a mouse that hovers). Rows with a preview carry data-tp (only the flag;
-  // previews are never in the list HTML). No delays: entering such a row opens the panel
-  // at once and starts loading its preview from /a/<slug>/preview (once per page). Until
-  // it arrives the panel is an empty 80x25 screen; the preview fills it in place (the same
-  // size, so nothing moves). Entering another row switches the panel at once; a row
-  // without a preview, leaving the list, Esc or scrolling closes it at once. Rows without
-  // a preview fetch nothing. The panel is fixed beside the row.
-
-  if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    // A terminal window (D47): a mono title bar with the row's connect command, then the
-    // screen. The bar's text is copied from the row, so it follows private connect.
-    var pop = document.createElement('div');
-    pop.className = 'tp-pop';
-    pop.hidden = true;
-    pop.setAttribute('aria-hidden', 'true');
-    var popBar = document.createElement('div');
-    popBar.className = 'tp-bar';
-    var popBody = document.createElement('div');
-    popBody.className = 'tp-body';
-    pop.appendChild(popBar);
-    pop.appendChild(popBody);
-    document.body.appendChild(pop);
-    var previews = {};    // slug -> fragment HTML, '' = none
-    var loading = {};     // slug -> true while its fetch runs
-    var failed = {};      // slug -> true if its last fetch failed (retried on the next hover)
-    var curRow = null;    // the row under the mouse
-    var hoverRow = null;  // the row whose preview is wanted (null after Esc or scroll)
-    var closePop = function () {
-      hoverRow = null;
-      pop.hidden = true;
-    };
-    var head = document.querySelector('.dir .head');
-    var placePop = function (row) {
-      var r = row.getBoundingClientRect();
-      var listBox = list.getBoundingClientRect();
-      var vw = document.documentElement.clientWidth;
-      // D47: sized to the preview's used cells (data-tp="62x14"), at least 40 columns.
-      var dims = (row.getAttribute('data-tp') || '').split('x');
-      var cols = Math.min(80, Math.max(40, +dims[0] || 80));
-      var rows = Math.min(25, Math.max(1, +dims[1] || 25));
-      pop.style.setProperty('--tp-cols', cols);
-      pop.style.setProperty('--tp-rows', rows);
-      // At 11 px, or smaller when the window can't fit the columns (0.6025 em per column).
-      var size = Math.max(6, Math.min(11, (Math.min(vw - 32, listBox.width) - 26) / (cols * 0.6025)));
-      pop.style.setProperty('--tp-size', size + 'px');
-      pop.style.left = '0px';
-      pop.style.top = '0px';
-      pop.style.visibility = 'hidden';
-      pop.hidden = false;
-      var w = pop.offsetWidth, h = pop.offsetHeight;
-      // Docked at the list's right edge; below the row, else above it, never under the
-      // sticky bars (desktop).
-      var minTop = Math.max(8, head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().bottom + 6 : 8);
-      var left = Math.max(16, Math.min(listBox.right - w, vw - 16 - w));
-      var top = r.bottom + 6;
-      if (top + h > window.innerHeight - 8) top = r.top - 6 - h;
-      if (top < minTop) top = Math.max(minTop, window.innerHeight - 8 - h);
-      pop.style.left = left + 'px';
-      pop.style.top = top + 'px';
-      pop.style.visibility = '';
-    };
-    // The empty screen shown until the preview arrives: the fragment's own structure, so
-    // it has exactly the same size.
-    var emptyScreen = function () {
-      var fig = document.createElement('figure');
-      fig.className = 'tpv';
-      var box = document.createElement('div');
-      box.className = 'tp-box';
-      var pre = document.createElement('pre');
-      pre.className = 'tp';
-      box.appendChild(pre);
-      fig.appendChild(box);
-      return fig;
-    };
-    // Show hoverRow's panel: its preview if loaded, else the empty screen, filled in when
-    // the preview arrives.
-    var tryShow = function () {
-      if (!hoverRow) return;
-      var slug = hoverRow.id, html = previews[slug];
-      if (html === '' || failed[slug]) {
-        // No preview (or it couldn't load): nothing to show.
-        pop.hidden = true;
-        return;
-      }
-      var filled = pop.getAttribute('data-filled') === '1';
-      if (pop.getAttribute('data-slug') !== slug || (html !== undefined && !filled)) {
-        if (html === undefined) {
-          popBody.textContent = '';
-          popBody.appendChild(emptyScreen());
-          pop.setAttribute('data-filled', '0');
-        } else {
-          // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
-          popBody.innerHTML = html;
-          pop.setAttribute('data-filled', '1');
-        }
-        var code = hoverRow.querySelector('.cmd code');
-        popBar.textContent = code ? code.textContent : '';
-        pop.setAttribute('data-slug', slug);
-      }
-      placePop(hoverRow);
-    };
-    var load = function (slug) {
-      if (slug in previews || loading[slug]) return;
-      loading[slug] = true;
-      delete failed[slug];
-      fetch('/a/' + encodeURIComponent(slug) + '/preview')
-        .then(function (res) {
-          // 200 = a preview, 204 = none (both kept); anything else (429, 5xx) isn't kept,
-          // so a later hover tries again.
-          if (res.status === 200) return res.text();
-          if (res.status === 204) return '';
-          throw new Error(res.status);
-        })
-        .then(function (html) { previews[slug] = html; })
-        .catch(function () { failed[slug] = true; })
-        .then(function () {
-          delete loading[slug];
-          if (hoverRow && hoverRow.id === slug) tryShow();
-        });
-    };
-    // mouseover finds a new row; mousemove also catches the first movement after a scroll
-    // (which forgets the row under the mouse). After Esc the row stays remembered, so the
-    // panel stays shut until the mouse reaches another row.
-    var onPointer = function (e) {
-      var row = (e.target.closest && e.target.closest('li.row')) || null;
-      if (row === curRow) return;
-      curRow = row;
-      hoverRow = row;
-      if (!row) { pop.hidden = true; return; }
-      if (row.hasAttribute('data-tp')) load(row.id);
-      else previews[row.id] = '';
-      tryShow();
-    };
-    list.addEventListener('mouseover', onPointer);
-    list.addEventListener('mousemove', onPointer);
-    list.addEventListener('mouseleave', function () {
-      curRow = null;
-      closePop();
+  // Start here / New this week: open the row in place when it's in the list.
+  Array.prototype.forEach.call(document.querySelectorAll('a.jump[data-slug]'), function (a) {
+    a.addEventListener('click', function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (openSlug(a.getAttribute('data-slug'), true)) e.preventDefault();
     });
-    window.addEventListener('scroll', function () { closePop(); curRow = null; }, { passive: true });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePop(); });
-  }
+  });
 
   // ---- Private connect: the toggle (SPEC §11) -----------------------------------------
   // Only the directory has the toggle; applying the setting happens on every page (above).

@@ -49,23 +49,8 @@ async fn category_pages_have_their_own_heading_title_and_canonical() {
             block.contains(&format!("<h1 class=\"cat-h1\">{h1}</h1>")),
             "{block}"
         );
-        // D47: one line of intro ending with the guide link, then the kind's stat strip.
-        assert!(block.contains("</span> <a href=\"/guides/"), "{block}");
-        let after = body
-            .split(&format!("<div class=\"cat\" data-kind=\"{kind}\""))
-            .nth(1)
-            .unwrap();
-        let section = &after[..after.find("<form").unwrap()];
-        let section = section.split("<div class=\"cat\"").next().unwrap();
-        assert!(
-            section.contains("<p class=\"strip\">")
-                && section.contains("<span class=\"l\">live</span>"),
-            "{path}: the kind's stat strip"
-        );
-        assert!(
-            !section.contains("id=\"live-n\""),
-            "only the home strip updates live"
-        );
+        assert!(block.contains("New to them? <a href=\"/guides/"), "{block}");
+        assert!(block.contains("<p class=\"cat-count\">"), "{block}");
         assert!(cat_block(&body, "").1, "home heading hidden on {path}");
         // Only that kind's rows are visible.
         let v = visible(&body);
@@ -91,8 +76,10 @@ async fn category_pages_have_their_own_heading_title_and_canonical() {
         );
         // JSON-LD: a CollectionPage, part of the Dataset.
         assert!(body.contains("\"@type\":\"CollectionPage\""), "{path}");
-        // No New / Start here sections on list pages (D47).
-        assert!(!body.contains("class=\"newline\"") && !body.contains("class=\"start\""));
+        // New this week is for the home page only.
+        if body.contains("class=\"newline\"") {
+            assert!(body.contains("<p class=\"newline\" hidden>"), "{path}");
+        }
     }
 }
 
@@ -101,12 +88,8 @@ async fn the_home_page_keeps_its_heading_and_tabs_link_to_categories() {
     let app = fake_app().await;
     let (_, body) = get(&app, "/", &[]).await;
     assert_eq!(canonical(&body), format!("{BASE}/"));
-    // D47: the home heading is the stat strip, with the old lede's sentence as the
-    // (visually hidden) H1.
-    let (home, hidden) = cat_block(&body, "");
-    assert!(!hidden, "{home}");
-    assert!(home.contains("<h1 class=\"sr\">Every live app you can ssh or telnet into.</h1>"));
-    assert!(home.contains("<p class=\"strip\">") && home.contains("id=\"live-n\""));
+    let (lede, hidden) = cat_block(&body, "");
+    assert!(!hidden && lede.contains("class=\"lede\""));
     for kind in ["mud", "bbs", "app", "pubnix"] {
         assert!(cat_block(&body, kind).1, "{kind} heading hidden on /");
     }

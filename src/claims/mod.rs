@@ -196,8 +196,6 @@ impl Checker {
             mssp: MetaTimeouts {
                 offer: Duration::from_secs(4),
                 data: Duration::from_secs(1),
-                // Claim checks never capture (D46); the field is unused here.
-                capture: crate::probe::mssp::CAPTURE_WINDOW,
             },
         }
     }

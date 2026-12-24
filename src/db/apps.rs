@@ -39,10 +39,6 @@ pub struct App {
     pub verify_started_at: Option<i64>,
     /// Set dormant by its owner (or the admin): a successful check doesn't revive it (M8).
     pub dormant_by_owner: bool,
-    /// The owner turned screen capture off (D46).
-    pub capture_opt_out: bool,
-    /// An admin hid the text preview (D46).
-    pub preview_hidden: bool,
 }
 
 impl App {

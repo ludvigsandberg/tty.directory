@@ -92,19 +92,6 @@ pub fn about(site: Site<'_>, config: &Config, live_count: usize) -> Markup {
                 "; every listing says when it was last checked, so quote status with that time. "
                 "AI tools can start at " a href="/llms.txt" { "/llms.txt" } "."
             }
-            p {
-                "History is data too, under the same licence: "
-                code { "/a/<slug>/history.json" } " for one listing (uptime per period and, where "
-                "the server reports them, player counts) and "
-                a href="/stats/history.json" { "/stats/history.json" }
-                " for the directory (people online and live apps). Add "
-                code { "?range=24h" } ", " code { "7d" } ", " code { "30d" } ", " code { "1y" }
-                " or " code { "all" } ". Each answer is cached for a minute."
-            }
-            p {
-                "Text previews (an app's first screen) are its operator's content, not ours: they "
-                "aren't under CC BY and aren't in the downloadable data."
-            }
             h2 #badges { "Status badges" }
             p {
                 "Every listing has a small status badge for READMEs and websites, at "
@@ -271,13 +258,6 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
                     "If your server offers MSSP (telnet option 70), we ask for it and store the "
                     "player count, name, codebase, genre, website and uptime it publishes."
                 }
-                li {
-                    strong { "First screen" } ", at most once a day, telnet and raw TCP apps. "
-                    "We keep the text your server sends in the first 4 seconds after we connect (on "
-                    "the MSSP connection for telnet apps). We never type, never log in and never "
-                    "answer a prompt: telnet gets only the usual option refusals, raw TCP apps get "
-                    "nothing at all. It becomes the listing's text preview."
-                }
                 li { "New listings get three liveness checks about two minutes apart before they appear." }
             }
 
@@ -293,11 +273,8 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
 
             h2 { "What is stored" }
             p {
-                "Each check's time, result and latency (kept 90 days, and summarised per day), the "
-                "MSSP values your server publishes, and the first screen as text: 80×25 characters "
-                "and their colours, with every other control code removed. Only the latest screen "
-                "is kept; it's shown on hover in the list, in the expanded row and on the app page, "
-                "and isn't part of the downloadable data. Nothing else from your server is stored."
+                "Each check's time, result and latency (kept 7 days, then summarised per day), and "
+                "the MSSP values your server publishes. Nothing else from your server is stored."
             }
 
             h2 #mssp { "Show live player counts" }
@@ -306,11 +283,9 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
             h2 { "Opting out" }
             p {
                 "Owners can claim their listing (\"Claim this listing\" on its page) and then turn "
-                "off MSSP probing or the first-screen capture in its owner settings (turning "
-                "capture off deletes the stored screen; liveness checks stay, since they are what "
-                "keeps the listing accurate), paste a preview of their own, or delete the listing. "
-                "If a captured screen shows something it shouldn't, such as who is online, contact "
-                (contact(config)) " and we'll hide it."
+                "off MSSP probing in its owner settings (liveness checks stay, since they are what "
+                "keeps the listing accurate), or delete the listing. You can also contact "
+                (contact(config)) "."
             }
         }
     };

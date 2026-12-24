@@ -5,7 +5,6 @@ use maud::{Markup, html};
 
 use crate::db::detail::Detail;
 use crate::domain::connect::{self, KEY_IDENTITY_NOTE, TLS_HINT};
-use crate::domain::history::AppHistory;
 use crate::domain::labels::{access_label, safe_url, short_url, tls_note_label, users_label};
 use crate::domain::text::{ago, rfc3339, span, thousands, utc_stamp};
 use crate::domain::{Kind, Protocol, State, Status};
@@ -125,19 +124,8 @@ fn like_box(slug: &str, lb: &LikeBox) -> Markup {
     }
 }
 
-/// The expanded content, for the inline fragment: compact 24-hour charts (§12.6, D45) and a
-/// quiet link to the app page's full history.
-pub fn expanded(d: &Detail, now: i64, like: &LikeBox, day: &AppHistory) -> Markup {
-    // D47: the list shows no taglines; the expanded row starts with it.
-    html! {
-        @if let Some(t) = &d.row.tagline { p.tagline.xtag { (t) } }
-        (expanded_with(d, now, like, chart::row_history(&d.row.slug, day)))
-    }
-}
-
-/// The expanded content with the given charts: the row's 24-hour charts, or the app page's
-/// history section with its range bar.
-fn expanded_with(d: &Detail, now: i64, like: &LikeBox, charts: Markup) -> Markup {
+/// The expanded content: shared by the inline fragment and the app page.
+pub fn expanded(d: &Detail, now: i64, like: &LikeBox) -> Markup {
     let r = &d.row;
     let website = d.homepage_url.clone().or_else(|| {
         d.meta
@@ -158,9 +146,10 @@ fn expanded_with(d: &Detail, now: i64, like: &LikeBox, charts: Markup) -> Markup
             }
             (status_line(d, now))
             (like_box(&r.slug, like))
-            (charts)
-            // D46: the text preview, when there is one.
-            @if let Some(p) = &d.preview { (crate::web::preview::block(p, now)) }
+            div.charts {
+                (chart::uptime_strip(&d.days, r.uptime30.is_none()))
+                @if let Some(s) = chart::sparkline(&d.samples, now) { (s) }
+            }
             @if let Some(desc) = &d.description {
                 div.desc {
                     @for para in desc.split("\n\n") { p { (para) } }
@@ -316,14 +305,8 @@ pub fn description(d: &Detail) -> String {
     }
 }
 
-/// `/a/<slug>`: the app's own page, with its history for one range (D44).
-pub fn page_for(
-    site: Site<'_>,
-    d: &Detail,
-    now: i64,
-    like: &LikeBox,
-    history: &AppHistory,
-) -> Markup {
+/// `/a/<slug>`: the app's own page.
+pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox) -> Markup {
     let r = &d.row;
     let c = connect::command(
         r.protocol,
@@ -358,7 +341,7 @@ pub fn page_for(
                 (copyable(&c.display, &c.copy, c.private.as_deref()))
                 @if r.uses_key_identity && r.protocol == Protocol::Ssh { span.kid title=(KEY_IDENTITY_NOTE) { "uses your SSH key" } }
             }
-            (expanded_with(d, now, like, chart::app_history(&r.slug, history)))
+            (expanded(d, now, like))
             // D42: the status badge, as served at /badge/<slug>.svg (this page is only
             // rendered for public listings, so the preview matches what others see).
             (crate::web::badge::section(site.base_url, &r.slug, Some(&crate::web::badge::for_row(Some(r)))))

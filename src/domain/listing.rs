@@ -49,10 +49,6 @@ pub struct ListingRow {
     pub genre: Option<String>,
     /// Shared live with other users (D32).
     pub multi_user: bool,
-    /// The used size (columns, rows) of the text preview shown, if any (D46, D47). Only this
-    /// reaches the list (as `data-tp="62x14"`), so the hover popup opens at once at its
-    /// final size; the preview itself is fetched on hover.
-    pub preview_size: Option<(u16, u16)>,
 }
 
 /// What "Start here" says about an app (D31): the curator's note, else the MSSP genre,
@@ -153,8 +149,7 @@ impl Sort {
         match self {
             Sort::Players => "players",
             Sort::Popular => "popular",
-            // D47: `?sort=added` (`newest` before it, still accepted).
-            Sort::Newest => "added",
+            Sort::Newest => "newest",
             Sort::Uptime => "uptime",
         }
     }
@@ -163,15 +158,12 @@ impl Sort {
         match self {
             Sort::Players => "Players online",
             Sort::Popular => "Popular",
-            Sort::Newest => "Added",
+            Sort::Newest => "Newest",
             Sort::Uptime => "Uptime",
         }
     }
 
     fn parse(s: &str) -> Option<Sort> {
-        if s == "newest" {
-            return Some(Sort::Newest);
-        }
         Sort::ALL.into_iter().find(|v| v.as_str() == s)
     }
 }
@@ -189,9 +181,6 @@ pub struct Query {
     pub multi: bool,
     pub dormant: bool,
     pub sort: Sort,
-    /// The "Picks" tab (D47): `?picks=1`, featured live apps in `featured_rank` order.
-    /// Exclusive with a kind: choosing one clears the other.
-    pub picks: bool,
 }
 
 impl Query {
@@ -209,13 +198,8 @@ impl Query {
                 "multi" => q.multi = v == "1",
                 "dormant" => q.dormant = v == "1",
                 "sort" => q.sort = Sort::parse(v).unwrap_or_default(),
-                "picks" => q.picks = v == "1",
                 _ => {}
             }
-        }
-        // A kind wins over Picks (they are tabs: only one can be chosen).
-        if q.kind.is_some() {
-            q.picks = false;
         }
         q
     }
@@ -236,7 +220,6 @@ impl Query {
             && self.access.is_none_or(|a| row.access == a)
             && self.status.is_none_or(|s| row.status == s)
             && (!self.multi || row.multi_user)
-            && (!self.picks || (row.state == State::Live && row.featured_rank.is_some()))
             && tokens.iter().all(|t| haystack.contains(t.as_str()))
     }
 
@@ -266,9 +249,6 @@ impl Query {
         }
         if self.sort != Sort::default() {
             parts.push(("sort", self.sort.as_str().into()));
-        }
-        if self.picks {
-            parts.push(("picks", "1".into()));
         }
         url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(parts)
@@ -373,17 +353,6 @@ fn interleave_ties(rows: &[ListingRow], idx: &mut [usize]) {
     }
 }
 
-/// Row indices for a query: the Picks tab (D47) puts featured apps first in
-/// `featured_rank` order (the rest, hidden, keep the sort's order); otherwise the sort.
-pub fn order_for(rows: &[ListingRow], q: &Query) -> Vec<usize> {
-    let mut idx = order(rows, q.sort);
-    if q.picks {
-        // Stable: non-picks keep their relative order behind the picks.
-        idx.sort_by_key(|&i| rows[i].featured_rank.unwrap_or(i64::MAX));
-    }
-    idx
-}
-
 /// `ranks[sort][row] = position of row under that sort` for all four sorts.
 pub fn ranks(rows: &[ListingRow]) -> [Vec<usize>; 4] {
     Sort::ALL.map(|s| {
@@ -481,16 +450,6 @@ impl Query {
     pub fn with_kind(&self, kind: Option<Kind>) -> Query {
         Query {
             kind,
-            picks: false,
-            ..self.clone()
-        }
-    }
-
-    /// The "Picks" tab (D47): no kind.
-    pub fn with_picks(&self) -> Query {
-        Query {
-            kind: None,
-            picks: true,
             ..self.clone()
         }
     }
@@ -582,7 +541,6 @@ pub(crate) mod tests {
             featured_note: None,
             genre: None,
             multi_user: true,
-            preview_size: None,
         }
     }
 
@@ -734,20 +692,6 @@ pub(crate) mod tests {
         );
         assert_eq!(q.to_query_string(), "multi=1");
         assert_eq!(q.hidden_filter_count(), 1);
-        // D47: Picks shows live featured apps only; a kind wins over it; `newest` = added.
-        let picks = Query::from_pairs([("picks", "1")]);
-        assert!(!picks.matches(&r, &h, &[]), "not featured");
-        r.featured_rank = Some(2);
-        assert!(picks.matches(&r, &h, &[]));
-        assert_eq!(picks.to_query_string(), "picks=1");
-        assert_eq!(picks.href(), "/?picks=1");
-        assert!(!Query::from_pairs([("picks", "1"), ("kind", "mud")]).picks);
-        assert!(!picks.with_kind(Some(Kind::Bbs)).picks);
-        assert_eq!(
-            Query::from_pairs([("sort", "newest")]).sort,
-            Query::from_pairs([("sort", "added")]).sort
-        );
-        r.featured_rank = None;
         r.multi_user = true;
         r.state = State::Dormant;
         let h = r.haystack();

@@ -61,7 +61,7 @@ async fn web_copy_has_the_new_tagline_and_no_multi_user_claims() {
     assert!(
         home.contains("<title>tty.directory: every live app you can ssh or telnet into</title>")
     );
-    assert!(home.contains("content=\"tty.directory: every live app you can ssh or telnet into. MUD, BBS, apps, pubnix. ssh tty.directory\""), "og:image:alt");
+    assert!(home.contains("content=\"tty.directory: every live app you can ssh or telnet into. ssh tty.directory\""), "og:image:alt");
     let (_, about) = get(&app, "/about", &[]).await;
     assert!(
         about.contains("towel.blinkenlights.nl"),
@@ -87,11 +87,7 @@ async fn multi_user_only_filter_and_users_line() {
     assert_eq!(visible(&all).len(), visible(&multi).len() + 1);
     // The checkbox is in the Filters panel, checked, and counted.
     assert!(multi.contains("<input type=\"checkbox\" name=\"multi\" value=\"1\" checked>"));
-    assert!(
-        multi.contains("<span class=\"fcount\" id=\"fcount\"> 1</span>")
-            || multi.contains("id=\"fcount\" class=\"fcount\"> 1</span>"),
-        "Filters count includes it"
-    );
+    assert!(multi.contains(" · 1</span>"), "Filters count includes it");
     assert!(all.contains("<input type=\"checkbox\" name=\"multi\" value=\"1\">"));
     // The row carries the flag for app.js; no visible marker in the list (your call).
     assert!(all.contains("data-slug=\"haiku\"") && all.contains("data-m=\"0\""));

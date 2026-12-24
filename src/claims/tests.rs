@@ -181,7 +181,6 @@ pub(crate) fn checker(dns: &Dns, roots: Option<rustls::RootCertStore>) -> Checke
     c.mssp = MetaTimeouts {
         offer: Duration::from_millis(800),
         data: Duration::from_millis(800),
-        capture: Duration::from_millis(800),
     };
     c
 }

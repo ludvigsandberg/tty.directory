@@ -61,20 +61,16 @@ enum Command {
         #[arg(long, default_value_t = 400)]
         age_days: i64,
     },
-    /// Write a consistent, integrity-checked, zstd-compressed copy of the database to DIR
-    /// (ttyd-YYYYMMDDTHHMMSSZ.sqlite.zst) and delete all but the newest KEEP copies. Safe
-    /// while the server runs.
+    /// Write a consistent, integrity-checked copy of the database to DIR
+    /// (ttyd-YYYYMMDDTHHMMSSZ.sqlite) and delete all but the newest KEEP copies. Safe while
+    /// the server runs.
     Backup {
         dir: PathBuf,
         #[arg(long, default_value_t = ttyd::backup::DEFAULT_KEEP)]
         keep: usize,
     },
-    /// Check a database file or a backup (compressed or not) with PRAGMA integrity_check.
-    /// A compressed backup is unpacked to a temporary file next to it, deleted afterwards.
+    /// Check a database file (e.g. a restored backup) with PRAGMA integrity_check.
     Check { file: PathBuf },
-    /// Unpack (or copy) a backup, compressed or not, to DEST and check it. DEST must not
-    /// exist. Then move it into place with the server stopped (README "Restore").
-    Restore { backup: PathBuf, dest: PathBuf },
     /// Probe every row of an import CSV once (liveness, plus MSSP for telnet), politely,
     /// through net_guard, and print a tab-separated report. Writes nothing.
     ProbeCsv {
@@ -250,10 +246,9 @@ async fn run() -> Result<ExitCode> {
             let pool = db::open(&config.db_path, OpenMode::Existing).await?;
             let out = ttyd::backup::run(&pool, &dir, keep, ttyd::domain::now()).await?;
             println!(
-                "backup written: {} ({} bytes, {} uncompressed, {} apps, integrity ok)",
+                "backup written: {} ({} bytes, {} apps, integrity ok)",
                 out.path.display(),
                 out.bytes,
-                out.raw_bytes,
                 out.apps
             );
             for p in &out.pruned {
@@ -270,16 +265,8 @@ async fn run() -> Result<ExitCode> {
             print!("{}", ttyd::probe::csv_check::render_tsv(&out));
         }
         Command::Check { file } => {
-            ttyd::backup::check_file(&file).await?;
+            ttyd::backup::integrity_check(&file).await?;
             println!("integrity ok: {}", file.display());
-        }
-        Command::Restore { backup, dest } => {
-            let apps = ttyd::backup::restore(&backup, &dest).await?;
-            println!(
-                "restored {} to {} ({apps} apps, integrity ok)",
-                backup.display(),
-                dest.display()
-            );
         }
         Command::Mssp { host, port, tls } => {
             use ttyd::probe::mssp::{self, MetaOutcome, MetaTimeouts};

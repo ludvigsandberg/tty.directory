@@ -145,40 +145,6 @@ pub fn ymd(unix: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// Unix seconds at the start of a `YYYY-MM-DD` UTC day; `None` if it isn't one.
-pub fn parse_ymd(s: &str) -> Option<i64> {
-    parse_rfc3339_utc(&format!("{s}T00:00:00Z")).filter(|t| ymd(*t) == s)
-}
-
-/// Start (unix seconds) of the UTC month containing `unix`.
-pub fn month_start(unix: i64) -> i64 {
-    let (y, m, ..) = civil(unix);
-    days_from_civil(y, m, 1) * 86400
-}
-
-/// Start of the UTC month `n` months after the one starting at or containing `unix`.
-pub fn add_months(unix: i64, n: i64) -> i64 {
-    let (y, m, ..) = civil(unix);
-    let k = y * 12 + (m - 1) + n;
-    days_from_civil(k.div_euclid(12), k.rem_euclid(12) + 1, 1) * 86400
-}
-
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/// A short UTC date for chart notes: `13 Dec 2026`.
-pub fn short_date(unix: i64) -> String {
-    let (y, m, d, ..) = civil(unix);
-    format!("{d} {} {y}", MONTHS[(m - 1) as usize])
-}
-
-/// A UTC month for chart labels: `Dec 2026`.
-pub fn month_year(unix: i64) -> String {
-    let (y, m, ..) = civil(unix);
-    format!("{} {y}", MONTHS[(m - 1) as usize])
-}
-
 /// One decimal, e.g. `99.4`. Values that would round to 100.0 but aren't 100 show `99.9`,
 /// so "100%" always means no failed checks.
 pub fn percent(p: f64) -> String {
@@ -261,22 +227,6 @@ mod tests {
         assert_eq!(ymd(951_782_400), "2000-02-29");
         assert_eq!(ymd(1_795_305_600), "2026-11-22");
         assert_eq!(ymd(-86400), "1969-12-31");
-    }
-
-    #[test]
-    fn calendar_helpers() {
-        // 2026-11-22 14:05:09 UTC
-        let t = 1_795_305_600 + 50_709;
-        assert_eq!(parse_ymd("2026-11-22"), Some(1_795_305_600));
-        assert_eq!(parse_ymd("2026-02-30"), None, "not a real day");
-        assert_eq!(parse_ymd("2026-11-22x"), None);
-        assert_eq!(ymd(month_start(t)), "2026-11-01");
-        assert_eq!(ymd(add_months(t, 1)), "2026-12-01");
-        assert_eq!(ymd(add_months(t, 2)), "2027-01-01");
-        assert_eq!(ymd(add_months(t, -11)), "2025-12-01");
-        assert_eq!(ymd(add_months(t, -23)), "2024-12-01");
-        assert_eq!(short_date(t), "22 Nov 2026");
-        assert_eq!(month_year(t), "Nov 2026");
     }
 
     #[test]

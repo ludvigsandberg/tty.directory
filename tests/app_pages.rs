@@ -62,8 +62,7 @@ async fn app_page_has_title_canonical_and_og() {
         "times are <time datetime>"
     );
     assert!(body.contains(" UTC\">checked "), "exact UTC time in title");
-    // D45: the uptime ribbon (`solo`, 8 px, when there's no players chart above it).
-    assert!(body.contains("<figure class=\"sc-up") && body.contains("<svg class=\"sc-ribbon\""));
+    assert!(body.contains("class=\"chart uptime\""));
     assert!(body.contains("<dt>Access</dt>"));
     // Private connect form is present for SSH.
     assert!(body.contains("data-private=\"ssh -o PubkeyAuthentication=no -o ForwardAgent=no -p 2222 pixelwar.example\""));
@@ -106,15 +105,15 @@ async fn fragment_is_just_the_expanded_content() {
     assert!(body.starts_with("<div class=\"xp\">"), "{}", &body[..60]);
     assert!(!body.contains("<html") && !body.contains("<head"));
     assert!(body.contains("1,284 online"));
-    // D45: the compact players chart.
     assert!(
-        body.contains("<figure class=\"sc players compact\""),
-        "MSSP apps get the players chart"
+        body.contains("class=\"chart players\""),
+        "MSSP apps get the sparkline"
     );
     let (_, ssh) = get(&app, "/a/pixelwar/fragment", &[]).await;
-    assert!(!ssh.contains("class=\"sc players"), "SSH apps never do");
-    // Uptime alone in the compact row: the 8 px ribbon.
-    assert!(ssh.contains("<figure class=\"sc-up compact solo\""));
+    assert!(
+        !ssh.contains("class=\"chart players\""),
+        "SSH apps never do"
+    );
     let (resp, _) = get(&app, "/a/nope/fragment", &[]).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 }
@@ -320,54 +319,30 @@ async fn atom_feed_is_well_formed_and_correct() {
 }
 
 #[tokio::test]
-async fn picks_tab_new_this_week_and_private_attrs_in_list() {
-    // D47: no Start here or New sections on list pages. Picks are a tab (featured live apps
-    // in rank order, with their notes); New this week is a number in the stat strip.
+async fn start_here_new_this_week_and_private_attrs_in_list() {
     let app = fake_app().await;
     let (_, body) = get(&app, "/", &[]).await;
-    assert!(!body.contains("class=\"start\"") && !body.contains("class=\"newline\""));
-    assert!(
-        body.contains("data-picks=\"1\" href=\"/?picks=1\"")
-            || body.contains("href=\"/?picks=1\" data-picks=\"1\"")
-    );
-    let mut picks: Vec<(i64, String)> = body
-        .split("<li class=\"row\" id=\"")
+    let start = between(&body, "<section class=\"start\"", "</section>");
+    let order: Vec<&str> = start
+        .split("data-slug=\"")
         .skip(1)
-        .filter_map(|r| {
-            let tag = &r[..r.find('>').unwrap()];
-            let rank = tag.split("data-pick=\"").nth(1)?;
-            let rank: i64 = rank[..rank.find('"').unwrap()].parse().unwrap();
-            Some((rank, r[..r.find('"').unwrap()].to_string()))
-        })
+        .map(|s| &s[..s.find('"').unwrap()])
         .collect();
-    picks.sort();
-    let expected = [
-        "aardwolf",
-        "pixelwar",
-        "sdf-public-access-unix-system",
-        "lambdamoo",
-        "vertrauen",
-    ];
     assert_eq!(
-        picks.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
-        expected
+        order,
+        [
+            "aardwolf",
+            "pixelwar",
+            "sdf-public-access-unix-system",
+            "lambdamoo",
+            "vertrauen"
+        ]
     );
-    // `?picks=1` shows exactly those, in rank order, with their notes shown.
-    let (_, page) = get(&app, "/?picks=1", &[]).await;
-    assert!(page.contains("<main class=\"dir\" aria-label=\"Apps\" data-picks=\"1\">"));
-    let shown: Vec<&str> = page
-        .split("<li class=\"row\" id=\"")
-        .skip(1)
-        .filter(|r| !r[..r.find('>').unwrap()].contains(" hidden"))
-        .map(|r| &r[..r.find('"').unwrap()])
-        .collect();
-    assert_eq!(shown, expected);
-    let aard = between(&page, "<li class=\"row\" id=\"aardwolf\"", "</li>");
-    assert!(aard.contains("<span class=\"note\">"), "{aard}");
-    // New this week: a number in the strip (imported apps never count, D11: the listing
-    // rule itself is tested in domain::listing).
+    let newline = between(&body, "<p class=\"newline\">", "</p>");
+    assert!(newline.matches("class=\"jump\"").count() <= 6);
     assert!(
-        body.contains("</span> <span class=\"l\">new<span class=\"lw\"> this week</span></span>")
+        !newline.contains("aardwolf"),
+        "imported apps are never new (D11)"
     );
     // SSH rows carry the private form; key-identity rows carry the note instead.
     assert!(body.contains("data-copy=\"ssh new@sdf.org\" data-private=\"ssh -o PubkeyAuthentication=no -o ForwardAgent=no new@sdf.org\""));

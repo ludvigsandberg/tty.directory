@@ -57,62 +57,6 @@ fn fingerprint(bytes: &[u8]) -> String {
     format!("{:016x}", h.finish())[..10].to_string()
 }
 
-/// CSS without its `/* … */` comments (outside quoted strings), and without the blank lines
-/// they leave. Everything else is kept byte for byte.
-fn strip_css_comments(css: &str) -> String {
-    let mut out = String::with_capacity(css.len());
-    let mut chars = css.chars().peekable();
-    let mut quote: Option<char> = None;
-    while let Some(c) = chars.next() {
-        match quote {
-            Some(q) => {
-                out.push(c);
-                if c == '\\' {
-                    if let Some(n) = chars.next() {
-                        out.push(n);
-                    }
-                } else if c == q {
-                    quote = None;
-                }
-            }
-            None if c == '/' && chars.peek() == Some(&'*') => {
-                chars.next();
-                let mut prev = '\0';
-                for n in chars.by_ref() {
-                    if prev == '*' && n == '/' {
-                        break;
-                    }
-                    prev = n;
-                }
-            }
-            None => {
-                if c == '"' || c == '\'' {
-                    quote = Some(c);
-                }
-                out.push(c);
-            }
-        }
-    }
-    out.lines()
-        .filter(|l| !l.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-        + "\n"
-}
-
-/// JS without its whole-line `//` comments and blank lines. Only safe because app.js has no
-/// multi-line strings (no template literals); a test keeps it that way.
-fn strip_js_comment_lines(js: &str) -> String {
-    js.lines()
-        .filter(|l| {
-            let t = l.trim_start();
-            !t.is_empty() && !t.starts_with("//")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        + "\n"
-}
-
 fn hashed_name(logical: &str, hash: &str) -> String {
     match logical.rsplit_once('.') {
         Some((stem, ext)) => format!("{stem}.{hash}.{ext}"),
@@ -140,19 +84,12 @@ impl Assets {
         let (css, other): (Vec<&Entry>, Vec<&Entry>) =
             MANIFEST.iter().partition(|(p, ..)| p.ends_with(".css"));
         for (logical, ct, bytes) in other {
-            // The script's whole-line comments aren't served either (D47).
-            let content: Cow<'static, [u8]> = if logical.ends_with(".js") {
-                Cow::Owned(strip_js_comment_lines(&String::from_utf8_lossy(bytes)).into_bytes())
-            } else {
-                Cow::Borrowed(*bytes)
-            };
-            let served = hashed_name(logical, &fingerprint(&content));
+            let served = hashed_name(logical, &fingerprint(bytes));
             urls.insert(logical, format!("/static/{served}"));
-            files.insert(served, (content, *ct));
+            files.insert(served, (Cow::Borrowed(*bytes), *ct));
         }
         for (logical, ct, bytes) in css {
-            // The stylesheet is hand-written and commented; the comments aren't served (D47).
-            let mut text = strip_css_comments(&String::from_utf8_lossy(bytes));
+            let mut text = String::from_utf8_lossy(bytes).into_owned();
             for (other_logical, url) in &urls {
                 text = text.replace(&format!("/static/{other_logical}"), url);
             }
@@ -228,44 +165,6 @@ mod tests {
         assert_eq!(a.get("app.js").unwrap().cache_control, NO_CACHE);
         assert!(a.get("../Cargo.toml").is_none());
         assert!(a.get("fonts/IBMPlex-OFL.txt").is_none());
-    }
-
-    #[test]
-    fn css_comments_are_not_served() {
-        let css =
-            "/* head */\na { b: \"/* kept */\"; } /* tail */\n\n.c::after { content: '*/'; }\n";
-        assert_eq!(
-            strip_css_comments(css),
-            "a { b: \"/* kept */\"; } \n.c::after { content: '*/'; }\n"
-        );
-        let a = Assets::embedded();
-        let url = a.url("app.css");
-        let served = a.get(url.trim_start_matches("/static/")).unwrap();
-        let text = String::from_utf8(served.bytes.into_owned()).unwrap();
-        assert!(!text.contains("/*") && text.contains(".tp .f0{--c:"));
-    }
-
-    #[test]
-    fn js_comment_lines_are_not_served_and_stripping_stays_safe() {
-        assert_eq!(
-            strip_js_comment_lines("// a\nvar x = 1; // kept\n\n  // b\nvar s = '//';\n"),
-            "var x = 1; // kept\nvar s = '//';\n"
-        );
-        // A backtick outside a comment line could start a multi-line template literal,
-        // whose lines might look like comments: keep app.js free of them.
-        let src = include_str!("../../static/app.js");
-        for (n, l) in src.lines().enumerate() {
-            assert!(
-                l.trim_start().starts_with("//") || !l.contains('`'),
-                "app.js:{}: template literal",
-                n + 1
-            );
-        }
-        let a = Assets::embedded();
-        let url = a.url("app.js");
-        let served = a.get(url.trim_start_matches("/static/")).unwrap();
-        let text = String::from_utf8(served.bytes.into_owned()).unwrap();
-        assert!(!text.lines().any(|l| l.trim_start().starts_with("//")));
     }
 
     #[test]

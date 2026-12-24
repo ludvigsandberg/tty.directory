@@ -22,8 +22,7 @@ async fn directory_renders_with_security_headers() {
         "HSTS is prod-only"
     );
     assert!(body.starts_with("<!DOCTYPE html>"));
-    // D47: the stat strip, with the online number (the fixture meets the D27 rule).
-    assert!(body.contains("id=\"online-n\"") && body.contains("<span class=\"l\">online</span>"));
+    assert!(body.contains("people online right now"));
     // All rows are present; dormant ones are hidden by default.
     let all = rows(&body);
     assert!(all.len() >= 40);
@@ -203,7 +202,7 @@ async fn one_live_count_tabs_and_sort_headers() {
     assert!(body.contains("data-search=\"Search 43 live apps\""));
     let ph = body.split("placeholder=\"").nth(1).unwrap();
     assert!(ph.starts_with("Search 7 live BBSes\""), "{}", &ph[..40]);
-    assert!(body.contains("id=\"live-n\">43</span> <span class=\"l\">live</span>"));
+    assert!(body.contains("<span id=\"live-n\">43</span> live apps."));
     // Kind tabs are links that keep the other state; the active one is marked. A kind with
     // a category page goes in the path (D40).
     assert!(body.contains("href=\"/bbs?dormant=1\" data-kind=\"bbs\" aria-current=\"true\""));
@@ -214,19 +213,15 @@ async fn one_live_count_tabs_and_sort_headers() {
     assert!(body.contains("<a class=\"sort\" href=\"/bbs?dormant=1\" data-sort=\"popular\" aria-current=\"true\"><span class=\"sr\">Sort by </span>Likes"));
     assert!(!body.contains("role=\"table\"") && !body.contains("role=\"row\""));
     // The default sort is first in data-sorts (app.js relies on that).
-    // `added` is the Newest sort's name since D47.
-    assert!(body.contains("data-sorts=\"popular players added uptime\""));
+    assert!(body.contains("data-sorts=\"popular players newest uptime\""));
     // The Filters disclosure shows how many hidden filters are active.
     let fcount = body.split("id=\"fcount\"").nth(1).unwrap();
-    assert!(fcount.starts_with("> 1</span>"), "{}", &fcount[..40]);
-    // Header: the ssh chip (telnet is explained on /about/connect, linked in the footer)
-    // and the nav.
-    assert!(body.contains("<span class=\"chip\"><span class=\"prompt\" aria-hidden=\"true\">$</span><span class=\"cmd\" data-copy=\"ssh tty.directory\""));
-    assert!(!body.contains("data-copy=\"telnet tty.directory\""));
+    assert!(fcount.starts_with("> · 1</span>"), "{}", &fcount[..40]);
+    // Terminal line and header nav.
+    assert!(body.contains("data-copy=\"ssh tty.directory\""));
+    assert!(body.contains("data-copy=\"telnet tty.directory\""));
     assert!(body.contains("href=\"/about/connect\""));
     assert!(body.contains("href=\"/random\">Random</a>"));
-    // Added is a sort link in the Filters panel.
-    assert!(body.contains("data-sort=\"added\">Added"));
 }
 
 #[tokio::test]
@@ -297,12 +292,11 @@ async fn empty_db_renders() {
     assert!(rows(&body).is_empty());
     // D27: without enough player data, the line shows live/up counts instead.
     assert!(
-        body.contains("id=\"live-n\">0</span> <span class=\"l\">live</span>")
-            && body.contains("id=\"up-n\">0</span> <span class=\"l\">up</span>"),
+        body.contains(">0</span> live apps · <span id=\"up-n\">0</span> up right now."),
         "counts form expected"
     );
     assert!(
-        !body.contains("id=\"online-n\"") && !body.contains(">online</span>"),
+        !body.contains("people online"),
         "no online clause without player data"
     );
     assert!(!tag_with_id(&body, "empty").contains(" hidden"));

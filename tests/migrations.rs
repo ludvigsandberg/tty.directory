@@ -134,17 +134,14 @@ async fn migration_0008_keeps_every_row_and_renames_the_kind() {
             .await
             .is_err()
     );
-    // The snapshot is the old database, checked. It is named after the newest migration it
-    // was taken for (0008 and everything after it were pending).
-    let newest = db::MIGRATOR.iter().map(|m| m.version).max().unwrap();
-    assert!(newest >= 8);
+    // The snapshot is the old database, checked.
     assert!(
         backup
             .file_name()
             .unwrap()
             .to_str()
             .unwrap()
-            .starts_with(&format!("pre-migrate-{newest}-20270115T080000Z"))
+            .starts_with("pre-migrate-8-20270115T080000Z")
     );
     ttyd::backup::integrity_check(&backup).await.unwrap();
     let old = db::open(&backup, OpenMode::ReadOnly).await.unwrap();

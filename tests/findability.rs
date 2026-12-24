@@ -128,9 +128,7 @@ async fn privacy_page_says_what_and_how_long() {
         "ttyd_session",
         "ttyd_oauth",
         "Login sessions: 30 days.",
-        // D44: the history retention, matching db::probe::retention.
-        "Individual checks: 90 days.",
-        "player counts and status changes: as long as the listing exists",
+        "Individual checks: 7 days.",
         "Backups: at most 30 days.",
         "within 30 days",
         "Delete account",
@@ -421,21 +419,10 @@ async fn uptime_needs_24_hours_of_checks() {
     assert!(by["young"]["uptime_30d_percent"].is_null());
     assert!(by["old"]["uptime_30d_percent"].is_number());
 
-    // The app page opens on 24 hours (D44); the uptime header reads "Uptime · 24h 99.3%"
-    // (D45). The 30-day view, the expanded row and the default range keep the same rule.
-    let collecting =
-        |r: &str| format!("Uptime · {r} <span class=\"sc-pct\">collecting data</span>");
-    let shown = |r: &str| format!("Uptime · {r} <span class=\"sc-pct\">");
-    let (_, page) = get(&app, "/a/young?range=30d", &[]).await;
-    assert!(page.contains(&collecting("30d")), "{page}");
     let (_, page) = get(&app, "/a/young", &[]).await;
-    assert!(page.contains(&collecting("24h")), "{page}");
-    let (_, frag) = get(&app, "/a/young/fragment", &[]).await;
-    assert!(frag.contains(&collecting("24h")), "{frag}");
-    let (_, page) = get(&app, "/a/old?range=30d", &[]).await;
-    assert!(page.contains(&shown("30d")) && !page.contains(&collecting("30d")));
+    assert!(page.contains("Collecting data · 30 days"), "{page}");
     let (_, page) = get(&app, "/a/old", &[]).await;
-    assert!(page.contains(&shown("24h")) && !page.contains(&collecting("24h")));
+    assert!(page.contains("% uptime · 30 days"));
 }
 
 #[tokio::test]
@@ -463,25 +450,13 @@ async fn restored_backup_serves() {
         .unwrap();
     db::migrate(&pool).await.unwrap();
     insert(&pool, "survivor", "Survivor", "live", "s.example").await;
-    let out = ttyd::backup::run(
-        &pool,
-        &live.path().join("backups"),
-        ttyd::backup::DEFAULT_KEEP,
-        1_800_000_000,
-    )
-    .await
-    .unwrap();
-    // D44: nightly copies are zstd-compressed; `ttyd check` reads them as they are and
-    // `ttyd restore` unpacks and checks.
-    // write-lint: out.path is in live/backups (the tempdir above); its check file goes there.
-    ttyd::backup::check_file(&out.path).await.unwrap();
+    let out = ttyd::backup::run(&pool, &live.path().join("backups"), 14, 1_800_000_000)
+        .await
+        .unwrap();
 
     let scratch = tempfile::tempdir().unwrap();
     let restored = scratch.path().join("ttyd.sqlite");
-    assert_eq!(
-        ttyd::backup::restore(&out.path, &restored).await.unwrap(),
-        1
-    );
+    std::fs::copy(&out.path, &restored).unwrap();
     ttyd::backup::integrity_check(&restored).await.unwrap();
     let rpool = db::open(&restored, OpenMode::Create).await.unwrap();
     db::migrate(&rpool).await.unwrap(); // what `serve` does on start: a no-op here

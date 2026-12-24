@@ -42,63 +42,7 @@ const QUERIES: &[&str] = &[
     "multi=1&q=haiku", // the single-user fixture app: hidden on both sides
     "multi=0&q=haiku",
     "multi=yes", // only "1" turns it on, on both sides
-    // D47: the Picks tab and the Added sort (`newest` is its old name).
-    "picks=1",
-    "picks=1&sort=uptime",
-    "picks=1&q=mud",
-    "picks=1&kind=bbs", // a kind wins over Picks, on both sides
-    "picks=yes",
-    "sort=added",
 ];
-
-#[tokio::test]
-async fn the_served_script_still_parses() {
-    // D47: the served app.js has its comment lines stripped; it must still be valid JS.
-    if std::env::var("TTYD_SKIP_NODE_TESTS").is_ok_and(|v| v == "1") {
-        eprintln!("skipped: TTYD_SKIP_NODE_TESTS=1");
-        return;
-    }
-    assert!(
-        node_available(),
-        "Node is required (or set TTYD_SKIP_NODE_TESTS=1)"
-    );
-    let app = fake_app().await;
-    let (_, page) = get(&app, "/", &[]).await;
-    let url = page
-        .split("<script src=\"")
-        .nth(1)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap()
-        .to_string();
-    let (_, js) = get(&app, &url, &[]).await;
-    assert!(
-        !js.lines().any(|l| l.trim_start().starts_with("//")),
-        "served with comments"
-    );
-    let mut child = Command::new("node")
-        .args(["-e", "new Function(require('fs').readFileSync(0, 'utf8'))"])
-        .stdin(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    {
-        use std::io::Write;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(js.as_bytes())
-            .unwrap();
-    }
-    let out = child.wait_with_output().unwrap();
-    assert!(
-        out.status.success(),
-        "served app.js doesn't parse: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
 
 fn node_available() -> bool {
     Command::new("node")
@@ -184,13 +128,7 @@ async fn client_matches_server_for_every_query() {
     // `kind=mud&kind=bbs` is a bare `bbs` (last value wins), so it redirects too.
     assert_eq!(
         redirected,
-        // `picks=1&kind=bbs` too: a kind wins over Picks (D47).
-        [
-            "kind=bbs",
-            "kind=mud&kind=bbs",
-            "kind=app",
-            "picks=1&kind=bbs"
-        ],
+        ["kind=bbs", "kind=mud&kind=bbs", "kind=app"],
         "bare kinds redirect"
     );
     // Guard against a vacuous pass: only the deliberate no-match queries may be empty.
@@ -215,8 +153,7 @@ fn link_hrefs(page: &str) -> Vec<String> {
 }
 
 fn active_tab_href(page: &str) -> String {
-    // Kind tabs (`tab`) and the Picks tab (`tab tab-picks`, D47).
-    page.split("<a class=\"tab")
+    page.split("<a class=\"tab\"")
         .skip(1)
         .map(|c| &c[..c.find('>').unwrap()])
         .find(|t| t.contains("aria-current=\"true\""))

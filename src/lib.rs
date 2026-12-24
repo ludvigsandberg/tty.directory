@@ -10,7 +10,6 @@ pub mod import;
 pub mod indexnow;
 pub mod metrics;
 pub mod net_guard;
-pub mod preview;
 pub mod probe;
 pub mod sanitize;
 pub mod scheduler;
