@@ -4,6 +4,8 @@
 /.env
 /data
 /screenshots/
+# Local Claude Code settings (and their temp files): never committed.
+/.claude/settings.local.json*
 # Deploy secrets and state (templates are *.example).
 /deploy/*.env
 /deploy/data/
