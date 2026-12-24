@@ -676,7 +676,6 @@ kbd {
 .tp-pop .tpv { margin: 0; container-type: normal; }
 .tp-pop .tp { font-size: var(--tp-size, 11px); }
 @media (hover: none) { .tp-pop { display: none; } }
-.greetings .mylist a[aria-current="true"] { font-weight: 500; }
 
 /* ---------- Footer & plain pages ------------------------------------------ */
 

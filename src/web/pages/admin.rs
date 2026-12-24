@@ -262,7 +262,7 @@ pub fn app_page(
                 @if app.preview_hidden {
                     form method="post" action={ (base) "/show_preview" } {
                         (csrf)
-                        p { "Hidden: no greeting or greeting history is shown (both are kept). " button.linkbtn.underline type="submit" { "Show it again" } }
+                        p { "Hidden: no greeting is shown (the stored ones are kept). " button.linkbtn.underline type="submit" { "Show it again" } }
                     }
                 } @else {
                     form method="post" action={ (base) "/hide_preview" } {

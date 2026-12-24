@@ -75,10 +75,10 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                         "kept as long as the listing exists, deleted with it."
                     }
                     li {
-                        "A listing's greeting (its first screen, captured at most once a day, as text) and its greeting "
-                        "history (every distinct greeting, with when it was first and last seen): as long as the listing "
-                        "exists. A greeting can show names, such as who is online; owners can turn capture off, which "
-                        "deletes the history, and we hide a greeting on request ("
+                        "A listing's greetings (its first screen, captured at most once a day, as text; every distinct "
+                        "one, up to " (crate::db::greeting::MAX_VERSIONS) ", with when it was first and last seen): as long "
+                        "as the listing exists. A greeting can show names, such as who is online; owners can turn capture "
+                        "off, which deletes them all, and we hide a greeting on request ("
                         a href="/about/crawler" { "the crawler" } ")."
                     }
                     li { "Admin and ownership records: 1 year. They name the login involved, so they stay readable." }

@@ -99,18 +99,21 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
    - The `/a/<slug>/chart?range=` endpoint, `?range=` on the app page, and the in-place swap and hover readout in `app.js`.
 3. **Greeting previews (D46):**
    - Capture in the meta probe (`probe_with_capture`, 4 s, 64 KB, nothing sent but telnet refusals; nothing at all for tcp).
-   - `preview.rs` (80×25 screen, colours, CP437, `to_ansi`, `fingerprint`), `db/preview.rs` (latest capture, opt-out, hide), `web/preview.rs` (block, history, `/previews.json`).
+   - `preview.rs` (80×25 screen, colours, CP437, `to_ansi`, `fingerprint`), `db/preview.rs` (latest capture, opt-out, hide, what a page shows), `web/preview.rs` (block, `/previews.json`).
    - The popup in `app.js` (prefetched once, instant, keyboard focus, Esc/blur/scroll).
    - Owner on/off in the owner settings and admin hide/show, both audited.
    - `/about`, `/about/crawler` and `/privacy` text.
-4. **Greeting history (D47):** `db/greeting.rs`: fingerprint without numbers, two-capture debounce, rotation with hysteresis (more than 5 of 10 in, at most 2 of 10 out), 50-version cap, zstd content, "Greeting history" on the app page with `?greeting=<id>` links.
+4. **Greeting versions (D47), simplified at your request before release (2026-12-24):**
+   - Only `greeting_versions` (`db/greeting.rs`): the fingerprint ignores numbers; a match updates `last_seen`, `times_seen` and the content; a new fingerprint is stored at once, up to 50 per app; past the cap, matches still update and nothing new is stored. Content is zstd-compressed ANSI.
+   - No public history UI. A dormant listing's page and expanded row show its most recently seen version, captioned "Greeting · last seen 2026-12-05" (`db::preview::for_page`).
+   - Removed, not kept unused: `greeting_changes`, `greeting_state`, the two-capture debounce, rotation detection, the "Greeting history" list, `?greeting=`, its CSS, the fixture history and their tests. Migration 0010 was edited in place (it was never deployed).
 5. Also:
    - Permissions-Policy without `interest-cohort` / `browsing-topics` (browsers log errors for them).
    - The chart's hidden table sits in a `div.sr` (a table can't shrink to 1 px, so it widened phones).
    - `.spark-row` wraps on narrow screens.
 
 ### Verified
-- `cargo fmt`, `cargo clippy --all-targets -D warnings` and `cargo test` all pass: 280 unit, 134 integration.
+- `cargo fmt`, `cargo clippy --all-targets -D warnings` and `cargo test` all pass: 279 unit, 133 integration.
 - Tests you asked for:
   - daily rows survive pruning;
   - the rebuild is idempotent and never shrinks a finished day;
@@ -120,35 +123,37 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
   - empty ranges are hidden;
   - the no-JS range links;
   - fingerprints ignore digit-only changes;
-  - debounce;
   - failed, empty and truncated captures are ignored;
-  - rotation and the 50 cap;
+  - the 50-version cap (and matches past it still update `last_seen`);
+  - a dead (dormant) listing shows its last stored greeting, dated, and honours hide and opt-out;
   - opt-out deletes and hide keeps;
   - previews are not in the list HTML and are fetched once;
   - the privacy text matches the constants.
 - Also: the chart query uses indexes only (`EXPLAIN QUERY PLAN`).
-- `scripts/browser_check.mjs` on the fake-data server: all 613 checks pass (twice in a row) at 320–1280 px, light and dark. New checks:
+- `scripts/browser_check.mjs` on the fake-data server: all 616 checks pass at 320–1280 px, light and dark. New checks:
   - the no-JS 7d chart;
   - the in-place 30d swap with the URL and focus following;
   - the hover readout and its restore;
   - the popup shows at once (opacity 1, transition 0 s) with the `?` list's surface;
   - no request on hover;
   - Esc, focus and blur;
-  - the history links and the selected version.
-- Screenshots looked at: `1280-greeting-popup.png`, `1280-greeting-history.png`, `1280-history-chart.png`.
+  - no greeting history anywhere; the dormant fixture (Old Gods MUSH) shows "Greeting · last seen <date>" at 375 and 1280 without overflow.
+- Screenshots looked at: `1280-greeting-popup.png`, `1280-greeting-dormant.png`, `1280-history-chart.png`.
 
 ### Assumptions
-- An admin hide doesn't stop capture (the history keeps building, so a later "show" is current).
+- An admin hide doesn't stop capture (versions keep being stored, so a later "show" is current).
 - "Truncated" means the 64 KB cap was reached. A capture that is merely cut off by the 4 s window counts as the screen.
-- A greeting's first version needs two captures (two days) before it shows in the history. The latest-screen preview shows after the first.
+- "Permanently down" means the `dormant` state (§5: down for more than 14 days, or set dormant by the owner). Before that, a down app shows its latest capture as before. If it comes back, it is live again and shows the latest capture.
+- The dormant page shows the version with the latest `last_seen`. With the cap reached, that can be older than the last screen actually captured (which wasn't stored).
 - The backfilled day of migration 0009 can be partial (the raw rows only reach back 48 hours in 0.1.0). Later rebuilds only ever add to it.
 - The stored ANSI round-trips to the same screen, except bold reverse video on one of the 8 basic colours, which comes back one shade brighter.
-- The greeting panel keeps the terminal's own colours (`--tp-bg`/`--tp-fg` and the 256-colour palette from the reverted work). That is the app's content, not site styling. Everything around it (caption, popup surface, history list) uses existing components.
+- The greeting panel keeps the terminal's own colours (`--tp-bg`/`--tp-fg` and the 256-colour palette from the reverted work). That is the app's content, not site styling. Everything around it (caption, popup surface) uses existing components.
 - `/previews.json` over its limit (600/IP/hour) is a plain 429. The list then just shows no popups.
 
 ### Not built (said plainly)
 - Owner-pasted previews (backlog item 2) and the greeting in the terminal details view.
 - The popup is desktop-only (hover-capable pointer). Phones see the greeting in the expanded row.
+- Dev fixture only: the fake-data chart rows don't follow the fixture's status, so a dormant fixture app's 24h chart reads 100% uptime. Real data has no such problem.
 
 ### Expected storage at 500 apps
 - **`daily_uptime`:** about 500 × 365 = 183k rows a year, about 8–9 MB a year.
@@ -156,8 +161,8 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
 - **Greetings:** about 300 of 500 apps are telnet or tcp.
   - Measured: the fixture screens are 386–886 bytes as ANSI and 194–379 bytes compressed. Real banners with ANSI art run maybe 1–4 KB, so about 0.3–1.5 KB compressed.
   - A stable app gains a few versions a year: 300 × 3 × about 1 KB ≈ 1 MB a year.
-  - A rotating app is capped at 50 × 1.5 KB ≈ 75 KB once; 20 rotating apps ≈ 1.5 MB in total.
-  - `app_previews` and `greeting_state` stay at about 1–2 MB (one row per app).
+  - A rotating banner fills its 50 at once (every variant is a version now): 50 × 1.5 KB ≈ 75 KB per app, then stops growing; 20 rotating apps ≈ 1.5 MB in total.
+  - `app_previews` stays at about 1 MB (one row per app).
 - **Total:** roughly 12–15 MB in the first year, then about 10–12 MB a year, mostly `daily_uptime`. The raw tables stay flat (7 days).
 
 ### Deploy steps (0.1.0 → 0.3.0)
@@ -172,16 +177,16 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
    - An app page shows the chart with 24h; 7d appears once there is more than a day of data.
    - `/privacy` shows "7 days".
    - After about a day, `SELECT COUNT(*) FROM app_previews` is above 0 and a telnet MUD's row shows the popup.
-   - After two days, `greeting_versions` has rows.
+   - `greeting_versions` has rows after the first captures, too (no waiting period).
 5. **Local dev database:** `./data/ttyd.sqlite` may have the reverted 0.2.0's migrations 9–11 applied, which won't match. Delete it and run `cargo run -- init` (or `migrate`) and `import` again.
 
 ## Spec changes log
 
 - **2026-12-24, 0.3.0:**
   - §4: `daily_uptime` forever, `players_daily`, the rebuild rules, `player_samples` 7 days, the greeting tables and columns, and the deletes list.
-  - §6.1: the hourly line. §6.4: crawler mention. §6.5 (new): greeting capture and history.
-  - §12.1: the chart, greeting and `/previews.json` routes.
-  - §12.6: item 2 (history chart), item 3 (greeting preview), "Greeting history" on the app page.
+  - §6.1: the hourly line. §6.4: crawler mention. §6.5 (new): greeting capture and stored versions (simplified the same day: no change log, debounce, rotation detection or history UI; a dormant listing shows its last one).
+  - §12.1: the chart and `/previews.json` routes.
+  - §12.6: item 2 (history chart), item 3 (greeting preview, and a dormant listing's last stored greeting).
   - §12.8: the greeting popup.
   - §14.1: greetings as a sanitize source. §14.3: the previews bucket. §15: the crawler and retention lines. §16: admin greeting hide.
   - Backlog: Text previews status. §22: D44–D47.

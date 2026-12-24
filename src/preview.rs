@@ -1,6 +1,6 @@
 //! Greeting previews (D46): what an app's first screen looks like, as text.
 //!
-//! Bytes (a capture, or a greeting-history version, 0.3.0) are decoded (UTF-8, or CP437 when
+//! Bytes (a capture, or a stored greeting version, 0.3.0) are decoded (UTF-8, or CP437 when
 //! they aren't UTF-8), then interpreted onto an 80×25 grid the way a terminal would draw
 //! them, with a safe subset only:
 //!
@@ -13,7 +13,7 @@
 //!   OSC, DCS, APC, PM and SOS strings, charset selection, C0/C1 controls.
 //!
 //! What's stored is only rows of `(fg, bg, flags, text)` spans as JSON, at most
-//! [`MAX_BODY`] bytes, and for the greeting history the same cells re-emitted as ANSI
+//! [`MAX_BODY`] bytes, and for the stored greeting versions the same cells re-emitted as ANSI
 //! ([`Preview::to_ansi`]). Nothing from the source bytes can reach a page or a terminal
 //! except the characters `screen_char` allows, and HTML is escaped by the templates.
 
@@ -487,7 +487,7 @@ impl Preview {
         (!p.rows.is_empty()).then_some(p)
     }
 
-    /// The screen as ANSI text (0.3.0, the greeting history's stored content): each run of
+    /// The screen as ANSI text (0.3.0, a greeting version's stored content): each run of
     /// cells as one SGR (256-colour codes) plus its text, rows joined by CR LF. Re-emitted
     /// from the sanitized cells, so nothing the server sent survives except what the screen
     /// shows. Parsing it back gives the same screen (except bold reverse video on one of
@@ -517,7 +517,7 @@ impl Preview {
         out
     }
 
-    /// The greeting history's fingerprint (0.3.0): SHA-256 of the cells and colours with
+    /// A greeting version's fingerprint (0.3.0): SHA-256 of the cells and colours with
     /// every run of digits replaced by `#`, so live player counts, uptime counters, clocks
     /// and dates don't make a new version. A number's own separators belong to it ("1,284",
     /// "3.2", "12:05" are each one `#`), and a run of spaces counts as one (a number that
@@ -871,7 +871,7 @@ mod tests {
 
     #[test]
     fn ansi_round_trips_to_the_same_screen() {
-        // What the greeting history stores parses back to exactly the screen captured.
+        // What a stored greeting version holds parses back to exactly the screen captured.
         for raw in [
             "\x1b[1;36m  BIG\x1b[0m \x1b[33mtext\x1b[0m\r\n\x1b[44m  \x1b[0m\r\n\r\nend",
             "\x1b[2J\x1b[5;10H\x1b[38;5;208morange\x1b[48;2;10;200;60m  \x1b[0m",

@@ -133,8 +133,8 @@ async fn privacy_page_says_what_and_how_long() {
         "kept as long as the listing exists, deleted with it.",
         // 0.3.0: the greeting and its history (db::preview, db::greeting).
         "captured at most once a day",
-        "history (every distinct greeting, with when it was first and last seen): as long as the listing exists.",
-        "owners can turn capture off, which deletes the history",
+        "one, up to 50, with when it was first and last seen): as long as the listing exists.",
+        "owners can turn capture off, which deletes them all",
         "Backups: at most 30 days.",
         "within 30 days",
         "Delete account",
@@ -152,6 +152,11 @@ async fn privacy_page_says_what_and_how_long() {
         ttyd::db::preview::CAPTURE_EVERY_SECS,
         86400,
         "the privacy page's \"at most once a day\" is the code's"
+    );
+    assert_eq!(
+        ttyd::db::greeting::MAX_VERSIONS,
+        50,
+        "the privacy page's \"up to 50\" is the code's"
     );
     assert!(!body.contains("400 days") && !body.contains("48 hours"));
     assert!(body.contains("<link rel=\"canonical\" href=\"http://localhost:8080/privacy\">"));

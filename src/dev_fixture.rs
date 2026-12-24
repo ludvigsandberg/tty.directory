@@ -333,43 +333,19 @@ pub fn preview(slug: &str, now: i64) -> Option<crate::db::preview::Shown> {
     Some(crate::db::preview::Shown {
         preview: Preview::from_bytes(&bytes)?,
         updated_at: now - 5 * 3600,
+        dormant: false,
     })
 }
 
-/// A fixture app's greeting history (0.3.0): three versions for Glasswater Shores (the
-/// banner changed twice), one for the other two apps with a preview.
-pub fn greeting_versions(slug: &str, now: i64) -> Vec<crate::db::greeting::Version> {
-    let day = 86400;
-    let id0 = seed_of(slug) * 10;
-    match slug {
-        "glasswater-shores" => vec![
-            crate::db::greeting::Version {
-                id: id0 + 3,
-                first_seen: now - 40 * day,
-                last_seen: now - 5 * 3600,
-                times_seen: 40,
-            },
-            crate::db::greeting::Version {
-                id: id0 + 2,
-                first_seen: now - 220 * day,
-                last_seen: now - 41 * day,
-                times_seen: 179,
-            },
-            crate::db::greeting::Version {
-                id: id0 + 1,
-                first_seen: now - 400 * day,
-                last_seen: now - 221 * day,
-                times_seen: 170,
-            },
-        ],
-        "qsl-board" | "orbital-decay" => vec![crate::db::greeting::Version {
-            id: id0 + 1,
-            first_seen: now - 60 * day,
-            last_seen: now - 5 * 3600,
-            times_seen: 60,
-        }],
-        _ => Vec::new(),
-    }
+/// A dormant fixture app's last stored greeting (D47): Old Gods MUSH, last seen 19 days ago.
+fn last_seen_greeting(slug: &str, now: i64) -> Option<crate::db::preview::Shown> {
+    (slug == "old-gods-mush").then_some(())?;
+    let s = "\r\n  \x1b[1;31mOLD GODS\x1b[0m \x1b[37mMUSH\x1b[0m\r\n\r\n  \x1b[90mThe candles gutter. Something below the chapel is awake.\x1b[0m\r\n\r\n  \x1b[37mconnect <name> <password>\x1b[0m   or   \x1b[37mcreate <name> <password>\x1b[0m\r\n";
+    Some(crate::db::preview::Shown {
+        preview: crate::preview::Preview::from_bytes(s.as_bytes())?,
+        updated_at: now - 19 * 86400,
+        dormant: true,
+    })
 }
 
 /// History-chart rows for one fixture app (0.3.0): history since the app went live (at least
@@ -560,8 +536,11 @@ pub fn detail(slug: &str, now: i64, count: usize) -> Option<Detail> {
         }),
         days,
         samples,
-        id: seed,
-        preview: preview(slug, now),
+        preview: if row.state == State::Dormant {
+            last_seen_greeting(slug, now)
+        } else {
+            preview(slug, now)
+        },
         row,
     })
 }

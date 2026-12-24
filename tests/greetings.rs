@@ -1,8 +1,8 @@
-//! 0.3.0: greeting previews (the first screen, D46) and the greeting history. Storage
-//! (latest capture only; failed, empty and truncated captures), the owner's opt-out (deletes
-//! everything) and the admin's hide (hides, keeps the data, capture goes on), the history's
-//! fingerprints, debounce, rotation and cap, the prefetch endpoint, and where greetings
-//! show and where they never do.
+//! 0.3.0: greeting previews (the first screen, D46) and the stored greeting versions (D47).
+//! Storage (the latest capture; failed, empty and truncated captures), the versions'
+//! fingerprints and 50-version cap, a dormant listing's last stored greeting, the owner's
+//! opt-out (deletes everything) and the admin's hide (hides, keeps the data, capture goes
+//! on), the prefetch endpoint, and where greetings show and where they never do.
 
 use std::sync::Arc;
 
@@ -83,16 +83,22 @@ async fn capture(pool: &sqlx::SqlitePool, id: i64, at: i64, text: &str) {
         .unwrap();
 }
 
-/// (versions, changes) for an app.
-async fn counts(pool: &sqlx::SqlitePool, id: i64) -> (i64, i64) {
-    sqlx::query_as(
-        "SELECT (SELECT COUNT(*) FROM greeting_versions WHERE app_id = ?1),
-                (SELECT COUNT(*) FROM greeting_changes WHERE app_id = ?1)",
-    )
-    .bind(id)
-    .fetch_one(pool)
-    .await
-    .unwrap()
+/// How many greeting versions an app has stored.
+async fn versions(pool: &sqlx::SqlitePool, id: i64) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM greeting_versions WHERE app_id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn set_state(pool: &sqlx::SqlitePool, id: i64, state: &str) {
+    sqlx::query("UPDATE apps SET state = ? WHERE id = ?")
+        .bind(state)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -125,42 +131,32 @@ async fn latest_capture_failed_empty_and_truncated() {
     );
     assert_eq!(Capture::from_read(None), Capture::Failed);
     assert_eq!(shown().await.as_deref(), Some("HELLO"));
-    // Nothing visible: the stored screen goes (only the latest is kept), history stays.
+    assert_eq!(
+        versions(&pool, a.id).await,
+        1,
+        "failed captures store nothing"
+    );
+    // Nothing visible: the stored screen goes (only the latest is kept); stored versions stay.
     assert_eq!(Capture::from_read(Some(b"\x1b[2J   ")), Capture::Empty);
     preview::record_capture(&pool, a.id, NOW + 2 * DAY, &Capture::Empty)
         .await
         .unwrap();
     assert_eq!(shown().await, None);
+    assert_eq!(versions(&pool, a.id).await, 1);
     // Dormant apps aren't captured; ssh apps never are (no capture_due row for the job).
     let d = insert(&pool, "sleepy", "telnet", "dormant").await;
     assert!(!preview::capture_due(&pool, d.id, NOW).await.unwrap());
 }
 
 #[tokio::test]
-async fn debounce_digits_and_failed_captures() {
+async fn the_50_version_cap() {
     let (_app, pool) = setup().await;
-    let a = insert(&pool, "mud", "telnet", "live").await;
-    // One capture: nothing yet (it needs confirming).
+    let a = insert(&pool, "bbs", "telnet", "live").await;
+    // Each new fingerprint is stored at once; a digit-only change is the same version,
+    // seen again, keeping the newest content.
     capture(&pool, a.id, NOW, "WELCOME\r\nPlayers: 12").await;
-    assert_eq!(counts(&pool, a.id).await, (0, 0));
-    // Confirmed by the next one, with only digits changed: one version, one change.
     capture(&pool, a.id, NOW + DAY, "WELCOME\r\nPlayers: 1,284").await;
-    assert_eq!(counts(&pool, a.id).await, (1, 1));
-    // Failed captures never get here; digit-only changes are the same version, seen again,
-    // keeping the newest content.
-    preview::record_capture(&pool, a.id, NOW + 2 * DAY, &Capture::Failed)
-        .await
-        .unwrap();
-    capture(&pool, a.id, NOW + 3 * DAY, "WELCOME\r\nPlayers: 7").await;
-    assert_eq!(counts(&pool, a.id).await, (1, 1));
-    let (first, last, times): (i64, i64, i64) = sqlx::query_as(
-        "SELECT first_seen, last_seen, times_seen FROM greeting_versions WHERE app_id = ?",
-    )
-    .bind(a.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!((first, last, times), (NOW, NOW + 3 * DAY, 3));
+    assert_eq!(versions(&pool, a.id).await, 1);
     let content: Vec<u8> =
         sqlx::query_scalar("SELECT content FROM greeting_versions WHERE app_id = ?")
             .bind(a.id)
@@ -169,120 +165,141 @@ async fn debounce_digits_and_failed_captures() {
             .unwrap();
     assert_eq!(
         ttyd::db::greeting::decompress(&content).unwrap().plain(),
-        "WELCOME\nPlayers: 7",
+        "WELCOME\nPlayers: 1,284",
         "the most recent content"
     );
-    // One odd capture doesn't log a change, and back to the usual one is no change either.
-    capture(&pool, a.id, NOW + 4 * DAY, "MAINTENANCE TONIGHT").await;
-    capture(&pool, a.id, NOW + 5 * DAY, "WELCOME\r\nPlayers: 9").await;
-    assert_eq!(counts(&pool, a.id).await, (1, 1));
-    // A real change: the new screen twice in a row.
-    capture(&pool, a.id, NOW + 6 * DAY, "NEW WORLD").await;
-    capture(&pool, a.id, NOW + 7 * DAY, "NEW WORLD").await;
-    assert_eq!(counts(&pool, a.id).await, (2, 2));
-    let at: i64 = sqlx::query_scalar(
-        "SELECT at FROM greeting_changes WHERE app_id = ? ORDER BY at DESC LIMIT 1",
+    // 60 distinct banners: only 50 versions in all.
+    for i in 1..60u8 {
+        let l = format!("{}{}", (b'A' + i % 26) as char, (b'a' + i / 26) as char);
+        capture(
+            &pool,
+            a.id,
+            NOW + (1 + i64::from(i)) * DAY,
+            &format!("BANNER {l}"),
+        )
+        .await;
+    }
+    assert_eq!(
+        versions(&pool, a.id).await,
+        ttyd::db::greeting::MAX_VERSIONS
+    );
+    // Banners 50–59 came after the cap was reached (on day 50).
+    let past_cap: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM greeting_versions WHERE app_id = ? AND first_seen > ?",
+    )
+    .bind(a.id)
+    .bind(NOW + 50 * DAY)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(past_cap, 0, "nothing new is stored past the cap");
+    // Past the cap a match still counts: last seen and times seen move on.
+    capture(&pool, a.id, NOW + 100 * DAY, "WELCOME\r\nPlayers: 3").await;
+    assert_eq!(
+        versions(&pool, a.id).await,
+        ttyd::db::greeting::MAX_VERSIONS
+    );
+    let (first, last, times): (i64, i64, i64) = sqlx::query_as(
+        "SELECT first_seen, last_seen, times_seen FROM greeting_versions WHERE app_id = ? ORDER BY first_seen LIMIT 1",
     )
     .bind(a.id)
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(at, NOW + 6 * DAY, "dated when it was first seen");
-    // Back to the old one, confirmed: a change to the existing version, no new version.
-    capture(&pool, a.id, NOW + 8 * DAY, "WELCOME\r\nPlayers: 3").await;
-    capture(&pool, a.id, NOW + 9 * DAY, "WELCOME\r\nPlayers: 4").await;
-    assert_eq!(counts(&pool, a.id).await, (2, 3));
+    assert_eq!((first, last, times), (NOW, NOW + 100 * DAY, 3));
+    // Other apps have their own 50.
+    let b = insert(&pool, "other", "telnet", "live").await;
+    capture(&pool, b.id, NOW, "BANNER Ba").await;
+    assert_eq!(versions(&pool, b.id).await, 1);
 }
 
 #[tokio::test]
-async fn rotating_banners_and_the_50_version_cap() {
-    let (_app, pool) = setup().await;
-    let a = insert(&pool, "bbs", "telnet", "live").await;
-    // A different banner on every capture: after enough changes the app counts as rotating;
-    // from then on every variant is kept (up to 50), and no changes are logged.
-    for i in 0..80 {
-        capture(
-            &pool,
-            a.id,
-            NOW + i * DAY,
-            &format!(
-                "BANNER {}",
-                ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"][i as usize % 10]
-            ),
-        )
-        .await;
-    }
-    let rotating: bool = sqlx::query_scalar("SELECT rotating FROM greeting_state WHERE app_id = ?")
-        .bind(a.id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert!(rotating);
-    let (versions, changes) = counts(&pool, a.id).await;
-    assert_eq!(versions, 10, "every distinct variant, once");
-    assert_eq!(changes, 0, "rotating from the start: no changes logged");
-    // The cap: 60 distinct banners still keep 50 versions.
-    let b = insert(&pool, "busy", "telnet", "live").await;
-    let letters: Vec<String> = (0..60u8)
-        .map(|i| format!("{}{}", (b'A' + i % 26) as char, (b'a' + i / 26) as char))
-        .collect();
-    for (i, l) in letters.iter().enumerate() {
-        capture(&pool, b.id, NOW + i as i64 * DAY, &format!("BANNER {l}")).await;
-    }
-    assert_eq!(
-        counts(&pool, b.id).await.0,
-        ttyd::db::greeting::MAX_VERSIONS
-    );
-    // Stable again: the same banner for 10 captures; then a change is logged as usual.
-    for i in 0..10 {
-        capture(&pool, a.id, NOW + (100 + i) * DAY, "BANNER A").await;
-    }
-    capture(&pool, a.id, NOW + 120 * DAY, "QUIET").await;
-    capture(&pool, a.id, NOW + 121 * DAY, "QUIET").await;
-    assert_eq!(counts(&pool, a.id).await, (11, 1));
-}
-
-#[tokio::test]
-async fn opt_out_deletes_history_and_hide_keeps_it() {
+async fn dead_listing_shows_its_last_stored_greeting() {
     let (app, pool) = setup().await;
     let a = insert(&pool, "mud", "telnet", "live").await;
-    for i in 0..2 {
-        capture(&pool, a.id, NOW + i * DAY, "HELLO").await;
+    capture(&pool, a.id, NOW - 40 * DAY, "OLD BANNER").await;
+    capture(&pool, a.id, NOW - 30 * DAY, "NEW BANNER\r\nPlayers: 40").await;
+    capture(&pool, a.id, NOW - 20 * DAY, "NEW BANNER\r\nPlayers: 41").await;
+    // Then the app went quiet: the latest capture was emptied (nothing visible), and after
+    // 14 days down the listing is dormant.
+    preview::record_capture(&pool, a.id, NOW - 19 * DAY, &Capture::Empty)
+        .await
+        .unwrap();
+    let (_, page) = get(&app, "/a/mud", &[]).await;
+    assert!(
+        !page.contains("BANNER"),
+        "live: only the latest capture shows"
+    );
+    set_state(&pool, a.id, "dormant").await;
+    let last = ttyd::domain::text::ymd(NOW - 20 * DAY);
+    for path in ["/a/mud", "/a/mud/fragment"] {
+        let (resp, page) = get(&app, path, &[]).await;
+        assert_eq!(resp.status(), StatusCode::OK, "{path}");
+        let fig = &page[page.find("<figure class=\"tpv\">").expect(path)..];
+        assert!(fig.contains("Greeting · last seen <time"), "{path}");
+        assert!(
+            fig.contains(&format!(">{last}</time>")),
+            "{path}: the date last seen"
+        );
+        assert!(
+            fig.contains("NEW BANNER") && !page.contains("OLD BANNER"),
+            "{path}: the most recently seen one"
+        );
+        assert!(!fig.contains("captured"));
     }
-    assert_eq!(counts(&pool, a.id).await, (1, 1));
+    // The admin hide and the owner's opt-out apply to it too.
+    assert!(preview::set_hidden(&pool, 2, &a, true, NOW).await.unwrap());
+    let (_, page) = get(&app, "/a/mud", &[]).await;
+    assert!(!page.contains("BANNER"));
+    preview::set_hidden(&pool, 2, &a, false, NOW).await.unwrap();
+    let a = apps::get_by_slug(&pool, "mud").await.unwrap().unwrap();
+    preview::set_capture_opt_out(&pool, 1, &a, true, NOW)
+        .await
+        .unwrap();
+    let (_, page) = get(&app, "/a/mud", &[]).await;
+    assert!(!page.contains("BANNER") && !page.contains("tpv"));
+    // Back to live: the latest capture again, not the stored one.
+    let b = insert(&pool, "back", "telnet", "live").await;
+    capture(&pool, b.id, NOW - DAY, "BACK AGAIN").await;
+    let (_, page) = get(&app, "/a/back", &[]).await;
+    assert!(page.contains("first screen, captured") && page.contains("BACK AGAIN"));
+}
+
+#[tokio::test]
+async fn opt_out_deletes_every_version_and_hide_keeps_them() {
+    let (app, pool) = setup().await;
+    let a = insert(&pool, "mud", "telnet", "live").await;
+    capture(&pool, a.id, NOW, "HELLO").await;
+    capture(&pool, a.id, NOW + DAY, "WORLD").await;
+    assert_eq!(versions(&pool, a.id).await, 2);
     // Admin hide: hidden from the site, data kept, capture goes on.
     assert!(preview::set_hidden(&pool, 2, &a, true, NOW).await.unwrap());
     assert!(preview::shown(&pool, a.id).await.unwrap().is_none());
     assert!(
-        ttyd::db::greeting::versions(&pool, a.id)
+        ttyd::db::greeting::last_seen(&pool, a.id)
             .await
             .unwrap()
-            .is_empty()
+            .is_none()
     );
-    assert_eq!(counts(&pool, a.id).await, (1, 1), "data kept");
+    assert_eq!(versions(&pool, a.id).await, 2, "data kept");
     assert!(
         preview::capture_due(&pool, a.id, NOW + 3 * DAY)
             .await
             .unwrap()
     );
     let (_, page) = get(&app, "/a/mud", &[]).await;
-    assert!(!page.contains("HELLO") && !page.contains("Greeting history"));
+    assert!(!page.contains("WORLD"));
     preview::set_hidden(&pool, 2, &a, false, NOW).await.unwrap();
     let (_, page) = get(&app, "/a/mud", &[]).await;
-    assert!(page.contains("Greeting history"), "shown again");
-    // Owner opt-out: capture stops, and the history goes with the stored screen.
+    assert!(page.contains("WORLD"), "shown again");
+    // Owner opt-out: capture stops, and every version goes with the stored screen.
     let a = apps::get_by_slug(&pool, "mud").await.unwrap().unwrap();
     assert!(
         preview::set_capture_opt_out(&pool, 1, &a, true, NOW)
             .await
             .unwrap()
     );
-    assert_eq!(counts(&pool, a.id).await, (0, 0));
-    let state: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM greeting_state")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(state, 0);
+    assert_eq!(versions(&pool, a.id).await, 0);
     assert!(
         !preview::capture_due(&pool, a.id, NOW + 10 * DAY)
             .await
@@ -291,7 +308,7 @@ async fn opt_out_deletes_history_and_hide_keeps_it() {
     // A capture that finishes after opting out isn't stored, nor recorded.
     capture(&pool, a.id, NOW + 60, "LATE").await;
     assert!(preview::shown(&pool, a.id).await.unwrap().is_none());
-    assert_eq!(counts(&pool, a.id).await, (0, 0));
+    assert_eq!(versions(&pool, a.id).await, 0);
     // Every control is audit-logged.
     let actions: Vec<String> = sqlx::query_scalar("SELECT action FROM audit_log ORDER BY id")
         .fetch_all(&pool)
@@ -301,16 +318,15 @@ async fn opt_out_deletes_history_and_hide_keeps_it() {
         actions,
         ["preview_hidden", "preview_shown", "capture_opt_out"]
     );
-    // Deleting the listing deletes its history (cascade).
+    // Deleting the listing deletes its versions (cascade).
     let b = insert(&pool, "gone", "telnet", "live").await;
     capture(&pool, b.id, NOW, "X").await;
-    capture(&pool, b.id, NOW + DAY, "X").await;
     sqlx::query("DELETE FROM apps WHERE id = ?")
         .bind(b.id)
         .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(counts(&pool, b.id).await, (0, 0));
+    assert_eq!(versions(&pool, b.id).await, 0);
 }
 
 #[tokio::test]
@@ -344,29 +360,4 @@ async fn previews_are_prefetched_once_never_in_the_list() {
         let (_, body) = get(&app, path, &[]).await;
         assert!(!body.contains("HELLO"), "{path}");
     }
-}
-
-#[tokio::test]
-async fn the_app_page_lists_the_greeting_history() {
-    let (app, pool) = setup().await;
-    let a = insert(&pool, "mud", "telnet", "live").await;
-    for (i, t) in ["FIRST", "FIRST", "SECOND", "SECOND"].iter().enumerate() {
-        capture(&pool, a.id, NOW - (10 - i as i64) * DAY, t).await;
-    }
-    let vs = ttyd::db::greeting::versions(&pool, a.id).await.unwrap();
-    assert_eq!(vs.len(), 2);
-    assert!(vs[0].first_seen > vs[1].first_seen, "newest first");
-    let (_, page) = get(&app, "/a/mud", &[]).await;
-    assert!(page.contains("<h2>Greeting history</h2>"));
-    assert!(page.contains(&format!("href=\"/a/mud?greeting={}#greetings\"", vs[1].id)));
-    // Selecting a version shows that screen, in the preview component (no JS needed).
-    let (_, page) = get(&app, &format!("/a/mud?greeting={}", vs[1].id), &[]).await;
-    let section = &page[page.find("id=\"greetings\"").unwrap()..];
-    assert!(section.contains("<figure class=\"tpv\">") && section.contains("FIRST"));
-    // Another app's version id shows nothing extra.
-    let b = insert(&pool, "other", "telnet", "live").await;
-    capture(&pool, b.id, NOW - 2 * DAY, "B").await;
-    capture(&pool, b.id, NOW - DAY, "B").await;
-    let (_, page) = get(&app, &format!("/a/other?greeting={}", vs[1].id), &[]).await;
-    assert!(!page.contains("FIRST"));
 }

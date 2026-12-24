@@ -323,7 +323,7 @@ fn owner_controls(app: &App, panel: &OwnerPanel, csrf: &Markup) -> Markup {
                         span.help { "Liveness checks continue either way." }
                     }
                 }
-                // D46, 0.3.0: the greeting capture and its history.
+                // D46/D47, 0.3.0: the greeting capture and the stored greetings.
                 @if matches!(app.protocol, Protocol::Telnet | Protocol::TelnetTls | Protocol::Tcp) {
                     dt { "Greeting capture" }
                     dd {
@@ -331,10 +331,10 @@ fn owner_controls(app: &App, panel: &OwnerPanel, csrf: &Markup) -> Markup {
                             "Off: the crawler doesn't keep your app's first screen. "
                             (owner_button(&app.slug, csrf, "capture_on", "Turn capture on"))
                         } @else {
-                            "On: at most once a day the crawler keeps the first screen your app sends within 4 seconds, and every distinct one in the listing's greeting history. It never types or logs in. "
+                            "On: at most once a day the crawler keeps the first screen your app sends within 4 seconds, and every distinct one (if the app goes down for good, its page shows the last). It never types or logs in. "
                             (owner_button(&app.slug, csrf, "capture_off", "Turn capture off"))
                         }
-                        span.help { "Turning it off deletes the stored screen and the whole greeting history." }
+                        span.help { "Turning it off deletes every stored screen." }
                     }
                 }
             }

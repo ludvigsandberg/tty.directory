@@ -1035,7 +1035,7 @@ check(await evaluate(`!document.querySelector('figure[data-range-chart] polyline
 writeFileSync(join(OUT, '1280-history-chart.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 check(errors.length === 0, `history chart: no console errors ${errors.join(' | ')}`);
 
-// ---- 0.3.0: greeting previews on hover (instant, prefetched) and the greeting history ----
+// ---- 0.3.0: greeting previews on hover (instant, prefetched); a dormant listing's last one ----
 errors = [];
 await load(BASE + '/', { width: 1280, height: 900 });
 check(!(await evaluate(`document.documentElement.innerHTML.includes('class="tp"')`)), 'no preview data in the list HTML');
@@ -1073,13 +1073,16 @@ check((await popState()).shown, 'keyboard focus on a row shows its greeting');
 await evaluate(`document.getElementById('orbital-decay').blur()`);
 check(!(await popState()).shown, 'blur hides it');
 listeners.splice(listeners.indexOf(onReq), 1);
-// The app page's greeting history: links work without JS and show that screen.
+// No greeting history anywhere; a dormant listing keeps its last stored greeting, dated.
 await load(BASE + '/a/glasswater-shores', { width: 1280, height: 1400, js: false });
-const gh = await evaluate(`(() => { const s = document.getElementById('greetings'); return s ? [...s.querySelectorAll('li a')].map((a) => a.getAttribute('href')) : []; })()`);
-check(gh.length === 3, `greeting history: three versions, newest first (${gh.join(' ')})`);
-await load(BASE + gh[1], { width: 1280, height: 1400, js: false });
-check(await evaluate(`!!document.querySelector('#greetings figure.tpv') && document.querySelector('#greetings a[aria-current="true"]').getAttribute('href') === ${JSON.stringify(gh[1])}`), 'selecting a version shows that screen (no JS)');
-writeFileSync(join(OUT, '1280-greeting-history.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+check(!(await evaluate(`document.body.textContent.includes('Greeting history')`)), 'no public greeting history');
+for (const w of [375, 1280]) {
+  await load(BASE + '/a/old-gods-mush', { width: w, height: 1400, js: false });
+  const cap = await evaluate(`(document.querySelector('figure.tpv .tp-cap') || {}).textContent || ''`);
+  check(/^Greeting · last seen \d{4}-\d{2}-\d{2}$/.test(cap), `${w} dormant: the last stored greeting, with the date last seen (${cap})`);
+  check(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), `${w} dormant: no horizontal overflow`);
+  if (w === 1280) writeFileSync(join(OUT, '1280-greeting-dormant.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+}
 check(errors.length === 0, `greetings: no console errors ${errors.join(' | ')}`);
 
 ws.close();

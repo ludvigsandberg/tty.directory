@@ -305,16 +305,8 @@ pub fn description(d: &Detail) -> String {
 }
 
 /// `/a/<slug>`: the app's own page.
-/// `chart`: the history chart; `greetings`: the greeting history (0.3.0, both rendered by
-/// the caller, which loaded their data).
-pub fn page_for(
-    site: Site<'_>,
-    d: &Detail,
-    now: i64,
-    like: &LikeBox,
-    chart: &Markup,
-    greetings: &Markup,
-) -> Markup {
+/// `chart`: the history chart (0.3.0, rendered by the caller, which loaded its data).
+pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox, chart: &Markup) -> Markup {
     let r = &d.row;
     let c = connect::command(
         r.protocol,
@@ -350,7 +342,6 @@ pub fn page_for(
                 @if r.uses_key_identity && r.protocol == Protocol::Ssh { span.kid title=(KEY_IDENTITY_NOTE) { "uses your SSH key" } }
             }
             (expanded(d, now, like, chart))
-            (greetings)
             // D42: the status badge, as served at /badge/<slug>.svg (this page is only
             // rendered for public listings, so the preview matches what others see).
             (crate::web::badge::section(site.base_url, &r.slug, Some(&crate::web::badge::for_row(Some(r)))))

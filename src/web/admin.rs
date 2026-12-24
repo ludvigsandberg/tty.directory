@@ -238,7 +238,7 @@ pub async fn app_action(
                 Err(e) => super::server_error("feature", e.into()),
             }
         }
-        // D46, 0.3.0: hide or show the greeting (preview and history) on the site. The
+        // D46, 0.3.0: hide or show the greeting (latest and last stored) on the site. The
         // data is kept and capture goes on.
         "hide_preview" | "show_preview" => {
             match crate::db::preview::set_hidden(

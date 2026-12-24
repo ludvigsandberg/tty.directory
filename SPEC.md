@@ -246,11 +246,8 @@ app_previews(app_id PK, body TEXT /* cells + colours, ≤ 16 KB */, updated_at)
   -- the latest successful capture: what the site shows
 greeting_versions(id PK, app_id, fingerprint BLOB /* SHA-256, 32 bytes */,
   content BLOB /* the screen as ANSI, zstd, ≤ 32 KB */, first_seen, last_seen, times_seen,
-  UNIQUE(app_id, fingerprint))                  -- forever; at most 50 per app
-greeting_changes(id PK, app_id, at, version_id) -- index (app_id, at); a confirmed change
-greeting_state(app_id PK, current_version, pending_fp, pending_content, pending_at,
-  recent TEXT /* last 10 fingerprints */, rotating)
-  -- bookkeeping for the debounce and the rotation rule
+  UNIQUE(app_id, fingerprint))                  -- forever; at most 50 per app; index
+                                                -- (app_id, last_seen) for the dormant page
 
 claims(id PK, app_id, user_id, token TEXT UNIQUE, created_at, expires_at,
   verified_at, method TEXT, pending_transfer_until INTEGER)
@@ -263,7 +260,7 @@ audit_log(id PK, at, actor_user_id, action TEXT, app_id, detail TEXT)
 
 **Field precedence when displaying:** owner-edited value > submitter value > MSSP value > empty. Resolved at display time: `apps` holds only human-entered values (owner edits overwrite submitter values in place), `app_meta` holds only MSSP-reported values, and MSSP data is **never** copied into `apps` (D18).
 
-**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `players_daily`, `app_status`, `app_meta`, `player_samples`, `claims`, `app_previews`, `greeting_versions`, `greeting_changes`, `greeting_state`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id` and `audit_log.app_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
+**Deletes:** rows owned by an app (`app_tags`, `likes`, `checks`, `daily_uptime`, `players_daily`, `app_status`, `app_meta`, `player_samples`, `claims`, `app_previews`, `greeting_versions`) are `ON DELETE CASCADE` on `app_id`. `likes.user_id` and `claims.user_id` also cascade. `apps.submitted_by`, `apps.owner_id`, `audit_log.actor_user_id` and `audit_log.app_id` are `ON DELETE SET NULL`; code clears `owner_verified_at`/`owner_method` alongside `owner_id`. Audit entries record the slug and login in `detail` so they stay readable.
 
 **Bans** (D20): `users.is_banned` is the only ban state. Visibility is computed, never written into `apps.state`: an app submitted by a banned user and not owned by a different verified owner is treated as hidden. Unbanning restores it with no data change.
 
@@ -334,14 +331,14 @@ All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
 ### 6.5 Greeting capture (0.3.0, D46/D47)
 - **What:** the first screen a `live` telnet, telnet+tls or tcp app sends: whatever arrives in the first 4 s, at most 64 KB, rendered onto an 80×25 screen (`preview.rs`: cursor movement, erase, SGR colours and CP437; every character through `sanitize::screen_char`, §14.1). SSH apps are never captured (that would need authenticating).
 - **How:** on the meta job's connection, at most once a day per app (`apps.capture_tried_at`), whether it succeeds or not. Nothing is sent except the telnet replies MSSP already uses (accept MSSP, refuse every other option); tcp apps get no byte at all (D38). Never credentials, never input, never a second screen. An app without MSSP (or with `probe_opt_out`) is connected to only when a capture is due.
-- **Outcomes:** a screen replaces `app_previews`; an empty capture (nothing visible) deletes it; a failed capture (no connection) or a truncated one (64 KB reached) changes nothing, here or in the history.
-- **History** (`greeting_versions`, `greeting_changes`): every successful capture goes through the history rules:
+- **Outcomes:** a screen replaces `app_previews`; an empty capture (nothing visible) deletes it; a failed capture (no connection) or a truncated one (64 KB reached) changes nothing, here or in the stored versions.
+- **Versions** (`greeting_versions`, D47): every successful capture is stored by fingerprint:
   - **Fingerprint:** SHA-256 over the screen's cells and colours with every number (digits, with `,` `.` `:` between digits) replaced by `#` and runs of spaces collapsed, so player counts, clocks and dates never make a new version.
-  - **Debounce:** a new fingerprint is stored and logged as a change only when two consecutive successful captures show it (first seen = the first of the two). One odd capture changes nothing. The same fingerprint again updates `last_seen`, `times_seen` and the stored content (the latest screen with that fingerprint).
-  - **Rotating banners:** when more than 5 of the last 10 captures differ from the one before, the app counts as rotating: each variant is stored at once and no changes are logged, until at most 2 of the last 10 differ again.
-  - **Cap:** at most 50 versions per app; later new fingerprints are not stored (existing ones still update).
+  - **Match:** a capture with a stored fingerprint updates its `last_seen`, `times_seen` and content (the latest screen with that fingerprint). A new fingerprint is stored at once.
+  - **Cap:** at most 50 versions per app. Past the cap, matches still update `last_seen`; new fingerprints are not stored.
+  - **Shown:** never listed. A dormant listing (§5: down for good) shows its most recently seen version in place of the latest capture, captioned "Greeting · last seen 2026-11-13" (§12.6).
   - **Retention:** forever; deleted with the listing, or when the owner turns capture off. An admin hide only hides it from the site.
-- **Opt-out and hide:** the owner turns capture off in the owner settings (deletes `app_previews` and the whole history, stops capturing); an admin can hide the greeting and its history from the site (capture continues, nothing is deleted). Both audited.
+- **Opt-out and hide:** the owner turns capture off in the owner settings (deletes `app_previews` and every stored version, stops capturing); an admin can hide the greeting from the site, the latest capture and a dormant listing's stored one alike (capture continues, nothing is deleted). Both audited.
 
 ---
 
@@ -468,7 +465,6 @@ For apps with `uses_key_identity = 1`, private connect leaves the command unchan
 | (all pages) | Open Graph + Twitter card tags; one static site-wide image `static/og.png` (1200×630, in the site's style: mono wordmark, header sentence, `ssh tty.directory`), `twitter:card = summary_large_image`. No per-app images in v1 (D29) |
 | `/a/<slug>/fragment` | HTML fragment of the expanded content (for inline expand) |
 | `/a/<slug>/chart?range=` | The history chart alone (§12.6), `public, max-age=60`; `/a/<slug>?range=` renders the app page with that range (no JS) |
-| `/a/<slug>?greeting=<id>` | The app page with that greeting version shown under "Greeting history" (§12.6) |
 | `/previews.json` | Every shown greeting preview as `{slug: html}` (public listings only), fetched once after load by the list's hover popup (§12.8). `public, max-age=300`; its own rate-limit bucket (§14.3) |
 | `/a/<slug>/edit` | Owner/submitter edit form |
 | `/a/<slug>/claim` | Claim flow |
@@ -570,12 +566,10 @@ Content, in this order:
    - **Players** (MSSP apps only): the sparkline's 1.5px line, 24 px high, the average per bucket (every sample for 24h), broken where there is no data, with the latest value and the range's peak beside it.
    - **Uptime:** the strip's bars, one per bucket (6 px, 2 px apart while up to 60 fit; touching beyond), shaded with the strip's colours. Hourly buckets: ≥ 99.5% `--up`, ≥ 95% the lighter mix, > 0% `--degraded`, 0% `--down`, no checks `--nodata`. Daily and weekly buckets: shaded only below 99%. Each bar has a `<title>`; the hidden table lists every bucket.
    - **Endpoint:** `/a/<slug>/chart?range=`: the chart alone, `Cache-Control: public, max-age=60`, 404 unless the listing is public (checked against the cached listing). One SQL statement per request, every part through an index starting with `app_id` (tested with `EXPLAIN QUERY PLAN`).
-3. **Greeting preview** (0.3.0, D46; telnet, telnet+tls and tcp apps with a shown capture, §6.5): a quiet caption "Greeting · first screen, captured 5 h ago", then the 80×25 screen in mono with its ANSI colours on a dark terminal panel (`--tp-bg`/`--tp-fg`, the same in both themes), scaled down to fit narrow screens. Nothing when there is no capture, the owner opted out, or an admin hid it.
+3. **Greeting preview** (0.3.0, D46; telnet, telnet+tls and tcp apps with a shown capture, §6.5): a quiet caption "Greeting · first screen, captured 5 h ago", then the 80×25 screen in mono with its ANSI colours on a dark terminal panel (`--tp-bg`/`--tp-fg`, the same in both themes), scaled down to fit narrow screens. A dormant listing shows its most recently seen stored greeting instead (D47), captioned "Greeting · last seen 2026-11-13" (UTC date in `<time>`). Nothing when there is none, the owner opted out, or an admin hid it.
 4. **Description** (~65ch measure).
 5. **Meta** as a two-column key/value list: Website · Source · Access · Terminal · Codebase · Genre · Tags · Added · Submitted by (`@login`, no avatar) · "Verified owner" mark.
 6. **Quiet links:** Permalink · Claim this listing (or Edit, if you're the owner).
-
-**App page only, after the expanded content: Greeting history** (0.3.0, D47), when the app has stored versions (same visibility as the preview): an `h2` "Greeting history" and a plain list, newest first, one line per version: "2026-05-18 → 2026-11-13 · seen 179 times" (first and last seen, UTC dates). Each line is a link to `/a/<slug>?greeting=<id>#greetings` (works without JS; the selected one has `aria-current`); the selected version's screen is shown below the list in the preview component, captioned with its period.
 
 ### 12.7 Charts (`web/chart.rs`)
 - Server-rendered inline SVG. No libraries, no canvas.
@@ -707,7 +701,7 @@ Client IP: the TCP peer address, unless the peer is listed in `TTYD_TRUSTED_PROX
 - `/privacy`: a short, plain page covering what is stored, why, how long, and how to delete it.
 - `/me` → **Delete account**: deletes the user, their likes and claims; anonymizes `submitted_by` on their submissions (the listings stay); releases ownership of apps they own.
 - The probe crawler stores only what operators publish via MSSP and, for telnet and tcp apps, the first screen they send to anyone who connects (§6.5), documented on `/about/crawler`.
-- Retention as `/privacy` states it (0.3.0): individual checks and player counts 7 days; daily uptime and daily player figures, and the greeting history, as long as the listing exists (the greeting history also until the owner turns capture off); admin and ownership records 1 year. A test holds the page to the constants in code.
+- Retention as `/privacy` states it (0.3.0): individual checks and player counts 7 days; daily uptime and daily player figures, and the stored greetings (up to 50 per app), as long as the listing exists (the greetings also until the owner turns capture off); admin and ownership records 1 year. A test holds the page to the constants in code.
 
 ---
 
@@ -839,7 +833,7 @@ Category pages with in-place tab switching (pushState, Back works), the `?kind=`
 
 Rendered in mono in the expanded row, the app page and the terminal details view. **No image uploads** (D37).
 
-*Status (0.3.0):* item 1 is built for the web (D46, §6.5, §12.6), at 80×25 with colours, plus a greeting history (D47). Not built: item 2 (owner paste) and the terminal details view.
+*Status (0.3.0):* item 1 is built for the web (D46, §6.5, §12.6), at 80×25 with colours, plus stored greeting versions that a dormant listing keeps showing (D47). Not built: item 2 (owner paste) and the terminal details view.
 
 **M9.8 — Status badges** (inserted after M9.7, D42; built before launch)
 `/badge/<slug>.svg` and `/badge/<slug>.json` (shields.io endpoint format). A "Badge" section with a preview and Markdown/HTML snippets on the app page and the owner's edit page. Badges are mentioned in `/about` and `llms.txt`.
@@ -898,7 +892,7 @@ Rendered in mono in the expanded row, the app page and the terminal details view
 | D44 | History is kept forever (0.3.0): `daily_uptime` is no longer pruned; a new `players_daily` (samples, sum, min, max per UTC day; no peak time) is built from `player_samples`, which with `checks` are kept 7 days. Daily rows are rebuilt only from complete raw days and never shrink; gaps inside the raw window are filled; the migration backfills from the samples there are. Deleted only with the listing (§4) | Long-term uptime and player history is the directory's unique data and costs a few MB a year; 7 days of raw rows give the 7-day chart its hourly detail. Sums, not averages, keep any longer average exact |
 | D45 | One history chart with a range picker (24h · 7d · 30d · 1y · All) replaces the 30-day strip and the 24-hour sparkline, drawn with their elements and colours; plain `?range=` links swapped in place with JS from a cacheable one-query endpoint; a range is offered only when it would show more than the next shorter one (§12.6) | Lets people see whether a server is reliably alive over months without adding a chart library, a new visual style, or a slow page |
 | D46 | Greeting previews (0.3.0; the backlog's "Text previews" item 1, restored from the reverted work without its page styling): the first screen of telnet, telnet+tls and tcp apps, captured once a day under the probe rules (nothing sent but telnet refusals, first screen only, never credentials), shown 80×25 with colours in the expanded row and app page, and instantly on hover in the list from one prefetched `/previews.json`. Owner opt-out deletes; admin hide hides (§6.5, §12.6, §12.8). Not built: owner paste, terminal view | A greeting shows what a MUD or BBS is like before connecting. Prefetching once keeps hover instant without putting 40 screens in the list HTML; text only, per D37 |
-| D47 | Greeting history (0.3.0): every distinct greeting kept forever as zstd-compressed ANSI, keyed by a fingerprint that ignores numbers; a change counts after two consecutive captures; rotating banners keep variants (≤ 50 per app) without logging changes; failed, empty and truncated captures are ignored; owner opt-out deletes it, admin hide only hides it; listed on the app page (§6.5, §12.6). About 1–3 MB a year at 500 apps | A server's greeting is part of its history (relaunches, rebrands, seasons). Ignoring numbers and debouncing keep counters and one-off glitches from flooding it; the cap bounds rotating banners |
+| D47 | Greeting versions (0.3.0, simplified before release at your request): only `greeting_versions`. Every distinct greeting kept forever as zstd-compressed ANSI, keyed by a fingerprint that ignores numbers; a match updates `last_seen`; at most 50 per app (past the cap matches still update, nothing new is stored); failed, empty and truncated captures are ignored. No change log, no debounce, no rotation detection, no public history UI: a dormant listing's page keeps showing the most recently seen one, labelled with that date. Owner opt-out deletes them, admin hide only hides (§6.5, §12.6). About 1–3 MB a year at 500 apps | When a server goes down for good, its greeting is what's left of what it looked like. One table and one rule are easy to trust; ignoring numbers keeps counters from making versions, and the cap bounds rotating banners without detecting them |
 
 ---
 

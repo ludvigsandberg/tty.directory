@@ -1,8 +1,7 @@
 //! Greeting previews on the web (D46, 0.3.0): the preview block (expanded row, app page,
-//! hover popup), `/previews.json` (every shown preview at once, fetched after the list
-//! loads so the hover popup never waits for the network), and the app page's greeting
-//! history. Previews are the operators' content, not CC BY: never in the list HTML, the
-//! export or the feeds.
+//! hover popup) and `/previews.json` (every shown preview at once, fetched after the list
+//! loads so the hover popup never waits for the network). Previews are the operators'
+//! content, not CC BY: never in the list HTML, the export or the feeds.
 
 use axum::extract::State;
 use axum::http::{StatusCode, header};
@@ -10,61 +9,25 @@ use axum::response::{IntoResponse, Response};
 use maud::{Markup, html};
 
 use super::{AppState, auth, rate_limit, server_error};
-use crate::db::greeting::Version;
 use crate::db::preview::Shown;
 use crate::domain::now;
 use crate::domain::text::{ago, rfc3339, utc_stamp, ymd};
-use crate::preview::Preview;
 
-/// The preview with a quiet caption saying when it was captured.
+/// The preview with a quiet caption: when it was captured, or for a dormant listing the
+/// date its greeting was last seen (D47).
 pub fn block(s: &Shown, now: i64) -> Markup {
     html! {
         figure.tpv {
             figcaption.tp-cap {
-                "Greeting · first screen, captured "
-                time datetime=(rfc3339(s.updated_at)) title=(utc_stamp(s.updated_at)) { (ago(s.updated_at, now)) }
+                @if s.dormant {
+                    "Greeting · last seen "
+                    time datetime=(rfc3339(s.updated_at)) title=(utc_stamp(s.updated_at)) { (ymd(s.updated_at)) }
+                } @else {
+                    "Greeting · first screen, captured "
+                    time datetime=(rfc3339(s.updated_at)) title=(utc_stamp(s.updated_at)) { (ago(s.updated_at, now)) }
+                }
             }
             div.tp-box { (s.preview.html()) }
-        }
-    }
-}
-
-/// A past greeting from the history, in the same preview component.
-fn version_block(v: &Version, p: &Preview) -> Markup {
-    html! {
-        figure.tpv {
-            figcaption.tp-cap { "Greeting · " (period(v)) }
-            div.tp-box { (p.html()) }
-        }
-    }
-}
-
-fn period(v: &Version) -> String {
-    let (a, b) = (ymd(v.first_seen), ymd(v.last_seen));
-    if a == b { a } else { format!("{a} → {b}") }
-}
-
-/// The app page's "Greeting history" (0.3.0): every version, newest first, as links that
-/// show that screen (`?greeting=<id>`, works without JS); the selected one (or the newest)
-/// below, in the preview component. Nothing when there is no history (or it's hidden).
-pub fn history(slug: &str, versions: &[Version], selected: Option<(&Version, &Preview)>) -> Markup {
-    html! {
-        @if !versions.is_empty() {
-            section.greetings #greetings aria-label="Greeting history" {
-                h2 { "Greeting history" }
-                ul.mylist {
-                    @for v in versions {
-                        @let current = selected.is_some_and(|(s, _)| s.id == v.id);
-                        li {
-                            a href={ "/a/" (slug) "?greeting=" (v.id) "#greetings" }
-                                aria-current=[current.then_some("true")] { (period(v)) }
-                            " "
-                            span.quiet { "· seen " (v.times_seen) (if v.times_seen == 1 { " time" } else { " times" }) }
-                        }
-                    }
-                }
-                @if let Some((v, p)) = selected { (version_block(v, p)) }
-            }
         }
     }
 }
@@ -136,22 +99,13 @@ mod tests {
     }
 
     #[test]
-    fn history_lists_versions_newest_first_as_links() {
-        let vs = crate::dev_fixture::greeting_versions("glasswater-shores", NOW);
-        let p = crate::dev_fixture::preview("glasswater-shores", NOW)
-            .unwrap()
-            .preview;
-        let html = history("glasswater-shores", &vs, Some((&vs[1], &p))).into_string();
-        let hrefs: Vec<&str> = html
-            .split("href=\"")
-            .skip(1)
-            .map(|s| &s[..s.find('"').unwrap()])
-            .collect();
-        assert_eq!(hrefs.len(), 3);
-        assert!(hrefs[0].ends_with(&format!("?greeting={}#greetings", vs[0].id)));
-        assert!(html.contains("aria-current=\"true\""));
-        assert!(html.contains(" → "), "first seen → last seen");
-        assert!(html.contains("<figure class=\"tpv\">"));
-        assert!(history("x", &[], None).into_string().is_empty());
+    fn a_dormant_listing_shows_the_date_last_seen() {
+        let mut s = crate::dev_fixture::preview("glasswater-shores", NOW).unwrap();
+        s.dormant = true;
+        s.updated_at = NOW - 19 * 86400;
+        let html = block(&s, NOW).into_string();
+        assert!(html.contains("Greeting · last seen <time"), "{html}");
+        assert!(html.contains(&format!(">{}</time>", ymd(NOW - 19 * 86400))));
+        assert!(!html.contains("captured"));
     }
 }

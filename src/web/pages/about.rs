@@ -290,10 +290,12 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
                 "as the listing exists), the other MSSP values, and your app's greeting as text: "
                 "80×25 characters and their colours, with every other control code removed. The "
                 "latest greeting is shown on hover in the list, in the expanded row and on the app "
-                "page. Every distinct greeting is kept in the listing's greeting history (when it "
-                "was first and last seen; changes in numbers alone, like a player count or a clock, "
-                "don't count as a new one), for as long as the listing exists. Greetings aren't part "
-                "of the downloadable data. Nothing else from your server is stored."
+                "page. Every distinct greeting (up to " (crate::db::greeting::MAX_VERSIONS) ") is kept, "
+                "with when it was first and last seen, for as long as the listing exists; changes in "
+                "numbers alone, like a player count or a clock, don't make a new one. They aren't "
+                "listed anywhere, but if the app goes down for good its page keeps showing the last "
+                "one, with the date it was last seen. Greetings aren't part of the downloadable data. "
+                "Nothing else from your server is stored."
             }
 
             h2 #mssp { "Show live player counts" }
@@ -303,7 +305,7 @@ pub fn crawler(site: Site<'_>, config: &Config) -> Markup {
             p {
                 "Owners can claim their listing (\"Claim this listing\" on its page) and then turn "
                 "off MSSP probing or the greeting capture in its owner settings (turning capture "
-                "off deletes the stored greeting and the whole greeting history; liveness checks "
+                "off deletes every stored greeting; liveness checks "
                 "stay, since they are what keeps the listing accurate), or delete the listing. "
                 "If a greeting shows something it shouldn't, such as who is online, contact "
                 (contact(config)) " and we'll hide it."

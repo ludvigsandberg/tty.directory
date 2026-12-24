@@ -47,9 +47,8 @@ pub struct Detail {
     pub days: Vec<Day>,
     /// (unix seconds, players), last 24 h, oldest first.
     pub samples: Vec<(i64, i64)>,
-    /// The app's id (for the greeting history, 0.3.0).
-    pub id: i64,
-    /// The greeting preview shown (D46): the latest capture; none when opted out or hidden.
+    /// The greeting preview shown (D46): the latest capture, or for a dormant listing its
+    /// most recently seen stored greeting (D47); none when opted out or hidden.
     pub preview: Option<super::preview::Shown>,
 }
 
@@ -138,10 +137,10 @@ pub async fn load(
         Vec::new()
     };
 
-    let preview = super::preview::shown(pool, x.id).await?;
+    let dormant = row.state == crate::domain::State::Dormant;
+    let preview = super::preview::for_page(pool, x.id, dormant).await?;
 
     Ok(Some(Detail {
-        id: x.id,
         preview,
         row,
         description: x.description,

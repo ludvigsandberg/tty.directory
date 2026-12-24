@@ -1,7 +1,7 @@
 //! Greeting previews (D46, 0.3.0): the latest captured first screen of each telnet or tcp
 //! app, when a capture is due, the owner's opt-out and the admin's hide (both
-//! audit-logged). Every successful capture also goes to the greeting history
-//! (`db::greeting`).
+//! audit-logged). Every successful capture is also stored as a greeting version
+//! (`db::greeting`), which is what a dormant listing shows.
 
 use sqlx::SqlitePool;
 
@@ -15,17 +15,20 @@ pub const CAPTURE_EVERY_SECS: i64 = 86400;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     pub preview: Preview,
+    /// When it was captured, or for a dormant listing when it was last seen.
     pub updated_at: i64,
+    /// A dormant listing's last stored greeting ("last seen <date>").
+    pub dormant: bool,
 }
 
 /// What a capture attempt found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Capture {
-    /// Connected and drew something: replaces the stored capture, and is recorded in the
-    /// greeting history.
+    /// Connected and drew something: replaces the stored capture, and is stored as a
+    /// greeting version.
     Screen(Preview),
     /// Connected, nothing visible: the stored capture goes (only the latest is kept). Not
-    /// recorded in the history.
+    /// stored as a version.
     Empty,
     /// Couldn't connect or read, or the read hit the byte limit (truncated): nothing
     /// changes.
@@ -59,8 +62,28 @@ pub async fn shown(pool: &SqlitePool, app_id: i64) -> sqlx::Result<Option<Shown>
         Preview::from_body(&body).map(|preview| Shown {
             preview,
             updated_at,
+            dormant: false,
         })
     }))
+}
+
+/// What an app page or expanded row shows: for a dormant listing (down for good) the most
+/// recently seen stored greeting, labelled with that date; otherwise the latest capture.
+pub async fn for_page(
+    pool: &SqlitePool,
+    app_id: i64,
+    dormant: bool,
+) -> sqlx::Result<Option<Shown>> {
+    if !dormant {
+        return shown(pool, app_id).await;
+    }
+    Ok(super::greeting::last_seen(pool, app_id)
+        .await?
+        .map(|(preview, at)| Shown {
+            preview,
+            updated_at: at,
+            dormant: true,
+        }))
 }
 
 /// Every shown preview by slug, for the list's hover popup (one request per page, D46).
@@ -81,6 +104,7 @@ pub async fn all_shown(pool: &SqlitePool) -> sqlx::Result<Vec<(String, Shown)>> 
                     Shown {
                         preview,
                         updated_at,
+                        dormant: false,
                     },
                 )
             })
@@ -89,7 +113,7 @@ pub async fn all_shown(pool: &SqlitePool) -> sqlx::Result<Vec<(String, Shown)>> 
 }
 
 /// A capture is due for a live app whose owner hasn't opted out and that wasn't tried in
-/// the last day. An admin hide doesn't stop it (hide only hides; the history goes on).
+/// the last day. An admin hide doesn't stop it (hide only hides; versions are still kept).
 pub async fn capture_due(pool: &SqlitePool, app_id: i64, now: i64) -> sqlx::Result<bool> {
     let due: Option<bool> = sqlx::query_scalar(
         "SELECT state = 'live' AND capture_opt_out = 0
@@ -103,7 +127,7 @@ pub async fn capture_due(pool: &SqlitePool, app_id: i64, now: i64) -> sqlx::Resu
     Ok(due.unwrap_or(false))
 }
 
-/// Records a capture attempt: the latest screen, and the greeting history. A capture that
+/// Records a capture attempt: the latest screen, and its greeting version. A capture that
 /// finished after the owner opted out is dropped.
 pub async fn record_capture(
     pool: &SqlitePool,
@@ -146,7 +170,7 @@ pub async fn record_capture(
     tx.commit().await
 }
 
-/// Turns screen capture off (deleting the stored capture and the whole greeting history)
+/// Turns screen capture off (deleting the stored capture and every greeting version)
 /// or back on. Audit-logged. `false` when nothing changed.
 pub async fn set_capture_opt_out(
     pool: &SqlitePool,
@@ -194,8 +218,8 @@ pub async fn set_capture_opt_out(
     Ok(true)
 }
 
-/// Hides or shows an app's greeting on the site (admin): the latest preview and the
-/// history alike. The data is kept, and capture goes on. Audit-logged. `false` when
+/// Hides or shows an app's greeting on the site (admin): the latest preview and a dormant
+/// listing's last stored greeting alike. The data is kept, and capture goes on. Audit-logged. `false` when
 /// nothing changed.
 pub async fn set_hidden(
     pool: &SqlitePool,
