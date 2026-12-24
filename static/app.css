@@ -558,6 +558,9 @@ kbd {
 .charts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-16) var(--s-48); margin: 0 0 var(--s-16); }
 .chart { margin: 0; }
 .chart svg { display: block; overflow: visible; }
+/* 0.3.0: the history chart's range links sit between the label and the plot, with the
+   label's own spacing. */
+.chart .ranges { margin-bottom: 6px; }
 .chart-label { margin-bottom: 6px; color: var(--fg-3); font-size: var(--t-12); font-weight: 500; letter-spacing: 0.01em; }
 
 .u-hi { fill: var(--up); }

@@ -5,6 +5,7 @@ pub mod host;
 pub mod labels;
 pub mod listing;
 pub mod liveness;
+pub mod range;
 pub mod rightnow;
 pub mod slug;
 pub mod text;

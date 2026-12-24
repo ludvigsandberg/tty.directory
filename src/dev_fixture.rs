@@ -253,6 +253,75 @@ fn seed_of(s: &str) -> i64 {
         .fold(7i64, |h, b| (h * 31 + i64::from(b)) % 1_000_003)
 }
 
+/// History-chart rows for one fixture app (0.3.0): history since the app went live (at least
+/// 60 days, 500 for apps older than that), players with a daily and weekly rhythm, and a
+/// few outages matching its 30-day uptime. Purely for layout work.
+pub fn chart_rows(
+    slug: &str,
+    range: crate::domain::range::Range,
+    now: i64,
+    count: usize,
+) -> Option<crate::domain::range::Rows> {
+    use crate::domain::range::{Rows, day_floor};
+    let row = rows(now, count).into_iter().find(|r| r.slug == slug)?;
+    let seed = seed_of(slug);
+    let (day, hour) = (86400, 3600);
+    let age = (now - row.live_at.unwrap_or(now - 60 * day)).max(60 * day);
+    let age = if age > 300 * day { 500 * day } else { age };
+    let oldest = now - age;
+    let Some(u) = row.uptime30 else {
+        return Some(Rows::default());
+    };
+    let fail_rate = (100.0 - u) / 100.0;
+    let players = row.players;
+    let level = |t: i64| -> i64 {
+        let p = players.unwrap_or(0) as f64;
+        let d = ((t % day) as f64 / day as f64 + seed as f64 / 13.0) * std::f64::consts::TAU;
+        let w = ((t / day) as f64 / 7.0 * std::f64::consts::TAU).sin();
+        (p * (0.75 + 0.2 * d.sin() + 0.05 * w)).round().max(0.0) as i64
+    };
+    // Bad hours: one outage hour every few days, scaled to the uptime.
+    let bad = |h: i64| fail_rate > 0.0 && (h / hour + seed).rem_euclid(97) == 0;
+    let mut out = Rows {
+        oldest: Some(oldest),
+        ..Rows::default()
+    };
+    if range.is_raw() {
+        let start = (now - 7 * day).max(oldest);
+        let mut t = start - start.rem_euclid(1800);
+        while t <= now {
+            if players.is_some() {
+                out.samples.push((t, level(t)));
+            }
+            t += 1800;
+        }
+        let mut h = start - start.rem_euclid(hour);
+        while h <= now {
+            let ok = if bad(h) { 0 } else { 12 };
+            out.hourly_checks.push((h, 12, ok));
+            h += hour;
+        }
+    } else {
+        let mut d = day_floor(oldest);
+        while d <= now {
+            let fails = (0..24).filter(|i| bad(d + i * hour)).count() as i64 * 12;
+            out.uptime_daily.push((d, 288, 288 - fails.min(288)));
+            if players.is_some() {
+                let vals: Vec<i64> = (0..48).map(|k| level(d + k * 1800)).collect();
+                out.players_daily.push((
+                    d,
+                    48,
+                    vals.iter().sum(),
+                    *vals.iter().min().unwrap_or(&0),
+                    *vals.iter().max().unwrap_or(&0),
+                ));
+            }
+            d += day;
+        }
+    }
+    Some(out)
+}
+
 /// Expanded-row data for one fixture app: plausible uptime history, player samples,
 /// description and MSSP-style codebase/genre. Purely for layout work.
 pub fn detail(slug: &str, now: i64, count: usize) -> Option<Detail> {

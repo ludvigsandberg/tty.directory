@@ -328,6 +328,57 @@
   }
   applyPc(readPc());
 
+  // ---- Every page: the history chart (0.3.0) -------------------------------------------
+  // The range links work without JS (?range= on the app page). With JS they swap the chart
+  // in place from /a/<slug>/chart (cached per range), in the expanded row and on the app
+  // page alike. Hover shows the bucket under the pointer in the chart's label. Delegated,
+  // so charts that arrive later (expanded rows, swapped ranges) need no setup.
+
+  var chartCache = {};
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('figure[data-range-chart] .ranges a[data-range]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    var fig = a.closest('figure[data-range-chart]');
+    var url = '/a/' + encodeURIComponent(fig.getAttribute('data-range-chart')) + '/chart?range=' + encodeURIComponent(a.getAttribute('data-range'));
+    var swap = function (html) {
+      if (!fig.isConnected) return;
+      var box = document.createElement('div');
+      // Server-rendered, escaped HTML from our own origin (no scripts; CSP applies).
+      box.innerHTML = html;
+      var next = box.firstElementChild;
+      if (!next) return;
+      fig.replaceWith(next);
+      var cur = next.querySelector('.ranges a[aria-current="true"]');
+      if (cur) cur.focus();
+      // On the app page the URL follows, so the range can be shared or reloaded.
+      if (location.pathname === a.pathname) history.replaceState(null, '', a.getAttribute('href'));
+    };
+    if (chartCache[url]) { swap(chartCache[url]); return; }
+    fetch(url)
+      .then(function (res) { if (!res.ok) throw new Error(res.status); return res.text(); })
+      .then(function (html) { chartCache[url] = html; swap(html); })
+      .catch(function () { location.href = a.href; });
+  });
+  function chartRead(fig, text) {
+    var read = fig.querySelector('.range-read');
+    if (read) read.textContent = text == null ? read.getAttribute('data-default') : text;
+  }
+  document.addEventListener('pointermove', function (e) {
+    var svg = e.target.closest && e.target.closest('figure[data-range-chart] svg.range-plot');
+    if (!svg) return;
+    var fig = svg.closest('figure[data-range-chart]');
+    var tips = (fig.getAttribute('data-tips') || '').split('\n');
+    var r = svg.getBoundingClientRect();
+    if (!r.width || !tips.length) return;
+    var i = Math.min(tips.length - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * tips.length)));
+    chartRead(fig, tips[i]);
+  });
+  document.addEventListener('pointerout', function (e) {
+    var svg = e.target.closest && e.target.closest('figure[data-range-chart] svg.range-plot');
+    if (svg && !(e.relatedTarget && svg.contains(e.relatedTarget))) chartRead(svg.closest('figure[data-range-chart]'), null);
+  });
+
   // ---- DOM ---------------------------------------------------------------------------
 
   var form = document.getElementById('controls');

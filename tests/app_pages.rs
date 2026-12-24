@@ -62,7 +62,8 @@ async fn app_page_has_title_canonical_and_og() {
         "times are <time datetime>"
     );
     assert!(body.contains(" UTC\">checked "), "exact UTC time in title");
-    assert!(body.contains("class=\"chart uptime\""));
+    // 0.3.0: the history chart (uptime bars; this SSH app has no player counts).
+    assert!(body.contains("<figure class=\"chart range\" data-range-chart=\"pixelwar\""));
     assert!(body.contains("<dt>Access</dt>"));
     // Private connect form is present for SSH.
     assert!(body.contains("data-private=\"ssh -o PubkeyAuthentication=no -o ForwardAgent=no -p 2222 pixelwar.example\""));
@@ -105,13 +106,14 @@ async fn fragment_is_just_the_expanded_content() {
     assert!(body.starts_with("<div class=\"xp\">"), "{}", &body[..60]);
     assert!(!body.contains("<html") && !body.contains("<head"));
     assert!(body.contains("1,284 online"));
+    // 0.3.0: MSSP apps get the players line in the history chart; SSH apps never do.
     assert!(
-        body.contains("class=\"chart players\""),
-        "MSSP apps get the sparkline"
+        body.contains("<polyline class=\"spark\""),
+        "MSSP apps get the players line"
     );
     let (_, ssh) = get(&app, "/a/pixelwar/fragment", &[]).await;
     assert!(
-        !ssh.contains("class=\"chart players\""),
+        ssh.contains("data-range-chart=\"pixelwar\"") && !ssh.contains("<polyline"),
         "SSH apps never do"
     );
     let (resp, _) = get(&app, "/a/nope/fragment", &[]).await;

@@ -429,10 +429,14 @@ async fn uptime_needs_24_hours_of_checks() {
     assert!(by["young"]["uptime_30d_percent"].is_null());
     assert!(by["old"]["uptime_30d_percent"].is_number());
 
+    // The expanded row's history chart follows the same rule (0.3.0).
     let (_, page) = get(&app, "/a/young", &[]).await;
-    assert!(page.contains("Collecting data · 30 days"), "{page}");
+    assert!(
+        page.contains("data-default=\"Collecting data\">Collecting data<"),
+        "{page}"
+    );
     let (_, page) = get(&app, "/a/old", &[]).await;
-    assert!(page.contains("% uptime · 30 days"));
+    assert!(page.contains("% uptime\">") && !page.contains(">Collecting data<"));
 }
 
 #[tokio::test]

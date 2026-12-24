@@ -36,6 +36,29 @@ pub async fn app(env: &[(&str, &str)], assets: Assets) -> TestApp {
     }
 }
 
+/// A real (empty, migrated) database and the app on it, for tests that insert rows.
+pub async fn app_with_pool() -> (TestApp, sqlx::SqlitePool) {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(&dir.path().join("t.sqlite"), OpenMode::Create)
+        .await
+        .unwrap();
+    db::migrate(&pool).await.unwrap();
+    let config = Config::from_lookup(|_| None).unwrap();
+    let state = AppState::new(
+        pool.clone(),
+        Arc::new(config),
+        Arc::new(Assets::embedded()),
+        None,
+    );
+    (
+        TestApp {
+            router: router(state),
+            _dir: dir,
+        },
+        pool,
+    )
+}
+
 pub async fn fake_app() -> TestApp {
     app(&[("TTYD_DEV_FAKE_DATA", "1")], Assets::embedded()).await
 }

@@ -8,7 +8,6 @@ use crate::domain::connect::{self, KEY_IDENTITY_NOTE, TLS_HINT};
 use crate::domain::labels::{access_label, safe_url, short_url, tls_note_label, users_label};
 use crate::domain::text::{ago, rfc3339, span, thousands, utc_stamp};
 use crate::domain::{Kind, Protocol, State, Status};
-use crate::web::chart;
 use crate::web::pages::directory::copyable;
 use crate::web::pages::layout::{Head, Site, page};
 
@@ -124,8 +123,9 @@ fn like_box(slug: &str, lb: &LikeBox) -> Markup {
     }
 }
 
-/// The expanded content: shared by the inline fragment and the app page.
-pub fn expanded(d: &Detail, now: i64, like: &LikeBox) -> Markup {
+/// The expanded content: shared by the inline fragment and the app page. `chart`: the
+/// history chart with its range picker (0.3.0, `chart::range_chart`).
+pub fn expanded(d: &Detail, now: i64, like: &LikeBox, chart: &Markup) -> Markup {
     let r = &d.row;
     let website = d.homepage_url.clone().or_else(|| {
         d.meta
@@ -146,10 +146,7 @@ pub fn expanded(d: &Detail, now: i64, like: &LikeBox) -> Markup {
             }
             (status_line(d, now))
             (like_box(&r.slug, like))
-            div.charts {
-                (chart::uptime_strip(&d.days, r.uptime30.is_none()))
-                @if let Some(s) = chart::sparkline(&d.samples, now) { (s) }
-            }
+            div.charts { (chart) }
             @if let Some(desc) = &d.description {
                 div.desc {
                     @for para in desc.split("\n\n") { p { (para) } }
@@ -306,7 +303,7 @@ pub fn description(d: &Detail) -> String {
 }
 
 /// `/a/<slug>`: the app's own page.
-pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox) -> Markup {
+pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox, chart: &Markup) -> Markup {
     let r = &d.row;
     let c = connect::command(
         r.protocol,
@@ -341,7 +338,7 @@ pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox) -> Markup 
                 (copyable(&c.display, &c.copy, c.private.as_deref()))
                 @if r.uses_key_identity && r.protocol == Protocol::Ssh { span.kid title=(KEY_IDENTITY_NOTE) { "uses your SSH key" } }
             }
-            (expanded(d, now, like))
+            (expanded(d, now, like, chart))
             // D42: the status badge, as served at /badge/<slug>.svg (this page is only
             // rendered for public listings, so the preview matches what others see).
             (crate::web::badge::section(site.base_url, &r.slug, Some(&crate::web::badge::for_row(Some(r)))))

@@ -5,261 +5,294 @@
 //! * Each chart has `role="img"` plus an `aria-label` summary, and a visually hidden
 //!   `<table>` of the values.
 //! * Snapshot-tested with `insta` (`src/web/snapshots/`).
+//!
+//! 0.3.0: the expanded listing's history chart with a range picker replaces the 30-day strip
+//! and the 24-hour sparkline. It is drawn with their exact elements and classes: the strip's
+//! bars (6 px, 2 px apart while they fit; shaded `u-*`), the sparkline's `.spark` line and
+//! `.spark-nums`, in the strip's width, so nothing new appears on the page.
 
 use maud::{Markup, html};
 
-use crate::db::detail::Day;
-use crate::domain::text::{percent, thousands, utc_stamp};
+use crate::domain::range::{Bucket, Range, Series, Shade, period};
+use crate::domain::text::{percent, thousands};
 
 const BAR_W: u32 = 6;
 const GAP: u32 = 2;
 const STRIP_H: u32 = 20;
 
-/// Colour class for one day (§12.6): ≥ 99.5 % up, ≥ 95 % lighter up, > 0 % degraded,
-/// 0 % down, no data.
-fn day_class(d: &Day) -> &'static str {
-    if d.total == 0 {
-        return "u-none";
+/// The range chart's width: the 30-day strip's (30 bars of 6 px, 2 px apart), so the chart
+/// takes the same place in the expanded row as the strip it replaces.
+pub const RANGE_W: u32 = 30 * (BAR_W + GAP) - GAP;
+/// More buckets than this and the bars touch (7d, 1y, All): a 2 px gap wouldn't fit.
+const GAP_UNTIL: usize = 60;
+
+fn shade_class(s: Shade) -> &'static str {
+    match s {
+        Shade::None => "u-hi",
+        Shade::Mid => "u-mid",
+        Shade::Low => "u-low",
+        Shade::Zero => "u-zero",
+        Shade::NoData => "u-none",
     }
-    let p = d.ok as f64 * 100.0 / d.total as f64;
-    if p >= 99.5 {
-        "u-hi"
-    } else if p >= 95.0 {
-        "u-mid"
-    } else if p > 0.0 {
-        "u-low"
+}
+
+/// One bucket's text: the hover readout, the bar's `<title>` and the hidden table row.
+fn bucket_text(s: &Series, b: &Bucket) -> String {
+    let mut t = period(b, s.step);
+    // Every bucket's players figure is an average over it (sum / samples).
+    if let Some(p) = b.players {
+        t.push_str(&format!(" · avg {} players", thousands(p.round() as i64)));
+    }
+    match b.uptime() {
+        Some(u) => t.push_str(&format!(" · {}% uptime", percent(u))),
+        None => t.push_str(" · no checks"),
+    }
+    t
+}
+
+/// The players line as polylines in a 1000 × 24 box: every sample for 24h, otherwise each
+/// bucket's average at its middle; a bucket without players breaks the line.
+fn player_runs(s: &Series) -> Vec<String> {
+    let span = (s.to - s.from).max(1) as f64;
+    let pts: Vec<Option<(f64, f64)>> = if s.points.is_empty() {
+        s.buckets
+            .iter()
+            .map(|b| {
+                b.players
+                    .map(|p| (((b.start + b.end) / 2 - s.from) as f64 / span, p))
+            })
+            .collect()
     } else {
-        "u-zero"
-    }
-}
-
-fn day_text(d: &Day) -> String {
-    if d.total == 0 {
-        return format!("{}: no data", d.day);
-    }
-    let failed = d.total - d.ok;
-    let p = percent(d.ok as f64 * 100.0 / d.total as f64);
-    match failed {
-        0 => format!("{}: {p}% uptime", d.day),
-        1 => format!("{}: {p}% uptime, 1 failed check", d.day),
-        n => format!("{}: {p}% uptime, {n} failed checks", d.day),
-    }
-}
-
-/// 30-day uptime percent over days with data, if any.
-pub fn uptime_percent(days: &[Day]) -> Option<f64> {
-    let (t, ok) = days
-        .iter()
-        .fold((0, 0), |(t, ok), d| (t + d.total, ok + d.ok));
-    (t > 0).then(|| ok as f64 * 100.0 / t as f64)
-}
-
-/// The 30-day uptime strip: 30 equal-height bars with 2 px gaps, a label above, a
-/// per-bar `<title>` tooltip and a hidden table. `collecting`: the app has less than 24
-/// hours of checks, so no percentage is shown yet (design tweak; same rule as the list).
-pub fn uptime_strip(days: &[Day], collecting: bool) -> Markup {
-    let width = days.len() as u32 * (BAR_W + GAP) - GAP;
-    // "Collecting data" only when some checks exist; none at all is "No uptime data yet".
-    let collecting = collecting && days.iter().any(|d| d.total > 0);
-    let pct = if collecting {
-        None
-    } else {
-        uptime_percent(days)
+        s.points
+            .iter()
+            .map(|(t, p)| Some(((t - s.from) as f64 / span, *p as f64)))
+            .collect()
     };
-    let label = match pct {
-        Some(p) => format!("{}% uptime · 30 days", percent(p)),
-        None if collecting => "Collecting data · 30 days".to_string(),
-        None => "No uptime data yet · 30 days".to_string(),
-    };
-    let bad_days = days
+    let top = pts
         .iter()
-        .filter(|d| d.total > 0 && d.ok < d.total)
-        .count();
-    let summary = match pct {
-        Some(p) => format!(
-            "{}% uptime over 30 days; {} with failed checks",
-            percent(p),
-            if bad_days == 1 {
-                "1 day".to_string()
-            } else {
-                format!("{bad_days} days")
+        .flatten()
+        .fold(0.0f64, |m, p| m.max(p.1))
+        .max(1.0);
+    let mut runs = Vec::new();
+    let mut cur: Vec<String> = Vec::new();
+    for p in pts.iter().chain([&None]) {
+        match p {
+            Some((x, y)) => {
+                // Inset by half the stroke so the line isn't clipped, as the sparkline was.
+                let yy = 1.0 + 22.0 - (y / top) * 22.0;
+                cur.push(format!("{:.1},{:.1}", x.clamp(0.0, 1.0) * 1000.0, yy));
             }
-        ),
+            None => {
+                if cur.len() > 1 {
+                    runs.push(cur.join(" "));
+                }
+                cur.clear();
+            }
+        }
+    }
+    runs
+}
+
+/// The expanded listing's history chart (0.3.0) over a range picked with plain links
+/// (`?range=`), which app.js swaps in place from `/a/<slug>/chart`. MSSP apps get the players
+/// line above the uptime bars; others get the uptime bars alone. Bars are shaded with the
+/// strip's colours: hourly as the strip always did, daily and weekly only below 99 %. Hover
+/// shows the bucket under the pointer in the label (app.js); without JS each bar has a
+/// `<title>` and the hidden table has every value. `collecting`: under 24 hours of checks,
+/// so no percentage yet (the list's rule).
+pub fn range_chart(slug: &str, s: &Series, offered: &[Range], collecting: bool) -> Markup {
+    let n = s.buckets.len().max(1);
+    let gap = if n <= GAP_UNTIL { GAP } else { 0 };
+    let unit = BAR_W + GAP;
+    let vb_w = n as u32 * unit - gap;
+    let players = s.has_players();
+    // "Collecting data" only when some checks exist; none at all is "No uptime data yet"
+    // (the strip's rule).
+    let collecting = collecting && s.uptime().is_some();
+    let pct = if collecting { None } else { s.uptime() };
+    let title = format!(
+        "{} · {}",
+        if players { "Players" } else { "Uptime" },
+        s.range.label()
+    );
+    let summary = match pct {
+        Some(p) => format!("{}% uptime", percent(p)),
         None if collecting => "Collecting data".to_string(),
         None => "No uptime data yet".to_string(),
     };
-    html! {
-        figure.chart.uptime {
-            figcaption.chart-label aria-hidden="true" { (label) }
-            svg width=(width) height=(STRIP_H) viewBox={ "0 0 " (width) " " (STRIP_H) } role="img" aria-label=(summary) {
-                @for (i, d) in days.iter().enumerate() {
-                    rect class=(day_class(d)) x=(i as u32 * (BAR_W + GAP)) y="0" width=(BAR_W) height=(STRIP_H) {
-                        title { (day_text(d)) }
-                    }
-                }
-            }
-            table.sr {
-                caption { "Uptime per day, last 30 days" }
-                thead { tr { th scope="col" { "Day" } th scope="col" { "Uptime" } th scope="col" { "Failed checks" } } }
-                tbody {
-                    @for d in days {
-                        tr {
-                            td { (d.day) }
-                            td { @if d.total > 0 { (percent(d.ok as f64 * 100.0 / d.total as f64)) "%" } @else { "no data" } }
-                            td { @if d.total > 0 { (d.total - d.ok) } @else { "–" } }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-const SPARK_W: f64 = 160.0;
-const SPARK_H: f64 = 24.0;
-
-/// Players over the last 24 h: a single 1.5 px polyline, 160×24, no axes or fill, with the
-/// current value and 24 h peak beside it. `None` with fewer than 2 samples.
-pub fn sparkline(samples: &[(i64, i64)], now: i64) -> Option<Markup> {
-    if samples.len() < 2 {
-        return None;
-    }
-    let start = now - 86400;
-    let peak = samples.iter().map(|s| s.1).max().unwrap_or(0);
-    let current = samples.last().map(|s| s.1).unwrap_or(0);
-    let max = peak.max(1) as f64;
-    // Inset by half the stroke so the line isn't clipped at the edges.
-    let (inset, h) = (1.0, SPARK_H - 2.0);
-    let points = samples
+    let tips: Vec<String> = s.buckets.iter().map(|b| bucket_text(s, b)).collect();
+    let runs = player_runs(s);
+    let peak = s
+        .buckets
         .iter()
-        .map(|(t, p)| {
-            let x = ((t - start).clamp(0, 86400) as f64 / 86400.0) * SPARK_W;
-            let y = inset + h - (*p as f64 / max) * h;
-            format!("{x:.1},{y:.1}")
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let summary = format!(
-        "Players over the last 24 hours: now {}, peak {}",
-        thousands(current),
+        .filter_map(|b| b.players_max)
+        .chain(s.points.iter().map(|p| p.1))
+        .max()
+        .unwrap_or(0);
+    let latest = s.points.last().map(|p| p.1).or_else(|| {
+        s.buckets
+            .iter()
+            .rev()
+            .find_map(|b| b.players)
+            .map(|p| p.round() as i64)
+    });
+    let now_word = if s.points.is_empty() { "avg" } else { "now" };
+    let line_summary = format!(
+        "Players, {}: {} {}, peak {}",
+        s.range.label(),
+        now_word,
+        thousands(latest.unwrap_or(0)),
         thousands(peak)
     );
-    Some(html! {
-        figure.chart.players {
-            figcaption.chart-label aria-hidden="true" { "Players · 24 h" }
-            div.spark-row {
-                svg width="160" height="24" viewBox="0 0 160 24" role="img" aria-label=(summary) {
-                    polyline.spark points=(points) {}
+    html! {
+        figure.chart.range data-range-chart=(slug) data-tips=(tips.join("\n")) {
+            figcaption.chart-label {
+                span.range-title { (title) } " · "
+                span.range-read data-default=(summary) { (summary) }
+            }
+            @if offered.len() > 1 {
+                nav.tabs.ranges aria-label="Range" {
+                    @for (i, r) in offered.iter().enumerate() {
+                        @if i > 0 { span.sep aria-hidden="true" { "·" } }
+                        a.tab href={ "/a/" (slug) "?range=" (r.as_str()) } data-range=(r.as_str())
+                            aria-current=[(*r == s.range).then_some("true")] { (r.link()) }
+                    }
                 }
-                span.spark-nums aria-hidden="true" {
-                    span.num { (thousands(current)) } " now · " span.num { (thousands(peak)) } " peak"
+            }
+            @if players && !runs.is_empty() {
+                div.spark-row {
+                    svg.range-plot width=(RANGE_W) height="24" viewBox="0 0 1000 24" preserveAspectRatio="none"
+                        role="img" aria-label=(line_summary) {
+                        @for r in &runs {
+                            polyline.spark points=(r) vector-effect="non-scaling-stroke" {}
+                        }
+                    }
+                    span.spark-nums aria-hidden="true" {
+                        span.num { (thousands(latest.unwrap_or(0))) } " " (now_word) " · "
+                        span.num { (thousands(peak)) } " peak"
+                    }
+                }
+            }
+            svg.range-plot width=(RANGE_W) height=(STRIP_H) viewBox={ "0 0 " (vb_w) " " (STRIP_H) }
+                preserveAspectRatio="none" role="img" aria-label={ (title) ": " (summary) } {
+                @for (i, b) in s.buckets.iter().enumerate() {
+                    rect class=(shade_class(b.shade(s.is_daily()))) x=(i as u32 * unit) y="0"
+                        width=(unit - gap) height=(STRIP_H) {
+                        title { (tips[i]) }
+                    }
                 }
             }
             table.sr {
-                caption { "Players, last 24 hours" }
-                thead { tr { th scope="col" { "Time" } th scope="col" { "Players" } } }
+                caption { (title) }
+                thead { tr { th scope="col" { "Period" } th scope="col" { "Value" } } }
                 tbody {
-                    @for (t, p) in samples {
-                        tr { td { (utc_stamp(*t)) } td { (p) } }
+                    @for (b, t) in s.buckets.iter().zip(&tips) {
+                        tr { td { (period(b, s.step)) } td { (t.split_once(" · ").map(|x| x.1).unwrap_or("")) } }
                     }
                 }
             }
         }
-    })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::range::{Rows, available, build, day_floor};
 
-    fn day(i: usize, total: i64, ok: i64) -> Day {
-        Day {
-            day: format!("2026-11-{:02}", i + 1),
-            total,
-            ok,
+    const DAY: i64 = 86400;
+    const NOW: i64 = 1_795_305_600 + 12 * 3600; // 2026-11-22 12:00 UTC
+
+    fn mssp_rows() -> Rows {
+        Rows {
+            samples: (0..48)
+                .map(|i| (NOW - DAY + i * 1800, 40 + (i % 12) * 5))
+                .collect(),
+            hourly_checks: (0..25)
+                .map(|h| {
+                    let t = (NOW - DAY) / 3600 * 3600 + h * 3600;
+                    (t, 12, if h == 7 { 6 } else { 12 })
+                })
+                .collect(),
+            oldest: Some(NOW - 40 * DAY),
+            ..Rows::default()
         }
     }
 
     #[test]
-    fn day_classes() {
-        assert_eq!(day_class(&day(0, 0, 0)), "u-none");
-        assert_eq!(day_class(&day(0, 288, 288)), "u-hi");
-        assert_eq!(day_class(&day(0, 200, 199)), "u-hi"); // 99.5 %
-        assert_eq!(day_class(&day(0, 100, 96)), "u-mid");
-        assert_eq!(day_class(&day(0, 100, 50)), "u-low");
-        assert_eq!(day_class(&day(0, 100, 0)), "u-zero");
-    }
-
-    #[test]
-    fn snapshot_uptime_strip_mixed() {
-        // Every colour class, plus no-data days.
-        let days: Vec<Day> = (0..30)
-            .map(|i| match i {
-                0..=4 => day(i, 0, 0),
-                10 => day(i, 288, 280),
-                15 => day(i, 288, 100),
-                20 => day(i, 288, 0),
-                _ => day(i, 288, 288),
-            })
-            .collect();
+    fn snapshot_24h_with_players() {
+        let rows = mssp_rows();
+        let s = build(Range::Day, &rows, NOW);
         insta::assert_snapshot!(
-            "uptime_strip_mixed",
-            uptime_strip(&days, false).into_string()
+            "range_24h_players",
+            range_chart("aardwolf", &s, &available(rows.oldest, NOW), false).into_string()
         );
     }
 
     #[test]
-    fn snapshot_uptime_strip_no_data() {
-        let days: Vec<Day> = (0..30).map(|i| day(i, 0, 0)).collect();
-        insta::assert_snapshot!(
-            "uptime_strip_no_data",
-            uptime_strip(&days, false).into_string()
+    fn snapshot_30d_uptime_only() {
+        let today = day_floor(NOW);
+        let rows = Rows {
+            uptime_daily: (0..30)
+                // 98.96 % (shaded: under 99), 99.3 % (not shaded on a daily range, though
+                // the hourly rule's 99.5 would shade it).
+                .map(|i| {
+                    let ok = match i {
+                        3 => 285,
+                        5 => 286,
+                        _ => 288,
+                    };
+                    (today - i * DAY, 288, ok)
+                })
+                .collect(),
+            oldest: Some(today - 40 * DAY),
+            ..Rows::default()
+        };
+        let s = build(Range::Month, &rows, NOW);
+        let html = range_chart("pixelwar", &s, &available(rows.oldest, NOW), false).into_string();
+        assert!(
+            !html.contains("polyline"),
+            "no players line without player counts"
         );
+        assert!(html.contains("Uptime · 30 days"));
+        assert_eq!(
+            html.matches("class=\"u-mid\"").count(),
+            1,
+            "only the day under 99 %"
+        );
+        insta::assert_snapshot!("range_30d_uptime", html);
+    }
+
+    #[test]
+    fn range_links_are_plain_links_for_the_offered_ranges_only() {
+        let rows = mssp_rows();
+        let offered = available(rows.oldest, NOW);
+        let s = build(Range::Month, &Rows::default(), NOW);
+        let html = range_chart("aardwolf", &s, &offered, false).into_string();
+        assert!(html.contains("<a class=\"tab\" href=\"/a/aardwolf?range=30d\" data-range=\"30d\" aria-current=\"true\">30d</a>"));
+        assert!(html.contains("href=\"/a/aardwolf?range=24h\""));
+        assert!(html.contains("href=\"/a/aardwolf?range=1y\""));
+        assert!(
+            !html.contains("range=all"),
+            "40 days of data: All isn't offered"
+        );
+        // One range only: no picker at all.
+        let one = range_chart("x", &s, &[Range::Day], false).into_string();
+        assert!(!one.contains("class=\"tabs ranges\""));
     }
 
     #[test]
     fn collecting_shows_no_percentage() {
-        // Less than 24 hours of checks: bars for what exists, but no percentage yet.
-        let days: Vec<Day> = (0..30)
-            .map(|i| {
-                if i == 29 {
-                    day(i, 12, 12)
-                } else {
-                    day(i, 0, 0)
-                }
-            })
-            .collect();
-        let html = uptime_strip(&days, true).into_string();
-        assert!(html.contains(">Collecting data · 30 days<"), "{html}");
-        assert!(html.contains("aria-label=\"Collecting data\""));
-        assert!(!html.contains("% uptime · 30 days"));
-    }
-
-    #[test]
-    fn snapshot_sparkline() {
-        let now = 1_795_305_600;
-        let samples: Vec<(i64, i64)> = (0..48)
-            .map(|i| (now - 86400 + i * 1800, 40 + (i % 12) * 5))
-            .collect();
-        insta::assert_snapshot!(
-            "sparkline_day",
-            sparkline(&samples, now).unwrap().into_string()
+        let rows = Rows {
+            hourly_checks: vec![(NOW / 3600 * 3600 - 3600, 12, 12)],
+            oldest: Some(NOW - 3600),
+            ..Rows::default()
+        };
+        let s = build(Range::Day, &rows, NOW);
+        let html = range_chart("x", &s, &available(rows.oldest, NOW), true).into_string();
+        assert!(
+            html.contains("data-default=\"Collecting data\">Collecting data<"),
+            "{html}"
         );
-    }
-
-    #[test]
-    fn snapshot_sparkline_flat_zero() {
-        let now = 1_795_305_600;
-        let samples = vec![(now - 7200, 0), (now - 3600, 0), (now, 0)];
-        insta::assert_snapshot!(
-            "sparkline_flat_zero",
-            sparkline(&samples, now).unwrap().into_string()
-        );
-    }
-
-    #[test]
-    fn sparkline_needs_two_samples() {
-        assert!(sparkline(&[], 0).is_none());
-        assert!(sparkline(&[(0, 5)], 0).is_none());
     }
 }

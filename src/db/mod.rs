@@ -6,6 +6,7 @@
 pub mod admin;
 pub mod apps;
 pub mod audit;
+pub mod chart;
 pub mod claims;
 pub mod detail;
 pub mod export;

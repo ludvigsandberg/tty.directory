@@ -245,6 +245,41 @@ impl AppState {
         Ok(crate::db::detail::load(&self.pool, slug, now, min_age).await?)
     }
 
+    /// The expanded listing's history chart for a public app (0.3.0): one indexed query
+    /// (a second only when the requested range isn't offered and falls back). `None` for an
+    /// app that isn't public.
+    async fn chart(
+        &self,
+        slug: &str,
+        requested: crate::domain::range::Range,
+        now: i64,
+    ) -> Result<Option<maud::Markup>> {
+        use crate::domain::range::{available, build, effective};
+        let rows = self.listing(now).await?;
+        let Some(row) = rows.iter().find(|r| r.slug == slug) else {
+            return Ok(None);
+        };
+        let load = |r| async move {
+            match self.config.dev_fake_data {
+                Some(n) => Ok(crate::dev_fixture::chart_rows(slug, r, now, n).unwrap_or_default()),
+                None => crate::db::chart::rows(&self.pool, slug, r, now).await,
+            }
+        };
+        let mut data = load(requested).await?;
+        let offered = available(data.oldest, now);
+        let range = effective(requested, &offered);
+        if range != requested {
+            data = load(range).await?;
+        }
+        let series = build(range, &data, now);
+        Ok(Some(chart::range_chart(
+            slug,
+            &series,
+            &offered,
+            row.uptime30.is_none(),
+        )))
+    }
+
     pub fn site(&self) -> Site<'_> {
         self.site_for(None)
     }
@@ -296,6 +331,7 @@ pub fn router(state: AppState) -> Router {
         .route("/about/private-connect", get(about_private_connect))
         .route("/a/{slug}", get(app_page))
         .route("/a/{slug}/fragment", get(app_fragment))
+        .route("/a/{slug}/chart", get(app_chart))
         .route("/a/{slug}/like", post(account::like))
         .route(
             "/a/{slug}/edit",
@@ -551,10 +587,20 @@ async fn guide(
 
 /// `/a/<slug>`: live and dormant apps; everything else 404s (§12.1), except that the
 /// submitter and admins see a notice for an app that isn't public yet.
+/// `?range=` for the history chart (0.3.0); anything else is the default, 24h.
+fn range_param(raw: Option<&str>) -> crate::domain::range::Range {
+    url::form_urlencoded::parse(raw.unwrap_or("").as_bytes())
+        .filter(|(k, _)| k == "range")
+        .last()
+        .and_then(|(_, v)| crate::domain::range::Range::parse(&v))
+        .unwrap_or_default()
+}
+
 async fn app_page(
     State(state): State<AppState>,
     Viewer(viewer): Viewer,
     Path(slug): Path<String>,
+    RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Response {
     let now = now();
@@ -563,10 +609,15 @@ async fn app_page(
             let lb = state
                 .like_box(viewer.as_ref(), &slug, d.row.likes, format!("/a/{slug}"))
                 .await;
+            let chart = match state.chart(&slug, range_param(raw.as_deref()), now).await {
+                Ok(c) => c.unwrap_or_default(),
+                Err(e) => return server_error("loading the history chart", e),
+            };
             html_response(
                 &headers,
                 StatusCode::OK,
-                pages::app::page_for(state.site_for(viewer.as_ref()), &d, now, &lb).into_string(),
+                pages::app::page_for(state.site_for(viewer.as_ref()), &d, now, &lb, &chart)
+                    .into_string(),
                 viewer.as_ref(),
             )
         }
@@ -598,15 +649,40 @@ async fn app_fragment(
             let lb = state
                 .like_box(viewer.as_ref(), &slug, d.row.likes, format!("/#{slug}"))
                 .await;
+            let chart = match state.chart(&slug, Default::default(), now).await {
+                Ok(c) => c.unwrap_or_default(),
+                Err(e) => return server_error("loading the history chart", e),
+            };
             html_response(
                 &headers,
                 StatusCode::OK,
-                pages::app::expanded(&d, now, &lb).into_string(),
+                pages::app::expanded(&d, now, &lb, &chart).into_string(),
                 viewer.as_ref(),
             )
         }
         Ok(None) => (StatusCode::NOT_FOUND, "Not found").into_response(),
         Err(e) => server_error("loading app fragment", e),
+    }
+}
+
+/// `/a/<slug>/chart?range=`: the history chart alone (0.3.0), for switching ranges in place.
+/// The same for everyone, so cached publicly for a minute; one indexed query.
+async fn app_chart(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    match state.chart(&slug, range_param(raw.as_deref()), now()).await {
+        Ok(Some(c)) => (
+            [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CACHE_CONTROL, "public, max-age=60"),
+            ],
+            c.into_string(),
+        )
+            .into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "Not found").into_response(),
+        Err(e) => server_error("loading the history chart", e),
     }
 }
 
