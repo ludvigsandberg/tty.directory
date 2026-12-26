@@ -402,6 +402,80 @@ async fn healthz_reports_probes_off() {
 }
 
 #[tokio::test]
+async fn healthz_alerts_when_backups_go_unverified() {
+    use std::time::{Duration, SystemTime};
+    let dir = tempfile::tempdir().unwrap();
+    // write-lint: everything below lives in the tempdir just made.
+    let db_path = dir.path().join("ttyd.sqlite");
+    let pool = ttyd::db::open(&db_path, ttyd::db::OpenMode::Create)
+        .await
+        .unwrap();
+    ttyd::db::migrate(&pool).await.unwrap();
+    let make = |hours: Option<&str>| {
+        let mut env = vec![("TTYD_DB_PATH".to_string(), db_path.display().to_string())];
+        if let Some(h) = hours {
+            env.push(("TTYD_BACKUP_MAX_AGE_HOURS".into(), h.into()));
+        }
+        let config = ttyd::config::Config::from_lookup(|k| {
+            env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+        })
+        .unwrap();
+        crate::common::TestApp {
+            router: ttyd::web::router(ttyd::web::AppState::new(
+                pool.clone(),
+                std::sync::Arc::new(config),
+                std::sync::Arc::new(ttyd::web::assets::Assets::embedded()),
+                None,
+            )),
+            _dir: tempfile::tempdir().unwrap(),
+        }
+    };
+    // Not configured (dev, or no nightly job): no backup check at all.
+    let (resp, body) = get(&make(None), "/healthz", &[]).await;
+    assert_eq!(
+        (resp.status(), body.as_str()),
+        (StatusCode::OK, "ok db; probes off\n")
+    );
+    // Configured, never verified: 503 for the monitor, but update.sh's ?backup=skip passes.
+    let app = make(Some("30"));
+    let (resp, body) = get(&app, "/healthz", &[]).await;
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body.starts_with("backups never verified"), "{body}");
+    let (resp, body) = get(&app, "/healthz?backup=skip", &[]).await;
+    assert_eq!(
+        (resp.status(), body.as_str()),
+        (StatusCode::OK, "ok db; probes off\n")
+    );
+    // The nightly job's marker, just touched: healthy, with its age.
+    let marker = ttyd::backup::verified_marker(&db_path);
+    std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+    let f = std::fs::File::create(&marker).unwrap();
+    let (resp, body) = get(&app, "/healthz", &[]).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(body, "ok db; probes off; backups verified 0h ago\n");
+    // A night missed: 29 h is still fine, 31 h alerts.
+    f.set_modified(SystemTime::now() - Duration::from_secs(29 * 3600))
+        .unwrap();
+    let (resp, _) = get(&app, "/healthz", &[]).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    f.set_modified(SystemTime::now() - Duration::from_secs(31 * 3600))
+        .unwrap();
+    let (resp, body) = get(&app, "/healthz", &[]).await;
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        body.starts_with("backups not verified for 31h (allowed 30h)"),
+        "{body}"
+    );
+    // The setting must make sense.
+    assert!(
+        ttyd::config::Config::from_lookup(
+            |k| (k == "TTYD_BACKUP_MAX_AGE_HOURS").then(|| "0".into())
+        )
+        .is_err()
+    );
+}
+
+#[tokio::test]
 async fn about_crawler_page() {
     let app = app(
         &[

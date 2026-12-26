@@ -32,6 +32,44 @@ fn stamp(unix: i64) -> String {
     crate::domain::text::rfc3339(unix).replace(['-', ':'], "")
 }
 
+/// The marker the nightly job (`deploy/systemd/ttyd-backup.service`) touches as its last
+/// step, after the snapshot, the off-site copy and a Litestream restore all checked out:
+/// `<db dir>/backups/verified`. Its age is what `/healthz` reports (`TTYD_BACKUP_MAX_AGE_HOURS`).
+pub const VERIFIED_MARKER: &str = "verified";
+
+pub fn verified_marker(db_path: &Path) -> PathBuf {
+    db_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("backups")
+        .join(VERIFIED_MARKER)
+}
+
+/// How long ago (seconds) the backups were last verified (`marker`'s age); `None`: never.
+pub fn verified_age(marker: &Path, now: std::time::SystemTime) -> Option<u64> {
+    let at = std::fs::metadata(marker).ok()?.modified().ok()?;
+    Some(now.duration_since(at).map(|d| d.as_secs()).unwrap_or(0))
+}
+
+/// `ttyd check --max-age`: the newest liveness check in a database (e.g. a restored copy) is
+/// at most `max_age` seconds older than `now`, so the copy isn't stale.
+pub async fn fresh_check(path: &Path, max_age: i64, now: i64) -> Result<i64> {
+    let pool = db::open(path, OpenMode::ReadOnly).await?;
+    let newest: Option<i64> = sqlx::query_scalar("SELECT MAX(checked_at) FROM checks")
+        .fetch_one(&pool)
+        .await?;
+    pool.close().await;
+    match newest {
+        Some(t) if now - t <= max_age => Ok(now - t),
+        Some(t) => bail!(
+            "{} is stale: its newest check is {} s old (allowed {max_age} s)",
+            path.display(),
+            now - t
+        ),
+        None => bail!("{} has no checks at all", path.display()),
+    }
+}
+
 /// Runs `PRAGMA integrity_check` on a database file (read-only). `Ok(())` only for "ok".
 pub async fn integrity_check(path: &Path) -> Result<()> {
     let pool = db::open(path, OpenMode::ReadOnly).await?;
@@ -192,6 +230,42 @@ mod tests {
             .unwrap();
         }
         pool
+    }
+
+    #[tokio::test]
+    async fn check_max_age_catches_a_stale_copy() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pool = source(tmp.path()).await;
+        let path = tmp.path().join("live.sqlite");
+        let t = 1_800_000_000;
+        assert!(
+            fresh_check(&path, 3600, t).await.is_err(),
+            "no checks at all"
+        );
+        sqlx::query("INSERT INTO checks (app_id, checked_at, ok) VALUES (1, ?, 1)")
+            .bind(t - 600)
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        assert_eq!(fresh_check(&path, 3600, t).await.unwrap(), 600);
+        let err = fresh_check(&path, 3600, t + 7200)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("stale"), "{err}");
+        // The healthz marker sits next to the nightly snapshots.
+        assert_eq!(
+            verified_marker(Path::new("/var/lib/ttyd/ttyd.sqlite")),
+            Path::new("/var/lib/ttyd/backups/verified")
+        );
+        assert_eq!(
+            verified_age(
+                &tmp.path().join(VERIFIED_MARKER),
+                std::time::SystemTime::now()
+            ),
+            None
+        );
     }
 
     #[tokio::test]

@@ -1,19 +1,36 @@
-# /etc/systemd/system/ttyd-backup.service: the nightly second backup layer (README "Backups").
+# /etc/systemd/system/ttyd-backup.service: the nightly backup job (README "Backups").
 # 1. a checked snapshot (14 kept locally), 2. copied off-site with rclone, 3. off-site copies
-# older than 30 days deleted (the /privacy promise). Configure the rclone remote "offsite"
-# first: rclone config (as root; stored in /root/.config/rclone/rclone.conf).
+# older than 30 days deleted (the /privacy promise), 4. Litestream checked end to end: the
+# latest replica restored from the bucket into a temporary directory, integrity-checked and
+# required to be recent, 5. the marker backups/verified touched. /healthz reports its age
+# (TTYD_BACKUP_MAX_AGE_HOURS in /etc/ttyd/env), so any failed step reaches the uptime
+# monitor the next morning. Steps run in order; the first failure stops the job.
+#
+# Configure the rclone remote "offsite" first, as root (stored in
+# /root/.config/rclone/rclone.conf): "offsite" must point at the bucket itself (an alias such
+# as offsite -> r2:<bucket>), so the copies land in <bucket>/ttyd-backups/nightly next to
+# Litestream's <bucket>/ttyd. README "Backups".
+#
+# Commands without a path: systemd looks them up in /usr/local/sbin, /usr/local/bin,
+# /usr/sbin and /usr/bin (runuser is in /usr/sbin on Ubuntu and Debian). `$$` is a literal
+# `$` for the shell (systemd expands `$NAME` itself).
 #
 # Docker install: replace the first ExecStart with
 #   ExecStart=/usr/bin/docker compose -f /opt/ttyd/deploy/compose.yml exec -T ttyd ttyd backup /data/backups
-# and the rclone paths with /opt/ttyd/deploy/data/backups.
+# the rclone paths with /opt/ttyd/deploy/data/backups, the Litestream step with
+#   docker compose run --rm litestream restore -o /data/verify.sqlite /data/ttyd.sqlite
+# (then check and delete that file), and the marker path with /opt/ttyd/deploy/data/backups.
 [Unit]
 Description=tty.directory nightly backup
 After=ttyd.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/runuser -u ttyd -- /usr/local/bin/ttyd backup /var/lib/ttyd/backups --keep 14
-ExecStart=/usr/bin/rclone copy /var/lib/ttyd/backups offsite:ttyd-backups/nightly
-ExecStart=/usr/bin/rclone delete --min-age 30d offsite:ttyd-backups/nightly
+ExecStart=runuser -u ttyd -- /usr/local/bin/ttyd backup /var/lib/ttyd/backups --keep 14
+ExecStart=rclone copy /var/lib/ttyd/backups offsite:ttyd-backups/nightly --exclude verified
+ExecStart=rclone delete --min-age 30d offsite:ttyd-backups/nightly
+ExecStart=/bin/sh -c 'set -e; d=$$(mktemp -d); trap "rm -rf $$d" EXIT; litestream restore -config /etc/ttyd/litestream.yml -o "$$d/restore.sqlite" /var/lib/ttyd/ttyd.sqlite; /usr/local/bin/ttyd check "$$d/restore.sqlite" --max-age 3600'
+ExecStart=runuser -u ttyd -- touch /var/lib/ttyd/backups/verified
 EnvironmentFile=/etc/ttyd/env
+EnvironmentFile=/etc/ttyd/litestream.env
 Environment=TTYD_DB_PATH=/var/lib/ttyd/ttyd.sqlite

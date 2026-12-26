@@ -27,7 +27,9 @@ trap 'err "unexpected error in line $LINENO: $BASH_COMMAND"' ERR
 REPO="${TTYD_REPO:-ludvigsandberg/tty.directory}"
 API="${TTYD_UPDATE_API:-https://api.github.com}"
 ROOT="${TTYD_UPDATE_ROOT:-}"
-HEALTH_URL="${TTYD_UPDATE_HEALTH_URL:-http://127.0.0.1:8080/healthz}"
+# backup=skip: a stale backup (/healthz's 503 for the uptime monitor) mustn't roll back an
+# upgrade of a binary that works.
+HEALTH_URL="${TTYD_UPDATE_HEALTH_URL:-http://127.0.0.1:8080/healthz?backup=skip}"
 HEALTH_SECS="${TTYD_UPDATE_HEALTH_SECS:-30}"
 
 BIN="$ROOT/usr/local/bin/ttyd"

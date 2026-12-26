@@ -70,7 +70,13 @@ enum Command {
         keep: usize,
     },
     /// Check a database file (e.g. a restored backup) with PRAGMA integrity_check.
-    Check { file: PathBuf },
+    Check {
+        file: PathBuf,
+        /// Also require its newest liveness check to be at most this many seconds old (a
+        /// restored copy isn't stale).
+        #[arg(long)]
+        max_age: Option<i64>,
+    },
     /// Probe every row of an import CSV once (liveness, plus MSSP for telnet), politely,
     /// through net_guard, and print a tab-separated report. Writes nothing.
     ProbeCsv {
@@ -264,9 +270,13 @@ async fn run() -> Result<ExitCode> {
             let out = ttyd::probe::csv_check::run(guard, rows, concurrency).await;
             print!("{}", ttyd::probe::csv_check::render_tsv(&out));
         }
-        Command::Check { file } => {
+        Command::Check { file, max_age } => {
             ttyd::backup::integrity_check(&file).await?;
             println!("integrity ok: {}", file.display());
+            if let Some(max) = max_age {
+                let age = ttyd::backup::fresh_check(&file, max, ttyd::domain::now()).await?;
+                println!("fresh: newest check {age} s ago");
+            }
         }
         Command::Mssp { host, port, tls } => {
             use ttyd::probe::mssp::{self, MetaOutcome, MetaTimeouts};

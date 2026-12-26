@@ -47,6 +47,13 @@ pub struct Config {
     pub crawler_contact_url: String,
     pub trusted_proxies: Vec<IpAddr>,
     pub self_ips: Vec<IpAddr>,
+    /// `TTYD_BACKUP_MAX_AGE_HOURS`: when set, `/healthz` answers 503 once the nightly backup
+    /// job hasn't verified every layer for this long (its `backups/verified` marker). Unset:
+    /// no backup check (dev, or a server without the nightly job).
+    pub backup_max_age_hours: Option<u64>,
+    /// The nightly job's marker: `<db dir>/backups/verified` (`backup::verified_marker`).
+    /// Only read, by `/healthz`.
+    pub backup_marker: PathBuf,
     /// Dev only: serve the in-memory fake listing (`src/dev_fixture.rs`) with at least this
     /// many rows instead of the DB. `TTYD_DEV_FAKE_DATA=1` (base set) or e.g. `=500`.
     pub dev_fake_data: Option<usize>,
@@ -298,8 +305,10 @@ impl Config {
             ),
             None => None,
         };
+        let db_path = PathBuf::from(parsed("TTYD_DB_PATH", "./data/ttyd.sqlite")?);
 
         Ok(Config {
+            backup_marker: crate::backup::verified_marker(&db_path),
             indexnow_key,
             dev_fake_data,
             probes,
@@ -309,7 +318,7 @@ impl Config {
             http_addr: addr("TTYD_HTTP_ADDR", "127.0.0.1:8080")?,
             ssh_addr: addr("TTYD_SSH_ADDR", "0.0.0.0:2222")?,
             telnet_addr: addr("TTYD_TELNET_ADDR", "0.0.0.0:2323")?,
-            db_path: PathBuf::from(parsed("TTYD_DB_PATH", "./data/ttyd.sqlite")?),
+            db_path,
             db_path_explicit: var("TTYD_DB_PATH").is_some(),
             ssh_host_key: PathBuf::from(parsed("TTYD_SSH_HOST_KEY", "./data/ssh_host_ed25519")?),
             session_key,
@@ -331,6 +340,14 @@ impl Config {
                 .unwrap_or_else(|| format!("{base_url}/about/crawler")),
             trusted_proxies: ip_list("TTYD_TRUSTED_PROXIES")?,
             self_ips: ip_list("TTYD_SELF_IPS")?,
+            backup_max_age_hours: match (
+                var("TTYD_BACKUP_MAX_AGE_HOURS"),
+                num("TTYD_BACKUP_MAX_AGE_HOURS", 0)?,
+            ) {
+                (None, _) => None,
+                (Some(_), 0) => bail!("TTYD_BACKUP_MAX_AGE_HOURS must be at least 1"),
+                (Some(_), h) => Some(h),
+            },
             base_url,
         })
     }

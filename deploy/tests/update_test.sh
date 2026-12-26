@@ -87,7 +87,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$url" in
-  */healthz) [ "$(cat "$CASE/running" 2>/dev/null)" = healthy ]; exit ;;
+  */healthz | */healthz\?*) [ "$(cat "$CASE/running" 2>/dev/null)" = healthy ]; exit ;;
 esac
 [ -z "$auth" ] || echo "$auth" >>"$CASE/auth.seen"
 if [ -e "$CASE/private" ] && [ "$auth" != 'header = "Authorization: Bearer github_pat_TEST_1"' ]; then

@@ -973,7 +973,11 @@ async fn about_crawler(
 /// Seconds without a scheduler heartbeat before `/healthz` reports unhealthy.
 pub const HEARTBEAT_MAX_AGE: i64 = 120;
 
-async fn healthz(State(state): State<AppState>) -> Response {
+/// `/healthz` for the uptime monitor: the database answers, the scheduler is alive, and
+/// (with `TTYD_BACKUP_MAX_AGE_HOURS`) the nightly job verified every backup layer recently.
+/// `?backup=skip` leaves the backup out: `update.sh` judges only the new binary, so a
+/// backup problem can't roll back an upgrade (the monitor still sees it).
+async fn healthz(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     if let Err(e) = sqlx::query_scalar::<_, i64>("SELECT 1")
         .fetch_one(&state.pool)
         .await
@@ -981,26 +985,54 @@ async fn healthz(State(state): State<AppState>) -> Response {
         tracing::error!(error = %e, "healthz db check");
         return (StatusCode::SERVICE_UNAVAILABLE, "db unavailable\n").into_response();
     }
-    match &state.heartbeat {
-        None => (StatusCode::OK, "ok db; probes off\n").into_response(),
+    let mut ok = match &state.heartbeat {
+        None => "ok db; probes off".to_string(),
         Some(hb) => {
             let last = hb.load(Ordering::Relaxed);
             let age = now() - last;
             if last > 0 && age <= HEARTBEAT_MAX_AGE {
-                (
-                    StatusCode::OK,
-                    format!("ok db; scheduler heartbeat {age}s ago\n"),
-                )
-                    .into_response()
+                format!("ok db; scheduler heartbeat {age}s ago")
             } else {
-                (
+                return (
                     StatusCode::SERVICE_UNAVAILABLE,
                     format!("scheduler stalled: last heartbeat {age}s ago\n"),
                 )
-                    .into_response()
+                    .into_response();
+            }
+        }
+    };
+    let skip = url::form_urlencoded::parse(raw.unwrap_or_default().as_bytes())
+        .any(|(k, v)| k == "backup" && v == "skip");
+    if let (Some(max_h), false) = (state.config.backup_max_age_hours, skip) {
+        let max = max_h * 3600;
+        let marker = &state.config.backup_marker;
+        match crate::backup::verified_age(marker, std::time::SystemTime::now()) {
+            Some(age) if age <= max => {
+                ok.push_str(&format!("; backups verified {}h ago", age / 3600))
+            }
+            Some(age) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    format!(
+                        "backups not verified for {}h (allowed {max_h}h): see journalctl -u ttyd-backup\n",
+                        age / 3600
+                    ),
+                )
+                    .into_response();
+            }
+            None => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    format!(
+                        "backups never verified (no {}): run systemctl start ttyd-backup\n",
+                        marker.display()
+                    ),
+                )
+                    .into_response();
             }
         }
     }
+    (StatusCode::OK, format!("{ok}\n")).into_response()
 }
 
 /// `/badge/<slug>.svg` and `/badge/<slug>.json` (D42). Always answers with a badge (200),

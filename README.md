@@ -342,11 +342,38 @@ default). All transfers use HTTPS. Use an access key that can only reach this bu
 `ttyd-YYYYMMDDTHHMMSSZ.sqlite`, delete all but the newest 14. The timer also copies them
 off-site and deletes off-site copies older than 30 days.
 
+The remote `offsite` must point at the bucket itself, so the copies land in
+`<bucket>/ttyd-backups/nightly` next to Litestream's `<bucket>/ttyd`. With the Litestream
+credentials (one key for both), as root:
+
 ```sh
-sudo rclone config        # create a remote named "offsite" for your bucket
-sudo systemctl enable --now ttyd-backup.timer
-sudo systemctl start ttyd-backup.service && journalctl -u ttyd-backup -n 20
+sudo -i
+set -a; . /etc/ttyd/litestream.env; set +a
+umask 077
+rclone config create offsite-s3 s3 provider=Cloudflare \
+  access_key_id="$LITESTREAM_ACCESS_KEY_ID" secret_access_key="$LITESTREAM_SECRET_ACCESS_KEY" \
+  endpoint="$LITESTREAM_ENDPOINT" region=auto no_check_bucket=true no_head=true \
+  --non-interactive >/dev/null          # provider=Other (etc.) for non-R2 buckets
+rclone config create offsite alias remote="offsite-s3:$LITESTREAM_BUCKET" --non-interactive >/dev/null
+rclone lsf offsite:                     # shows ttyd/ (Litestream's)
+systemctl enable --now ttyd-backup.timer
+systemctl start ttyd-backup.service && journalctl -u ttyd-backup -n 20
+rclone lsl offsite:ttyd-backups/nightly
 ```
+
+**Failure alert.** The job's last two steps restore the latest Litestream replica from the
+bucket into a temporary directory (`ttyd check --max-age 3600`: intact and at most an hour
+behind) and then touch `backups/verified`. Any failed step stops the job before that, so the
+marker only moves when every layer works. With `TTYD_BACKUP_MAX_AGE_HOURS=30` in
+`/etc/ttyd/env` (then `systemctl restart ttyd`), `/healthz` answers
+`503 backups not verified for 31h …` once a night is missed, and your uptime monitor on
+`/healthz` alerts you. `update.sh` checks `/healthz?backup=skip`, so a backup problem never
+rolls back an upgrade.
+
+`no_head=true` matters on Cloudflare R2 with Ubuntu's rclone (1.60): after each upload it
+checks the object with a `HEAD ?versionId=` request that R2 answers with 501, so every file
+"fails" once and only lands on rclone's retry. `no_check_bucket=true` lets a key scoped to
+the one bucket work (it can't create buckets).
 
 Docker: edit `/etc/systemd/system/ttyd-backup.service` as its comments say (run `ttyd backup`
 through `docker compose exec`, paths under `/opt/ttyd/deploy/data`).
@@ -533,6 +560,7 @@ All settings are environment variables (SPEC §3.4). In production they come fro
 | `TTYD_PROBE_INTERVAL_SECS` | `300` | liveness checks |
 | `TTYD_META_INTERVAL_SECS` | `1800` | MSSP checks |
 | `TTYD_PROBE_CONCURRENCY` | `16` | |
+| `TTYD_BACKUP_MAX_AGE_HOURS` | unset | `/healthz` answers 503 when the nightly job hasn't verified every backup layer for this long (see [Backups](#backups-and-restore)); `30` on the server. `/healthz?backup=skip` (what `update.sh` uses) leaves it out |
 | `TTYD_MIN_ACCOUNT_AGE_DAYS` | `30` | GitHub account age to submit and like |
 | `TTYD_CRAWLER_CONTACT_URL` | `${BASE_URL}/about/crawler` | in the probe's identification |
 | `TTYD_TRUSTED_PROXIES` | — | IPs whose `X-Forwarded-For` is trusted: `127.0.0.1` with Caddy on the host; Compose sets Caddy's |
