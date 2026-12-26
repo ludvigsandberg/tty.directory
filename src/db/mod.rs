@@ -204,7 +204,18 @@ pub async fn migrate_with_backup(
     db_path: &Path,
     now: i64,
 ) -> Result<Option<std::path::PathBuf>> {
-    migrate_with_backup_using(pool, db_path, now, &MIGRATOR).await
+    let written = migrate_with_backup_using(pool, db_path, now, &MIGRATOR).await?;
+    // 0.3.1: MSSP snapshots from the 0.3.0 fingerprint rule, merged once.
+    let merged = identity::rekey_mssp(pool)
+        .await
+        .context("merging MSSP snapshots under the new fingerprint")?;
+    if merged > 0 {
+        tracing::info!(
+            rows = merged,
+            "MSSP snapshots merged under the new fingerprint"
+        );
+    }
+    Ok(written)
 }
 
 async fn migrate_with_backup_using(

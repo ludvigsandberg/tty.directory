@@ -8,19 +8,103 @@ use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
 
-/// The MSSP variables left out of a snapshot's fingerprint: they change on every poll.
-/// PLAYERS and UPTIME, and anything whose name contains PLAYERS or TIME ("PEAK PLAYERS",
-/// "SERVER TIME", …).
+/// The MSSP variables left out of a snapshot's fingerprint by name: they change on every
+/// poll. PLAYERS and UPTIME, and anything whose name contains PLAYERS or TIME ("PEAK
+/// PLAYERS", "SERVER TIME", …).
 pub fn volatile(name: &str) -> bool {
     name.contains("PLAYERS") || name.contains("TIME")
 }
 
-/// SHA-256 of the MSSP set without its [`volatile`] variables (names are sorted already).
+/// A value that is only a number ("101199", "-3", "1,284", "2.5", "06:42"). Live MUDs
+/// report world counters (ROOMS, MOBILES, OBJECTS, AREAS, HELPFILES) and game clocks (GAME
+/// DAY, GAME HOUR) that change on nearly every poll; numbers alone never make a new
+/// snapshot (0.3.1). Text such as "ROM 2.4" still does.
+pub fn numeric(value: &str) -> bool {
+    let v = value.trim();
+    let v = v.strip_prefix(['-', '+']).unwrap_or(v);
+    v.starts_with(|c: char| c.is_ascii_digit())
+        && v.chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, ',' | '.' | ':'))
+}
+
+/// The fingerprint rule `mssp_snapshots.fp_version` 2 stands for.
+pub const FP_VERSION: i64 = 2;
+
+/// SHA-256 of the MSSP set without its [`volatile`] variables and without variables whose
+/// every value is [`numeric`] (names are sorted already).
 pub fn mssp_fingerprint(raw: &BTreeMap<String, Vec<String>>) -> [u8; 32] {
-    let stable: BTreeMap<&String, &Vec<String>> =
-        raw.iter().filter(|(k, _)| !volatile(k)).collect();
+    let stable: BTreeMap<&String, &Vec<String>> = raw
+        .iter()
+        .filter(|(k, v)| !volatile(k) && !v.iter().all(|s| numeric(s)))
+        .collect();
     let json = serde_json::to_string(&stable).unwrap_or_default();
     Sha256::digest(json.as_bytes()).into()
+}
+
+/// One-off on start (0.3.1): fingerprints the snapshots written with the 0.3.0 rule again
+/// and merges those that now match, keeping the earliest row (its data as first seen) with
+/// the latest `last_seen`. Returns rows deleted. Does nothing once every row is version 2.
+pub async fn rekey_mssp(pool: &SqlitePool) -> sqlx::Result<usize> {
+    let mut tx = pool.begin().await?;
+    let rows: Vec<(i64, i64, String, i64, i64)> = sqlx::query_as(
+        "SELECT id, app_id, data, first_seen, last_seen FROM mssp_snapshots
+         WHERE fp_version < ? ORDER BY app_id, first_seen, id",
+    )
+    .bind(FP_VERSION)
+    .fetch_all(&mut *tx)
+    .await?;
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    /// Rows that share a new fingerprint: the keeper (earliest), the latest last_seen, the rest.
+    struct Group {
+        keep: i64,
+        last: i64,
+        drop: Vec<i64>,
+    }
+    let mut groups: BTreeMap<(i64, Vec<u8>), Group> = BTreeMap::new();
+    for (id, app, data, _first, last) in rows {
+        let raw: BTreeMap<String, Vec<String>> = serde_json::from_str(&data).unwrap_or_default();
+        let fp = mssp_fingerprint(&raw).to_vec();
+        match groups.get_mut(&(app, fp.clone())) {
+            Some(g) => {
+                g.last = g.last.max(last);
+                g.drop.push(id);
+            }
+            None => {
+                groups.insert(
+                    (app, fp),
+                    Group {
+                        keep: id,
+                        last,
+                        drop: Vec::new(),
+                    },
+                );
+            }
+        }
+    }
+    let mut deleted = 0;
+    for ((_, fp), Group { keep, last, drop }) in groups {
+        for id in drop {
+            sqlx::query("DELETE FROM mssp_snapshots WHERE id = ?")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            deleted += 1;
+        }
+        sqlx::query(
+            "UPDATE mssp_snapshots SET fingerprint = ?, fp_version = ?, last_seen = MAX(last_seen, ?)
+             WHERE id = ?",
+        )
+        .bind(&fp)
+        .bind(FP_VERSION)
+        .bind(last)
+        .bind(keep)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(deleted)
 }
 
 /// Boot times within this many seconds of the latest are the same boot.
@@ -42,14 +126,15 @@ pub async fn record_mssp(
     let data = serde_json::to_string(raw).unwrap_or_else(|_| "{}".into());
     if data.len() <= 65536 {
         sqlx::query(
-            "INSERT INTO mssp_snapshots (app_id, fingerprint, data, first_seen, last_seen)
-             VALUES (?1, ?2, ?3, ?4, ?4)
+            "INSERT INTO mssp_snapshots (app_id, fingerprint, data, first_seen, last_seen, fp_version)
+             VALUES (?1, ?2, ?3, ?4, ?4, ?5)
              ON CONFLICT(app_id, fingerprint) DO UPDATE SET last_seen = excluded.last_seen",
         )
         .bind(app_id)
         .bind(&fp)
         .bind(&data)
         .bind(now)
+        .bind(FP_VERSION)
         .execute(&mut *conn)
         .await?;
     }
@@ -264,6 +349,25 @@ mod tests {
         assert_eq!(mssp_fingerprint(&a), mssp_fingerprint(&c));
         let d = set(&[("NAME", "Aardwolf"), ("CODEBASE", "ROM 2.4")]);
         assert_ne!(mssp_fingerprint(&a), mssp_fingerprint(&d));
+    }
+
+    #[test]
+    fn numeric_values() {
+        for n in ["0", "101199", "-3", "+4", "1,284", "2.5", "06:42", " 42 "] {
+            assert!(numeric(n), "{n}");
+        }
+        for t in [
+            "",
+            "ROM 2.4",
+            "v2",
+            "Yes",
+            "1st",
+            "2026-12-01",
+            "-",
+            "12 rooms",
+        ] {
+            assert!(!numeric(t), "{t}");
+        }
     }
 
     #[test]

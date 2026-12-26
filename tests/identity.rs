@@ -97,6 +97,114 @@ async fn mssp_snapshots_are_deduplicated_on_everything_but_volatile_fields() {
 }
 
 #[tokio::test]
+async fn live_world_counters_and_game_clocks_dont_make_snapshots() {
+    // What production showed (0.3.0): Aetolia, MUME, Medievia and others change these on
+    // nearly every poll.
+    let (_app, pool) = app_with_pool().await;
+    let a = insert(&pool, "mud", "telnet", 4000).await;
+    let t = 1_800_000_000;
+    for i in 0..20i64 {
+        let m = mssp(&[
+            ("NAME", "Mud"),
+            ("CODEBASE", "SMAUG 1.4"),
+            ("ROOMS", &(4_095_990 + i * 17).to_string()),
+            ("MOBILES", &(101_199 - i).to_string()),
+            ("GAME DAY", &(i % 30).to_string()),
+            ("GAME HOUR", &(i % 24).to_string()),
+            ("AREAS", &format!("{}", 554 + i / 10)),
+            ("PLAYERS", &(20 + i).to_string()),
+        ]);
+        record_meta(&pool, a, t + i * 1800, &m).await.unwrap();
+    }
+    let snaps = "SELECT COUNT(*) FROM mssp_snapshots WHERE app_id = ?";
+    assert_eq!(
+        count(&pool, snaps, a).await,
+        1,
+        "numbers alone are never a new snapshot"
+    );
+    // A text change still is.
+    record_meta(
+        &pool,
+        a,
+        t + DAY,
+        &mssp(&[("NAME", "Mud"), ("CODEBASE", "SMAUG 2.0"), ("ROOMS", "1")]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(count(&pool, snaps, a).await, 2);
+}
+
+#[tokio::test]
+async fn snapshots_from_the_old_rule_are_merged_once() {
+    let (_app, pool) = app_with_pool().await;
+    let a = insert(&pool, "mud", "telnet", 4000).await;
+    let b = insert(&pool, "other", "telnet", 4001).await;
+    // As 0.3.0 wrote them: one row per ROOMS value (old rule), each with its own fingerprint.
+    let old = |app: i64, n: u8, rooms: &str, codebase: &str, first: i64, last: i64| {
+        let pool = pool.clone();
+        let data = format!(r#"{{"CODEBASE":["{codebase}"],"NAME":["Mud"],"ROOMS":["{rooms}"]}}"#);
+        async move {
+            sqlx::query(
+                "INSERT INTO mssp_snapshots (app_id, fingerprint, data, first_seen, last_seen, fp_version)
+                 VALUES (?, ?, ?, ?, ?, 1)",
+            )
+            .bind(app)
+            .bind(vec![n; 32])
+            .bind(data)
+            .bind(first)
+            .bind(last)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    old(a, 1, "100", "ROM", 1000, 1100).await;
+    old(a, 2, "101", "ROM", 2000, 2100).await;
+    old(a, 3, "102", "ROM", 3000, 3900).await;
+    old(a, 4, "103", "ROM 2.4", 4000, 4100).await;
+    old(b, 5, "100", "ROM", 1500, 1600).await;
+    let merged = identity::rekey_mssp(&pool).await.unwrap();
+    assert_eq!(merged, 2, "a's three ROM rows become one");
+    let rows: Vec<(i64, String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT app_id, data, first_seen, last_seen, fp_version FROM mssp_snapshots ORDER BY app_id, first_seen",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        (rows[0].0, rows[0].2, rows[0].3, rows[0].4),
+        (a, 1000, 3900, 2),
+        "earliest kept, latest last_seen"
+    );
+    assert!(
+        rows[0].1.contains("\"ROOMS\":[\"100\"]"),
+        "data as first seen"
+    );
+    assert_eq!((rows[1].0, rows[1].2), (a, 4000), "a real change stays");
+    assert_eq!((rows[2].0, rows[2].2), (b, 1500), "other apps untouched");
+    // The next reading matches the merged row instead of adding one; a second run is a no-op.
+    record_meta(
+        &pool,
+        a,
+        5000,
+        &mssp(&[("NAME", "Mud"), ("CODEBASE", "ROM"), ("ROOMS", "999")]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*) FROM mssp_snapshots WHERE app_id = ?",
+            a
+        )
+        .await,
+        2
+    );
+    assert_eq!(identity::rekey_mssp(&pool).await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn reboots_are_detected_from_mssp_uptime() {
     let (_app, pool) = app_with_pool().await;
     let a = insert(&pool, "mud", "telnet", 4000).await;
