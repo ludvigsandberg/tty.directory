@@ -21,7 +21,7 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
-| 0.3.1 — MSSP snapshot fix, backup failure alert | See "0.3.1" below. |
+| 0.3.1 — MSSP snapshot fix, backup failure alert | **Deployed 2026-12-26.** Migration 12; 633 snapshots merged into 38. Nightly job verified every layer; `TTYD_BACKUP_MAX_AGE_HOURS=30` set and the 503 tested. See "0.3.1" below. |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
 
 ### Launch checklist (open: M9 deploy acceptance, do before launch)
