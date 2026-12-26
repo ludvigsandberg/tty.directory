@@ -512,3 +512,17 @@ async fn restored_backup_serves() {
     let body = resp.into_body().collect().await.unwrap().to_bytes();
     assert!(String::from_utf8_lossy(&body).contains("Survivor"));
 }
+
+#[tokio::test]
+async fn the_seed_sources_are_credited() {
+    // 0.3.2: mu*index (CC BY 4.0, attribution "MUIndex") and LociTerm (permission).
+    let app = fake_app().await;
+    let (_, about) = get(&app, "/about", &[]).await;
+    assert!(about.contains(">mu*index</a>") && about.contains(">LociTerm</a>"));
+    assert!(about.contains("https://github.com/SharpMUSH/MUIndex"));
+    let (_, llms) = get(&app, "/llms.txt", &[]).await;
+    assert!(llms.contains(ttyd::web::findability::SEED_CREDIT));
+    let (_, export) = get(&app, "/listings.json", &[]).await;
+    let v: serde_json::Value = serde_json::from_str(&export).unwrap();
+    assert_eq!(v["credits"], ttyd::web::findability::SEED_CREDIT);
+}

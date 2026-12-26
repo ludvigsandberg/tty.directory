@@ -92,6 +92,13 @@ pub fn about(site: Site<'_>, config: &Config, live_count: usize) -> Markup {
                 "; every listing says when it was last checked, so quote status with that time. "
                 "AI tools can start at " a href="/llms.txt" { "/llms.txt" } "."
             }
+            // 0.3.2: credit for the seed (CC BY for mu*index; permission from LociTerm).
+            p {
+                "Seed data from " a href="https://mu-index.com/" { "mu*index" }
+                " (" a href=(crate::web::findability::LICENSE_URL) rel="license" { "CC BY 4.0" }
+                ", attribution: " a href="https://github.com/SharpMUSH/MUIndex" { "MUIndex" } ") and "
+                a href="https://lociterm.com/" { "LociTerm" } ", used with permission."
+            }
             p {
                 "Greetings (an app's first screen) are its operator's content, not ours: they "
                 "aren't under CC BY and aren't in the downloadable data."

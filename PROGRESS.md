@@ -21,6 +21,7 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
+| 0.3.2 — Seed from mu*index and LociTerm (D49), page cache | See "0.3.2" below. |
 | 0.3.1 — MSSP snapshot fix, backup failure alert | **Deployed 2026-12-26.** Migration 12; 633 snapshots merged into 38. Nightly job verified every layer; `TTYD_BACKUP_MAX_AGE_HOURS=30` set and the 503 tested. See "0.3.1" below. |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
 
@@ -78,6 +79,30 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.2 — Seed from mu*index and LociTerm (2026-12-26)
+
+Both creators gave you permission; mu*index's catalogue is CC BY 4.0 (attribution "MUIndex"). Your decisions: import adult-flagged games too, import everything (verification filters), credit on /about, the export and llms.txt; remove duplicates from both lists; research hostname-only entries by hand before including them; call it "mu*index" (D49).
+
+### What exists
+- `scripts/seed_from_sources.mjs <games.json> <telnetsupport.json> <listings.json> OUT [research.csv]`: writes `OUT` and `OUT.report.txt` (every merge and skip with its reason). Makes no network requests (inputs are downloaded first).
+  - 1,323 candidates (mu*index 1,062 games, LociTerm 269 servers, 7 WebSocket-only left out) → 279 merged duplicates, 71 already listed, 966 rows.
+  - Duplicate rules: same address; same domain *and* port *and* name (aresmush.com, mud.de, godwars.net host different games); same normalized name (any script: Cyrillic, Hangul, CJK); a hostname-only name matching a real one ("aardwolf.org" ~ Aardwolf).
+  - No usable name (a hostname, an IP, "Mygame", CoffeeMud's "Unnamed_CM_…"/"Your Muds Name…"): researched by hand (MSSP via `ttyd mssp` from the VPS, the welcome screen read from the VPS with nothing sent, the website's title). 19 included with confirmed names, the rest skipped with reasons in `seed/research-hostnames.csv` (already listed over SSH, duplicates, no stable address, unconfirmed name, unconfigured CoffeeMud installs).
+  - One address per game: plain telnet when there is one, a TLS port in `terminal_notes`. Homepages only when they're real URLs (CoffeeMud's `http:///` isn't).
+- `seed/muindex-lociterm.csv` (966 rows: 955 mud, 8 bbs, 3 app) and its report.
+- `ttyd import`: optional `source` column (validated), stored in `apps.import_source` (migration 0013), shown as "Imported from" on the admin app page (`pages::admin::AppDetails`).
+- Page cache: logged-out `/`, `/muds`, `/bbs`, `/apps`, `/pubnix` without a query are stored as finished HTML and gzip bytes per listing (≤ 30 s), served directly (`Content-Encoding: gzip`, `Vary: Cookie, Accept-Encoding`, ETag/304). Measured with 1,068 real rows locally: 1.6 ms p50 / 2.2 ms p95, from 20 / 22 ms. Logged-in viewers and queries still render per request.
+- Credit (`findability::SEED_CREDIT`) on /about, in `/listings.json` (`credits`) and `/llms.txt`.
+
+### Verified
+- fmt, clippy, tests: 286 unit, 147 integration. New: the source column (stored, validated, optional), every row of the seed file valid with a source, cached pages (gzip and plain are the same page, ETag/304, gzip refusal, categories separate, queries not cached), the credit in all three places. Browser check: 622 passed.
+- A local trial import of the seed into a scratch DB: 958 created, 1 duplicate, 7 invalid (hostnames that no longer resolve).
+
+### Assumptions
+- `access` is `open` for every seeded row (neither source says); owners can correct it.
+- Adult games are listed like any other (your call); there is no adult filter.
+- The home page is 68 KB gzipped / 860 KB raw at ~1,070 rows: the budget is now ≤ 80 KB at 1,000 (SPEC §12.10).
 
 ## 0.3.1 — MSSP snapshot fix, backup failure alert (2026-12-26)
 
@@ -1546,6 +1571,7 @@ Simplest-option choices made under CLAUDE.md rule 4:
 | `hmac` 0.13 | `HMAC(daily salt, ip)` for rate-limit keys, so raw IPs are never kept (§15). Already in the build. |
 | `russh` 0.65 (`ring` only; default features off) | The SSH server the spec names (§3.2). Leaving defaults off means no aws-lc-rs (CMake/NASM on Windows), no zlib, and no `rsa` crate, which has an open timing-attack advisory and isn't needed with an Ed25519 host key. Its client half is used in tests. |
 
+| `flate2` 1.1 | 0.3.2: gzips the cached logged-out directory pages once instead of per request. Already in the build (tower-http's compression uses it). |
 | `zstd` 0.14 (default features off) | 0.3.0: compresses stored greeting versions (D47), about 2–4× smaller than raw ANSI. The standard binding to the reference C library, widely used. |
 
 M9 added no crates (one feature flag on `tower-http`, above). Deploy-only, not in Cargo: Litestream 0.3.13 and Caddy 2.8.4 (images or packages), rclone. Dev-only: Docker for the image smoke test, Lighthouse 12 via `npx` (downloaded on first run).

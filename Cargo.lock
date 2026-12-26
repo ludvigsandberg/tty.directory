@@ -3611,12 +3611,13 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "ttyd"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "axum",
  "clap",
  "csv",
+ "flate2",
  "getrandom 0.4.3",
  "hickory-resolver",
  "hmac",

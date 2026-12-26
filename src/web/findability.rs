@@ -21,6 +21,12 @@ use crate::web::pages::feed::xml_escape;
 /// The listing data licence (D35).
 pub const LICENSE_NAME: &str = "CC BY 4.0";
 pub const LICENSE_URL: &str = "https://creativecommons.org/licenses/by/4.0/";
+/// Credit for the 0.3.2 seed (mu*index's data is CC BY 4.0 and asks for this attribution;
+/// LociTerm's creator gave permission). Shown on /about and in the export and llms.txt.
+pub const SEED_CREDIT: &str = "Seed data from mu*index (https://mu-index.com/, CC BY 4.0, \
+    attribution: MUIndex https://github.com/SharpMUSH/MUIndex) and LociTerm \
+    (https://lociterm.com/), used with permission.";
+
 /// The consent line on the submit and edit forms (D35).
 pub const CONSENT: &str =
     "By submitting, you agree that the listing text is published under CC BY 4.0.";
@@ -146,6 +152,7 @@ pub fn export(
         "source": format!("{base}/"),
         "license": { "name": LICENSE_NAME, "url": LICENSE_URL },
         "attribution": format!("tty.directory ({base}/)"),
+        "credits": SEED_CREDIT,
         "notes": "Status comes from liveness checks every few minutes; quote it with last_checked_at. \
                   Player counts come only from MSSP and are present only when fresh (under 1 hour old).",
         "count": listings.len(),
@@ -233,7 +240,7 @@ pub fn llms(base: &str, live_count: usize, probe_interval_secs: u64) -> String {
          down for 14 days are marked dormant.\n\
          \n\
          The listing data is licensed under CC BY 4.0 ({LICENSE_URL}). Attribute \"tty.directory\" \
-         with a link to {base}/.\n\
+         with a link to {base}/. {SEED_CREDIT}\n\
          \n\
          ## Data\n\
          \n\

@@ -69,6 +69,17 @@ pub const PERMISSIONS_POLICY: &str = "accelerometer=(), camera=(), geolocation=(
                                       magnetometer=(), microphone=(), payment=(), usb=()";
 
 type Cached = Option<(Instant, Arc<Vec<ListingRow>>)>;
+
+/// A logged-out directory page, finished and compressed (0.3.2). With ~1,000 listings
+/// rendering `/` and gzipping its ~0.9 MB took ~20 ms per request; these are built once per
+/// listing (at most [`LISTING_TTL`] old) and served as bytes.
+struct CachedPage {
+    /// The listing it was rendered from: a newer listing means a rebuild.
+    listing: Arc<Vec<ListingRow>>,
+    etag: String,
+    html: axum::body::Bytes,
+    gzip: axum::body::Bytes,
+}
 /// Rendered `/listings.json` and `/sitemap.xml`.
 type CachedText = Option<(Instant, Arc<(String, String)>)>;
 
@@ -80,6 +91,8 @@ pub struct AppState {
     /// Scheduler heartbeat (unix seconds); `None` when probes are off.
     pub heartbeat: Option<Arc<AtomicI64>>,
     cache: Arc<Mutex<Cached>>,
+    /// Logged-out `/` and category pages without a query, by path (a handful of entries).
+    pages: Arc<std::sync::Mutex<std::collections::HashMap<&'static str, Arc<CachedPage>>>>,
     export_cache: Arc<Mutex<CachedText>>,
     /// Address checks for submissions (§8 step 3). `None`: submissions are unavailable.
     pub guard: Option<Arc<Guard<DynResolver>>>,
@@ -118,6 +131,7 @@ impl AppState {
             assets,
             heartbeat,
             cache: Arc::new(Mutex::new(None)),
+            pages: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             export_cache: Arc::new(Mutex::new(None)),
             guard: None,
             github: None,
@@ -467,6 +481,85 @@ fn html_response(
     }
 }
 
+/// The cached logged-out page for `key` rendered from `rows`, or a new one from `render`.
+/// Built at most once per listing; the rest of the time it's a lookup.
+fn cached_page(
+    state: &AppState,
+    key: &'static str,
+    rows: &Arc<Vec<ListingRow>>,
+    render: impl FnOnce() -> String,
+) -> Arc<CachedPage> {
+    if let Some(p) = state
+        .pages
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(key)
+        && Arc::ptr_eq(&p.listing, rows)
+    {
+        return p.clone();
+    }
+    let html = render();
+    let mut h = std::hash::DefaultHasher::new();
+    html.hash(&mut h);
+    let etag = format!("\"{:016x}\"", h.finish());
+    let gzip = {
+        use std::io::Write;
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let _ = enc.write_all(html.as_bytes());
+        enc.finish().unwrap_or_default()
+    };
+    let page = Arc::new(CachedPage {
+        listing: rows.clone(),
+        etag,
+        html: html.into(),
+        gzip: gzip.into(),
+    });
+    state
+        .pages
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(key, page.clone());
+    page
+}
+
+/// A cached logged-out page: what [`html_response`] sends for a logged-out viewer, plus the
+/// stored gzip when the client accepts it (the compression layer leaves a response that is
+/// already encoded alone).
+fn cached_page_response(req_headers: &HeaderMap, page: &CachedPage) -> Response {
+    let not_modified = req_headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim() == page.etag));
+    let gzip_ok = req_headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(',').any(|t| {
+                let mut parts = t.trim().split(';');
+                parts
+                    .next()
+                    .is_some_and(|e| e.trim().eq_ignore_ascii_case("gzip"))
+                    && !parts.any(|q| q.trim().replace(' ', "") == "q=0")
+            })
+        });
+    let base = [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()),
+        (header::CACHE_CONTROL, "no-cache".to_string()),
+        (header::VARY, "Cookie, Accept-Encoding".to_string()),
+        (header::ETAG, page.etag.clone()),
+    ];
+    if not_modified {
+        (StatusCode::NOT_MODIFIED, base).into_response()
+    } else if gzip_ok {
+        let mut r = (StatusCode::OK, base, page.gzip.clone()).into_response();
+        r.headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        r
+    } else {
+        (StatusCode::OK, base, page.html.clone()).into_response()
+    }
+}
+
 fn parse_query(raw: Option<&str>) -> Query {
     let pairs: Vec<(String, String)> = url::form_urlencoded::parse(raw.unwrap_or("").as_bytes())
         .into_owned()
@@ -502,6 +595,13 @@ async fn index(
         )
             .into_response();
     }
+    // 0.3.2: logged out and no query, the common case, is served from the page cache.
+    if viewer.is_none() && raw.as_deref().unwrap_or("").is_empty() {
+        let page = cached_page(&state, "/", &rows, || {
+            pages::directory::render(state.site_for(None), &rows, &q, now).into_string()
+        });
+        return cached_page_response(&headers, &page);
+    }
     let body =
         pages::directory::render(state.site_for(viewer.as_ref()), &rows, &q, now).into_string();
     html_response(&headers, StatusCode::OK, body, viewer.as_ref())
@@ -523,6 +623,13 @@ async fn category_page(
     };
     let mut q = parse_query(raw.as_deref());
     q.kind = Some(kind);
+    // 0.3.2: logged out and no query comes from the page cache (keyed by the kind).
+    if viewer.is_none() && raw.as_deref().unwrap_or("").is_empty() {
+        let page = cached_page(&state, kind.as_str(), &rows, || {
+            pages::directory::render(state.site_for(None), &rows, &q, now).into_string()
+        });
+        return cached_page_response(&headers, &page);
+    }
     let body =
         pages::directory::render(state.site_for(viewer.as_ref()), &rows, &q, now).into_string();
     html_response(&headers, StatusCode::OK, body, viewer.as_ref())

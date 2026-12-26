@@ -476,6 +476,64 @@ async fn healthz_alerts_when_backups_go_unverified() {
 }
 
 #[tokio::test]
+async fn logged_out_directory_pages_come_precompressed_and_match() {
+    use std::io::Read;
+    let (app, pool) = crate::common::app_with_pool().await;
+    for (slug, kind) in [("a-mud", "mud"), ("a-bbs", "bbs")] {
+        sqlx::query(
+            "INSERT INTO apps (slug, name, kind, access, protocol, host, port, state, multi_user, created_at, updated_at, live_at)
+             VALUES (?, ?, ?, 'open', 'telnet', ? || '.example', 23, 'live', 1, 0, 0, 0)",
+        )
+        .bind(slug)
+        .bind(slug)
+        .bind(kind)
+        .bind(slug)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    for path in ["/", "/muds", "/bbs"] {
+        let (plain, html) = get(&app, path, &[]).await;
+        assert_eq!(plain.status(), StatusCode::OK, "{path}");
+        assert!(
+            plain.headers().get(header::CONTENT_ENCODING).is_none(),
+            "{path}"
+        );
+        let (gz, bytes) =
+            crate::common::get_bytes(&app, path, &[("accept-encoding", "gzip, br")]).await;
+        assert_eq!(gz.headers()[header::CONTENT_ENCODING], "gzip", "{path}");
+        assert!(
+            gz.headers()[header::VARY]
+                .to_str()
+                .unwrap()
+                .contains("Accept-Encoding")
+        );
+        let mut unzipped = String::new();
+        flate2::read::GzDecoder::new(&bytes[..])
+            .read_to_string(&mut unzipped)
+            .unwrap();
+        assert_eq!(unzipped, html, "{path}: the same page either way");
+        assert!(html.contains("a-mud"), "{path}");
+        // Same page, same ETag: a revalidation is a 304.
+        let etag = gz.headers()[header::ETAG].to_str().unwrap().to_string();
+        assert_eq!(plain.headers()[header::ETAG].to_str().unwrap(), etag);
+        let (again, _) = get(&app, path, &[("if-none-match", &etag)]).await;
+        assert_eq!(again.status(), StatusCode::NOT_MODIFIED, "{path}");
+        // A gzip refusal gets the plain page.
+        let (refused, body) = get(&app, path, &[("accept-encoding", "gzip;q=0")]).await;
+        assert!(refused.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(body, html);
+    }
+    // Category pages are cached separately from the directory.
+    let (_, muds) = get(&app, "/muds", &[]).await;
+    let (_, home) = get(&app, "/", &[]).await;
+    assert_ne!(muds, home);
+    // A query isn't cached: it still renders for that query.
+    let (_, q) = get(&app, "/?q=a-bbs", &[]).await;
+    assert!(q.contains("a-bbs"));
+}
+
+#[tokio::test]
 async fn about_crawler_page() {
     let app = app(
         &[
