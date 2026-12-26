@@ -102,15 +102,19 @@ pub async fn app(
         Ok(c) => c,
         Err(e) => return super::server_error("loading the change log", e.into()),
     };
-    pages::app_page(
-        state.site_for(Some(&user)),
-        &app,
-        owner.as_deref(),
-        submitter.as_deref(),
-        note.as_deref(),
-        &changes,
-        None,
-    )
+    let source: Option<String> = sqlx::query_scalar("SELECT import_source FROM apps WHERE id = ?")
+        .bind(app.id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap_or(None);
+    let details = pages::AppDetails {
+        owner: owner.as_deref(),
+        submitter: submitter.as_deref(),
+        note: note.as_deref(),
+        changes: &changes,
+        source: source.as_deref(),
+    };
+    pages::app_page(state.site_for(Some(&user)), &app, details, None)
 }
 
 #[derive(Deserialize)]
@@ -196,13 +200,15 @@ pub async fn app_action(
                         let owner = claims::owner_login(&state.pool, app.id)
                             .await
                             .unwrap_or(None);
+                        let details = pages::AppDetails {
+                            owner: owner.as_deref(),
+                            note: Some(&form.note),
+                            ..Default::default()
+                        };
                         return pages::app_page(
                             state.site_for(Some(&user)),
                             &app,
-                            owner.as_deref(),
-                            None,
-                            Some(&form.note),
-                            &[],
+                            details,
                             Some("The rank must be 1–99, or empty to take it out of Start here."),
                         );
                     }
@@ -216,15 +222,12 @@ pub async fn app_action(
                         .await
                         .unwrap_or(None);
                     let msg = format!("Not saved: {e}.");
-                    return pages::app_page(
-                        state.site_for(Some(&user)),
-                        &app,
-                        owner.as_deref(),
-                        None,
-                        Some(&form.note),
-                        &[],
-                        Some(&msg),
-                    );
+                    let details = pages::AppDetails {
+                        owner: owner.as_deref(),
+                        note: Some(&form.note),
+                        ..Default::default()
+                    };
+                    return pages::app_page(state.site_for(Some(&user)), &app, details, Some(&msg));
                 }
             };
             match apps::set_featured(

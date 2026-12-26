@@ -1,0 +1,967 @@
+name,kind,protocol,host,port,access,homepage_url,ssh_user,tags,multi_user,terminal_notes,source
+(EVIL!)Mud,mud,telnet,evil.xibo.com,4201,open,,,,yes,,muindex
+《江湖  I》,mud,telnet,199.182.232.17,46310,open,,,,yes,,muindex
+3rd Millennium,mud,telnet,3m.vineyard.haus,3000,open,,,,yes,,muindex
+3Scapes,mud,telnet,3scapes.org,3200,open,https://www.3scapes.org/,,,yes,,lociterm;muindex
+8BitMUSH,mud,telnet,8bit.fansi.org,4201,open,,,,yes,,muindex
+93 Realms,mud,telnet,windows93.net,8082,open,,,,yes,,muindex
+A Moment in Tyme,mud,telnet,tymemud.com,6969,open,,,,yes,,muindex
+A Tempest Season,mud,telnet,game.tempestseason.com,6000,open,,,,yes,,muindex
+Aadarian Realms,mud,telnet,178.79.173.99,1114,open,http://www.aadaria.net,,,yes,,muindex
+Aarchon MUD,mud,telnet,aarchonmud.com,7000,open,,,,yes,,lociterm;muindex
+Abandoned Codex,mud,telnet,abandonedcodex.net,4000,open,,,,yes,,muindex
+Abandoned Destiny,mud,telnet,godwars.net,1111,open,,,,yes,,lociterm;muindex
+Abattoir,mud,telnet,abattoir.ebonyfortress.com,3232,open,,,,yes,,muindex
+Abbidias Isle,mud,telnet,sc.scworlds.net,4321,open,,,,yes,,muindex
+Abysmal Realms MUD,mud,telnet,realms.reichel.net,4000,open,http://www.realms.reichel.net,,,yes,,muindex
+Accursed-Lands,mud,telnet,mud.accursed-lands.com,8000,open,https://www.accursed-lands.net,,,yes,,lociterm;muindex
+ACK!TNG,mud,telnet,ackmud.com,8890,open,https://ackmud.com,,,yes,,muindex
+Acropolis,mud,telnet,acropolismud.com,5500,open,https://acropolis.techforward.it,,,yes,,muindex
+Act of War,mud,telnet,aow.lol,6000,open,https://aow.lol/,,,yes,,lociterm
+Adamant: World of the Rings,mud,telnet,mud.a-mud.ru,4000,open,,,,yes,,muindex
+Adan,mud,telnet,adan.ru,4000,open,,,,yes,,muindex
+AddictMUD,mud,telnet,addictmud.org,4000,open,,,,yes,,lociterm;muindex
+adeptbbs.com:23,bbs,telnet,adeptbbs.com,23,open,,,,yes,,muindex
+Adults Only,mud,telnet,adults.mushpark.com,6969,open,,,,yes,,muindex
+Advent of the Mists MUD,mud,telnet,adventmud.vineyard.haus,8310,open,,,,yes,,muindex
+Adventurers Way,mud,telnet,15.204.11.221,5522,open,http://adventurersway.pocketmud.com:27744/,,,yes,,muindex
+Adventures Unlimited,mud,telnet,tharel.net,5005,open,,,,yes,,muindex
+Aegis Company,mud,telnet,delphi.aresmush.com,4201,open,,,,yes,,muindex
+Aelandris,mud,telnet,aelandris.org,4000,open,http://aelandris.org,,,yes,,lociterm;muindex
+Aelisus,mud,telnet,play.aelisus.com,1848,open,,,,yes,,muindex
+Aeronautica,mud,telnet,mucks.cyberleo.net,6660,open,,,,yes,,muindex
+Aesir 2,mud,telnet,frostmud.com,7000,open,,,,yes,,muindex
+After the Breaking: Stormriders,mud,telnet,atbmud.dune.net,4000,open,,,,yes,,muindex
+After the Plague,mud,telnet,atp.pedia.szote.u-szeged.hu,3000,open,,,,yes,,lociterm;muindex
+Age of Dragons MUD,mud,telnet,ageofdragonsmud.com,4000,open,,,,yes,,muindex
+Age of Heroes,mud,telnet,ageofheroesmush.com,4201,open,https://ageofheroesmush.com,,,yes,,muindex
+"Age of Heroes: Fire, Iron and Blood",mud,telnet,ianshirm.genesismuds.com,2250,open,,,,yes,,muindex
+Age of Humanity,mud,telnet,aoh.genesismuds.com,6969,open,,,,yes,,muindex
+Age of Insanity,mud,telnet,ageofinsanity.org,4000,open,,,,yes,,muindex
+Age of the Ancients,mud,telnet,mud.ancients.org,5000,open,,,,yes,,muindex
+Ages of Despair,mud,telnet,mud.agesofdespair.net,5000,open,,,,yes,,muindex
+Agnosys,mud,telnet,74.91.114.216,5555,open,,,,yes,,muindex
+Akanbar,mud,telnet,akanbar.com,23,open,,,,yes,,muindex
+Aladon,mud,telnet,aladon.sovintel.ru,9000,open,,,,yes,,muindex
+Aldebaran,mud,telnet,aldebaran-mud.de,2000,open,https://mud.tap.de,,,yes,,lociterm;muindex
+AlexMUD,mud,telnet,alexmud.stacken.kth.se,4000,open,,,,yes,,muindex
+Alfandria,mud,telnet,alfandria.net,8888,open,,,,yes,,muindex
+Allegory of Empires,mud,telnet,game.allegoryofempires.com,443,open,,,,yes,,muindex
+Altera MUD,mud,telnet,135.148.139.199,5555,open,,,,yes,,muindex
+Altered Realities,mud,telnet,ar.squeep.com,8888,open,,,,yes,,muindex
+AmbMinimal,mud,telnet,galaxy.silvren.com,6666,open,,,,yes,,muindex
+Among The Stars TrekMUSH,mud,telnet,ats.trekmush.org,1701,open,http://wiki.trekmush.org,,,yes,TLS on port 1700,lociterm;muindex
+Ancient Empires MUD,mud,telnet,ancientempires.net,5011,open,https://ancientempires.net,,,yes,,muindex
+Ancient Kingdoms,mud,telnet,akmud.es,4001,open,,,,yes,,muindex
+Angalon,mud,telnet,angalon.net,3011,open,,,,yes,,muindex
+Anime Planet,mud,telnet,animeplanet.co,3334,open,,,,yes,,muindex
+AnimeMUCK,mud,telnet,animemuck.org,2035,open,,,,yes,,muindex
+Animud,mud,telnet,animud.net,6667,open,,,,yes,,muindex
+AnonyMUSH,mud,telnet,tinymush.net,6250,open,,,,yes,,muindex
+AnotherMUX,mud,telnet,anothermux.org,2860,open,,,,yes,,muindex
+Ansalon MUD,mud,telnet,ansalon.net,8679,open,http://www.ansalon.net/,,,yes,,lociterm;muindex
+AnsibleMOO,mud,telnet,ansiblemoo.org,6000,open,,,,yes,,muindex
+Antikaria,mud,telnet,antikaria.com,9000,open,,,,yes,,muindex
+AP (Anthropomorphia),mud,telnet,ap.dipterous.org,8888,open,,,,yes,,muindex
+Apeiron MUD,mud,telnet,apeiron.sophiavelten.com,8888,open,,,,yes,,muindex
+Apocalypse 6: Reborn,mud,telnet,apocalypse6.com,6000,open,https://apocalypse6.com/,,,yes,,lociterm
+Apocalypse Forever,mud,telnet,apocmud.org,4000,open,,,,yes,,muindex
+Apocalypse MUD,mud,telnet,mud.apocalypsemud.org,4050,open,,,,yes,,muindex
+Aquilae,mud,telnet,aquilae.fabrifex.com,4007,open,,,,yes,,muindex
+Aragond: the Chronicles,mud,telnet,aragond.net,9000,open,,,,yes,TLS on port 9001,lociterm
+Arcadia MUD,mud,telnet,mud.arcadia.net,4000,open,,,,yes,,muindex
+Arcane Ages,mud,telnet,arcaneages.com,4000,open,,,,yes,,muindex
+Archipelago,mud,telnet,88.97.75.68,8000,open,,,,yes,,muindex
+Arda MUD,mud,telnet,arda.pp.ru,7000,open,,,,yes,,muindex
+Ares Demo,mud,telnet,mush.aresmush.com,7206,open,https://mush.aresmush.com,,,yes,,muindex
+Areth,mud,telnet,mud.areth.org,6000,open,,,,yes,,muindex
+ArgentMUD,mud,telnet,argent.jiffyscript.com,6715,open,,,,yes,,muindex
+Arkadia MUD,mud,telnet,arkadia.rpg.pl,23,open,https://arkadia.rpg.pl,,,yes,,muindex
+Arrant Destiny,mud,telnet,admud.com,1999,open,,,,yes,,muindex
+Arthnor,mud,telnet,q.geek.nz,8888,open,,,,yes,,muindex
+Arx: After the Reckoning,mud,telnet,play.arxgame.org,3000,open,,,,yes,,muindex
+As the Wheel Weaves,mud,telnet,aww-mud.org,6500,open,,,,yes,,muindex
+Ascension Sojourns,mud,telnet,ascensionsojourns.com,7423,open,,,,yes,,muindex
+Ascii,mud,telnet,teenymush.dynu.net,4096,open,,,,yes,,lociterm;muindex
+Asgard's Honor,mud,telnet,asgard.aardmud.org,5454,open,,,,yes,,muindex
+Ashen Dust,mud,telnet,ashendust.com,2569,open,,,,yes,,muindex
+Ashes to Ashes,mud,telnet,mud.timetoplaythegame.com,3333,open,,,,yes,,muindex
+Astaria,mud,telnet,astaria.net,5000,open,,,,yes,,lociterm;muindex
+Astra Frontier,mud,telnet,73.103.150.26,4203,open,,,,yes,,muindex
+Astral Dominion,mud,telnet,onjin.net,4000,open,,,,yes,,muindex
+AstroMUD,mud,telnet,astro.astromud.net,2447,open,,,,yes,,muindex
+Atlas,mud,telnet,atlasmud.com,4445,open,,,,yes,,muindex
+AustinMUD,mud,telnet,mud.austinmud.dk,4000,open,,,,yes,,muindex
+Avalice MUSH,mud,telnet,galaxy.silvren.com,7248,open,,,,yes,,muindex
+Avalon,mud,telnet,avalon.mud.de,23,open,http://avalon.mud.de,,,yes,TLS on port 7778,lociterm;muindex
+Avendar: The Crucible of Legends,mud,telnet,avendar.net,9999,open,,,,yes,,muindex
+Avlis MUD,mud,telnet,mud.avlis.org,5555,open,http://mud.avlis.org:27744/,,,yes,,lociterm;muindex
+Avonlea,mud,telnet,2.25.166.124,7777,open,,,,yes,,muindex
+Azereth,mud,telnet,azereth.vineyard.haus,8000,open,https://azerethmud.weebly.com/,,,yes,,muindex
+Bad Moon Rising,mud,telnet,badmoonrising.net,4201,open,https://badmoonrising.net,,,yes,,muindex
+BadTrip,mud,telnet,badtripmud.com,7778,open,,,,yes,,muindex
+Balderdash,mud,telnet,balderdash.su,9000,open,,,,yes,,muindex
+Balzhur,mud,telnet,mud.balzhur.org,5400,open,,,,yes,,muindex
+Barren Realms,mud,telnet,barren.barrenrealmsmud.com,8000,open,,,,yes,,muindex
+Barsawia,mud,telnet,mud.barsawia.pl,23,open,,,,yes,,lociterm;muindex
+BatMUD,mud,telnet,batmud.bat.org,23,open,,,,yes,,muindex
+Battle Fantasia,mud,telnet,pinksugarheartattack.net,2873,open,,,,yes,,muindex
+Battletech: The Frontier Lands,mud,telnet,btmux.com,5555,open,,,,yes,,muindex
+BayMOO,mud,telnet,baymoo.org,8888,open,,,,yes,,muindex
+bbs.bearfather.net:23,bbs,telnet,bbs.bearfather.net,23,open,,,,yes,,muindex
+bbs.demonsnet.com:23,bbs,telnet,bbs.demonsnet.com,23,open,,,,yes,,muindex
+Below Gray Skies,mud,telnet,below-gray-skies.uk,4201,open,https://below-gray-skies.uk,,,yes,,muindex
+Beutelland,mud,telnet,bl.mud.at,5678,open,http://bl.mud.at/,,,yes,TLS on port 5679,lociterm;muindex
+Beyond the Void,mud,telnet,voidmud.com,2201,open,https://www.voidmud.com,,,yes,,muindex
+Beyond TOS,mud,telnet,trekmush.vineyard.haus,1701,open,,,,yes,,muindex
+Bicol Channel,mud,telnet,bc.kelotz.net,2018,open,,,,yes,,muindex
+Big Damn,mud,telnet,bigdamn.com,7777,open,,,,yes,,muindex
+Blackfire,mud,telnet,blackfire.online,4000,open,https://blackfire.online,,,yes,,muindex
+BlackMUD,mud,telnet,blackmud.com,2000,open,,,,yes,,muindex
+Bleached InuYasha Galaxy,mud,telnet,biyg.org,1801,open,,,,yes,,muindex
+Blood Dusk,mud,telnet,mud.dusk.org,7000,open,http://mud.dusk.org,,,yes,,muindex
+Blood of Dragons,mud,telnet,bod.westeros.org,3000,open,https://www.westeros.org/BoD/,,,yes,,muindex
+BrazilMUX,mud,telnet,brazilmux.tinymux.org,2860,open,,,,yes,,muindex
+Break.World,mud,telnet,hopto.mud.ren,4000,open,,,,yes,,muindex
+Brigandine,mud,telnet,brigandine.org,9390,open,,,,yes,,muindex
+BruinMUD,mud,telnet,129.71.117.199,5555,open,http://129.71.117.199/,,,yes,,muindex
+BrutusMUD,mud,telnet,brutusmud.net,4444,open,https://brutusmud.net,,,yes,,muindex
+btvos.wolfpaw.net:9000,mud,telnet,btvos.wolfpaw.net,9000,open,,,,yes,,muindex
+Buffy Mud,mud,telnet,havenrpg.net,5000,open,,,,yes,,muindex
+BurningMUD,mud,telnet,burningmud.com,4000,open,,,,yes,,muindex
+Bylins MUD,mud,telnet,bylins.su,4000,open,,,,yes,,muindex
+Cairnholm MUD,mud,telnet,mud.cairnholm.co.uk,1886,open,https://mud.cairnholm.co.uk,,,yes,,muindex
+Cajun Nights,mud,telnet,cajunnights.com,7373,open,,,,yes,,muindex
+Calaveras,mud,telnet,silvren.com,1510,open,,,,yes,,muindex
+Calim's Revenge,mud,telnet,178.79.173.99,7777,open,https://www.godwars.net,,,yes,,muindex
+CallandorMud,mud,telnet,callandor.es,4444,open,,,,yes,,muindex
+Canvas,mud,telnet,181.214.133.96,5555,open,,,,yes,,muindex
+Castle Rock,mud,telnet,51.81.187.57,5555,open,http://castlerock.pocketmud.com:27744/,,,yes,,muindex
+Cave,mud,telnet,cave.extricate.org,4000,open,,,,yes,,muindex
+CaveMUCK,mud,telnet,cavemuck.jameslick.com,2283,open,https://cave.tinymuck.com/,,,yes,TLS: cave.tinymuck.com 2284,lociterm;muindex
+CaveMUSH,mud,telnet,cavemush.com,6116,open,,,,yes,,muindex
+cctx,mud,telnet,199.182.232.17,4210,open,,,,yes,,muindex
+Chalacyn Nights,mud,telnet,mud.chalacyn.com,1000,open,,,,yes,,muindex
+Champions MUSH,mud,telnet,championsmush.com,6363,open,,,,yes,,muindex
+Chaos,mud,telnet,13.222.33.230,4000,open,http://13.222.33.230:4001,,,yes,,muindex
+ChaosMUD,mud,telnet,170.187.150.187,1111,open,,,,yes,,muindex
+ChatMUD,mud,telnet,chatmud.com,7443,open,https://chatmud.com/,,,yes,,muindex
+CheesyMud,mud,telnet,cheesymud.com,4001,open,,,,yes,,muindex
+Children of the Night,mud,telnet,cotn.subnigra.com,6969,open,,,,yes,,muindex
+Children of the Night 4.5,mud,telnet,omen.genesismuds.com,2251,open,,,,yes,,muindex
+Children of the Night 5.0,mud,telnet,176.9.151.147,7702,open,,,,yes,,muindex
+Chordica MUD,mud,telnet,103.3.63.183,5555,open,http://chordica.pocketmud.com:27744/,,,yes,,muindex
+Chronicles of Ivalice: Emberstrand,mud,telnet,coimuck.com,1771,open,http://www.coimuck.com/,,,yes,,muindex
+Chronicles of Krynn,mud,telnet,krynn.d20mud.com,4300,open,http://krynn.gicker.ca/,,,yes,,lociterm;muindex
+Cities of M'Dhoria,mud,telnet,mdhoria.net,6996,open,,,,yes,,muindex
+City of Hope MUSH,mud,telnet,cityofhope.genesismuds.com,8888,open,,,,yes,,muindex
+CKMud 1.2,mud,telnet,ckmud.com,8500,open,,,,yes,,lociterm;muindex
+Cleft of Dimensions,mud,telnet,cleftofdimensions.net,4354,open,http://cleftofdimensions.net,,,yes,,lociterm;muindex
+Clessidra,mud,telnet,mud.clessidra.it,4000,open,https://www.clessidra.it,,,yes,,lociterm;muindex
+Coast of Seven Incarnations,mud,telnet,mud.c7i.ru,3000,open,,,,yes,,muindex
+CodeStuff,mud,telnet,galaxy.silvren.com,2222,open,,,,yes,,muindex
+CoffeeMud,mud,telnet,coffeemud.net,23,open,http://coffeemud.net:27744/,,,yes,,lociterm;muindex
+CoffeeMud Classic,mud,telnet,coffeemud.net,2327,open,http://coffeemud.net:27744/,,,yes,,muindex
+CoffeeMud HardCore,mud,telnet,coffeemud.net,2325,open,http://coffeemud.net:27744/,,,yes,,muindex
+CoffeeMud NO,mud,telnet,coffeemud.net,2330,open,http://coffeemud.net:27744/,,,yes,,muindex
+CoffeeMud PVP,mud,telnet,coffeemud.net,2324,open,http://coffeemud.net:27744/,,,yes,,muindex
+CoffeeMud RP,mud,telnet,coffeemud.net,2326,open,http://coffeemud.net:27744/,,,yes,,muindex
+Colony 2061,mud,telnet,40.160.84.120,5555,open,,,,yes,,muindex
+Colossus,mud,telnet,colossus.vineyard.haus,10000,open,,,,yes,,muindex
+Comic Adventures MUX,mud,telnet,galaxy.silvren.com,4225,open,,,,yes,,muindex
+Comic Convergence,mud,telnet,comicconvergence.aresmush.com,4201,open,https://comicconvergence.aresmush.com,,,yes,,muindex
+ConQUEST,mud,telnet,15.157.195.64,4000,open,,,,yes,,muindex
+Continents MUD,mud,telnet,continentsmud.com,5050,open,,,,yes,,muindex
+CORE MUD,mud,telnet,coremud.org,4000,open,https://coremud.org,,,yes,,muindex
+Core MUD - Steve Edition,mud,telnet,198.53.153.168,3000,open,https://evil.af,,,yes,,muindex
+Cosmic Adventures,mud,telnet,galaxy.silvren.com,4220,open,,,,yes,,muindex
+Cosmic Rage,mud,telnet,cosmicrage.nathantech.net,7777,open,,,,yes,,muindex
+Cosrin,mud,telnet,play.cosrintwo.com,31000,open,,,,yes,,lociterm;muindex
+Covenant of Lords,mud,telnet,covenantoflords.pocketmud.com,5555,open,,,,yes,,muindex
+Crimson 2,mud,telnet,mud.crimson2.com,4000,open,,,,yes,,muindex
+CRIMSON STAINED LANDS,mud,telnet,crimsonstainedlands.net,4000,open,https://kbs-cloud.com,,,yes,,muindex
+Crisol,mud,telnet,5.161.160.52,4000,open,https://crisolmud.duckdns.org,,,yes,,muindex
+Crusify: Dro'xundus,mud,telnet,turkmud.vineyard.haus,5190,open,,,,yes,,muindex
+Crusify: The Chosen,mud,telnet,crusify.kharkov.org,5000,open,http://crusify.kharkov.org,,,yes,,muindex
+Cryosphere,mud,telnet,cryosphere.org,6666,open,https://cryosphere.org/,,,yes,TLS: cryosphere.uk 6766,lociterm;muindex
+Crystal Palace,mud,telnet,cptalker.com,9900,open,,,,yes,,muindex
+CrystalMUSH,mud,telnet,crystalmush.kydance.net,6886,open,,,,yes,,muindex
+CthulhuMUD,mud,telnet,cthulhumud.com,8889,open,,,,yes,,lociterm;muindex
+Cuban Bar,mud,telnet,cubanbar.hochstenbach.net,1234,open,,,,yes,,muindex
+Cultural Wasteland,mud,telnet,culturalwasteland.tv,4000,open,,,,yes,,muindex
+Cyberlife,mud,telnet,cyberlife.es,7777,open,,,,yes,,muindex
+Cyberpunk,mud,telnet,158.220.93.180,5555,open,,,,yes,,muindex
+Cybersphere,mud,telnet,www.cybersphere.net,7777,open,,,,yes,,muindex
+cybertxt,mud,telnet,209.121.56.18,5555,open,,,,yes,,muindex
+Cygnus Reborn,mud,telnet,gra.cygnusreborn.pl,1111,open,,,,yes,,lociterm;muindex
+Cypress Knee MUSH,mud,telnet,jointhesaga.com,1790,open,http://www.jointhesaga.com/,,,yes,TLS on port 1791,lociterm;muindex
+d20MUD: Star Wars,mud,telnet,starwars.d20mud.com,5500,open,http://www.d20mud.com,,,yes,,lociterm;muindex
+Daedal Macabre,mud,telnet,www.daedal-macabre.org,9000,open,,,,yes,,muindex
+Dalazonen,mud,telnet,dalazonen.com,9009,open,,,,yes,,muindex
+Dangerous Fantasy: Dream of the God,mud,telnet,mud.df2.ru,4000,open,,,,yes,,muindex
+Dark & Shattered Lands,mud,telnet,dsl-mud.org,4000,open,,,,yes,,muindex
+Dark City,mud,telnet,godwars.net,3000,open,https://www.godwars.net/~darkcity/,,,yes,,muindex
+Dark City: Revised,mud,telnet,godwars.net,8000,open,,,,yes,,muindex
+Dark Forces RPG,mud,telnet,dforces.servegame.com,5000,open,,,,yes,,muindex
+Dark Gift,mud,telnet,darkgift.mushpark.com,6251,open,,,,yes,,muindex
+Dark Hope MUD,mud,telnet,darkhopemud.com,6777,open,https://darkhopemud.com,,,yes,,muindex
+Dark Legacy MUD,mud,telnet,dark-legacy.com,9898,open,,,,yes,,lociterm;muindex
+Dark Mists,mud,telnet,darkmists.org,2222,open,https://www.darkmists.org,,,yes,,lociterm;muindex
+Dark Pawns,mud,telnet,50.16.123.54,6969,open,,,,yes,,muindex
+Dark Risings,mud,telnet,www.darkrisings.org,1313,open,,,,yes,,muindex
+Dark Shadows,mud,telnet,ds.enyc.org.uk,8688,open,,,,yes,,muindex
+DarkeMUD,mud,telnet,75.174.21.248,5559,open,,,,yes,,lociterm;muindex
+DarkeMUD-mogtest,mud,telnet,coremud.org,6000,open,,,,yes,,muindex
+Darker Realms,mud,telnet,darkerrealms.org,2000,open,,,,yes,,muindex
+Darklord MUD,mud,telnet,darklordmud.duckdns.org,5000,open,,,,yes,,muindex
+DarkMetal,mud,telnet,darkmetal2039.com,2039,open,,,,yes,,muindex
+Darkness and Despair,mud,telnet,155.254.17.154,4201,open,,,,yes,,muindex
+Darkwind,mud,telnet,darkwind.ai,4242,open,https://play.darkwind.ai,,,yes,,lociterm;muindex
+DartMUD,mud,telnet,dartmud.com,2525,open,,,,yes,,lociterm;muindex
+Dawn of Demise,mud,telnet,tdod.org,4000,open,,,,yes,,muindex
+Dawn of the Ages,mud,telnet,rplay.net,8000,open,,,,yes,,muindex
+DayBreakRidge,mud,telnet,136.38.204.176,8008,open,,,,yes,,muindex
+DBU:MMO,mud,telnet,mud.morchronium.com,7770,open,,,,yes,,muindex
+De Digitale Metro,mud,telnet,moo.demetro.nl,8888,open,,,,yes,,muindex
+Dead of Night,mud,telnet,deadofnight.org,5000,open,,,,yes,,muindex
+Dead Souls,mud,telnet,199.182.232.17,40205,open,http://199.182.232.17:4311,,,yes,,muindex
+Dead Souls 3.0,mud,telnet,199.182.232.17,48562,open,http://199.182.232.17:48557,,,yes,,muindex
+Dead Souls Prime,mud,telnet,dead-souls.net,6666,open,http://97.107.133.86:6667,,,yes,,muindex
+DeadSouls-FluffOS2019,mud,telnet,199.182.232.17,40207,open,,,,yes,,muindex
+Deathwish MUD,mud,telnet,dw.kicks-ass.org,1111,open,,,,yes,,muindex
+Deep Shadows MUSH,mud,telnet,dsmush.com,4000,open,https://dsmush.com/,,,yes,,lociterm;muindex
+Deeper Trouble,mud,telnet,deepertrouble.org,4242,open,,,,yes,,muindex
+Dei Delle Ere,mud,telnet,client.addemud.net,5000,open,https://www.addemud.net/,,,yes,,lociterm;muindex
+Delusions MUCK,mud,telnet,delusionsmuck.com,4999,open,,,,yes,,muindex
+Delusions of Grandeur,mud,telnet,dogmud.org,33333,open,https://www.dogmud.org,,,yes,,muindex
+Deluxe Revised,mud,telnet,178.79.173.99,4000,open,,,,yes,,muindex
+Demon's Gate,mud,telnet,dg.demonsgate.org,3011,open,https://www.demonsgate.org/,,,yes,,muindex
+Desolation,mud,telnet,desolation.org,7878,open,,,,yes,,muindex
+Dev Asylum,mud,telnet,rhostdev.mushpark.com,4201,open,,,,yes,,muindex
+DevDune,mud,telnet,dev.dunemud.net,4242,open,https://dunemud.net,,,yes,,muindex
+Devil's Bob MUD,mud,telnet,debomud.org,4000,open,,,,yes,,muindex
+Devil's Silence II: Battle for Blood,mud,telnet,dsmud.com,5000,open,,,,yes,,muindex
+Dibrova,mud,telnet,dibrovamud.com,9000,open,,,,yes,,muindex
+DinoMUSH,mud,telnet,dino.surly.org,6250,open,,,,yes,,muindex
+Dion,mud,telnet,mud.dion-online.com,4000,open,https://dion-online.com/,,,yes,,lociterm
+Discworld_wodan,mud,telnet,151.231.181.31,4242,open,,,,yes,,muindex
+Divine Blood,mud,telnet,mud.divineblood.org,4000,open,https://www.divineblood.org/,,,yes,,muindex
+DizzyMUD,mud,telnet,mud.dizzymud.com,4000,open,,,,yes,,muindex
+Dock 9,mud,telnet,199.182.232.17,40266,open,,,,yes,,muindex
+Dominia,mud,telnet,mud.dominiamud.net,3333,open,,,,yes,,muindex
+Doom of Lost Kingdoms (失落的國度),mud,telnet,doom.twmuds.com,4000,open,,,,yes,,muindex
+DownMOO,mud,telnet,down.moo.midgard.org,8888,open,,,,yes,,muindex
+Dragon Ball: Paradox,mud,telnet+tls,dbt.mudhaven.net,2500,open,,,,yes,,muindex
+Dragon Swords MUD,mud,telnet,dragonswordsmud.com,1234,open,,,,yes,,lociterm;muindex
+Dragon's Den,mud,telnet,dden.discordia.org,2222,open,http://dden.discordia.org,,,yes,,muindex
+Dragon's Exodus,mud,telnet,dragons-exodus.com,1234,open,,,,yes,,muindex
+Dragon's Gate,mud,telnet,game.dragons-gate.com,7777,open,,,,yes,TLS on port 992,lociterm;muindex
+Dragonball Advent Truth,mud,telnet,mushhaven.com,1280,open,,,,yes,,muindex
+Dragonball Evolution,mud,telnet,192.175.22.156,1874,open,,,,yes,,muindex
+DragonBall Infinity,mud,telnet,dbinfinity.bounceme.net,4000,open,http://dbinfinity.gamingrendo.com,,,yes,,lociterm;muindex
+Dragonball Redemption,mud,telnet,mud.morchronium.com,7000,open,,,,yes,,muindex
+Dragonball Star,mud,telnet,amn.biyg.org,20000,open,,,,yes,,muindex
+Dragonball Uprising,mud,telnet,amn.biyg.org,3074,open,,,,yes,,muindex
+Dragonball Z World: Vintage,mud,telnet,amn.biyg.org,4000,open,,,,yes,,muindex
+Dragonball Z: Fighter's Edition,mud,telnet,dbzfe.com,4000,open,https://dbzfe.com,,,yes,,lociterm;muindex
+Dragonball Z: The New World,mud,telnet,mud.morchronium.com,8395,open,http://newworld.morchronium.com/,,,yes,,muindex
+Dragonfire MUD,mud,telnet,dragonfiremud.com,1999,open,https://www.dragonfiremud.com,,,yes,,lociterm;muindex
+DragonHeart,mud,telnet,dhmud.org,8989,open,,,,yes,,lociterm;muindex
+DragonIslands,mud,telnet,62.238.5.232,5555,open,,,,yes,,muindex
+Dragons Domain IV,mud,telnet,dragons-domain.org,8888,open,https://www.dragons-domain.org/,,,yes,,lociterm;muindex
+Drastical,mud,telnet,mud.drastical.net,9099,open,,,,yes,,muindex
+Dream Chasers,mud,telnet,dreamchasers.space,4767,open,,,,yes,,lociterm;muindex
+Dreamland,mud,telnet,dreamland.rocks,9000,open,https://dreamland.rocks,,,yes,,lociterm;muindex
+DreamScapes,mud,telnet,dreamscapes.dyn.dhs.org,4500,open,,,,yes,,muindex
+Dreamverse,mud,telnet,mud.dreamverse.org,9600,open,,,,yes,,muindex
+ds-hakkard,mud,telnet,199.182.232.17,41520,open,http://199.182.232.17:43601,,,yes,,muindex
+DUMII,mud,telnet,dum.acc.umu.se,2001,open,,,,yes,,lociterm;muindex
+DurisMUD,mud,telnet,mud.duris.sbs,7777,open,https://duris.sbs,,,yes,,lociterm;muindex
+DustMARE,mud,telnet,winds.org,4000,open,,,,yes,,muindex
+DynamixMUSH,mud,telnet,dynamix.fansi.org,4200,open,,,,yes,,lociterm;muindex
+Echoes of the Isles,mud,telnet,islesmud.org,3232,open,http://www.islesmud.org,,,yes,,lociterm;muindex
+Eclipse BBS,bbs,telnet,99.89.65.2,23,open,,,,yes,,muindex
+Eclipsed MUD,mud,telnet,40.160.139.55,4045,open,http://eclipsed.pocketmud.com:27744/,,,yes,,muindex
+Edge of Darkness,mud,telnet,teod.dyndns.org,7410,open,,,,yes,,muindex
+Efferdland,mud,telnet,efferdland.de,31415,open,https://efferdland.de,,,yes,,muindex
+Elara,mud,telnet,elaramud.com,4000,open,https://elaramud.com/,,,yes,,lociterm
+Elden Realms,mud,telnet,68.16.15.254,5555,open,,,,yes,,muindex
+Elder Tale Online,mud,telnet,eldertaleonline.com,7705,open,https://eldertaleonline.com,,,yes,,muindex
+Elements,mud,telnet,galaxy.silvren.com,3333,open,,,,yes,,muindex
+Elephant,mud,telnet,elephant.org,23,open,,,,yes,,muindex
+Elusive Dreams,mud,telnet,elusive.genesismuds.com,8800,open,,,,yes,,muindex
+ElveszettVilag,mud,telnet,mud.elveszettvilag.hu,6666,open,,,,yes,,lociterm;muindex
+Elvindir,mud,telnet,elvindir.com,4000,open,https://elvindir.com,,,yes,,muindex
+Elysium MUSH,mud,telnet,elysium.vineyard.haus,3337,open,https://www.fanficparadise.com/liananna/mushes/Elysium/Elysium.htm,,,yes,,muindex
+Elysium RPG,mud,telnet,elysium-rpg.com,7777,open,,,,yes,,muindex
+Embergloam,mud,telnet,mud.embergloam.com,4001,open,https://embergloam.com,,,yes,TLS on port 4443,lociterm;muindex
+Emperia,mud,telnet,emperia.org,5002,open,,,,yes,,muindex
+EmpireMUD,mud,telnet,empiremud.net,4000,open,http://empiremud.net/,,,yes,,lociterm;muindex
+Enchantment Under The Sea (EUTS),mud,telnet,euts.org,2000,open,,,,yes,,muindex
+End of the Line,mud,telnet,eotl.org,2010,open,,,,yes,,muindex
+End of Time,mud,telnet,eotmud.com,4000,open,http://www.eotmud.com,,,yes,,muindex
+Endurian,mud,telnet,91.134.122.80,6666,open,http://91.134.122.80:6667,,,yes,,muindex
+Enertopia Mud,mud,telnet,enertopia.bast.net,4000,open,,,,yes,,muindex
+Enrym,mud,telnet,play.enrym.com,4000,open,https://enrym.com,,,yes,,muindex
+Ensimud,mud,telnet,ensimud.net,4500,open,,,,yes,,muindex
+Enthos MUD,mud,telnet,45.33.63.195,5555,open,http://pttmud.pocketmud.com:27744/,,,yes,,muindex
+EpiMUD,mud,telnet,73.134.105.14,7878,open,,,,yes,,muindex
+Epitaph,mud,telnet,epitaphonline.co.uk,6789,open,http://epitaphonline.co.uk/,,,yes,,muindex
+Epitaph Black Ops,mud,telnet,drakkos.co.uk,6789,open,http://drakkos.co.uk/,,,yes,,muindex
+EquestriaMUCK,mud,telnet,equestria.kaitain.org,2700,open,,,,yes,,muindex
+Escape from Destiny,mud,telnet,escape.wolfpaw.net,2020,open,,,,yes,,muindex
+Esferas da Vida,mud,telnet,mud.esferasdavida.com.br,4000,open,,,,yes,,muindex
+Esmeria: Rise of the Dragons,mud,telnet,esmeria.vineyard.haus,4013,open,https://christopher68.itch.io/esmeria-rise-of-the-dragons,,,yes,,lociterm;muindex
+Estrellita Chronicles,mud,telnet,galaxy.silvren.com,4444,open,,,,yes,,muindex
+Eternal Darkness,mud,telnet,eternaldarkness.net,9700,open,,,,yes,,muindex
+ETERNAL KAOS,mud,telnet,kaos.darkwiz.net,4000,open,https://kaos.darkwiz.net,,,yes,,lociterm;muindex
+EternityMUD,mud,telnet,eternitymud.com,23,open,https://www.eternitymud.com,,,yes,TLS on port 992,lociterm;muindex
+Everdark,mud,telnet,everdark.org,3000,open,,,,yes,,muindex
+Excelsior!,mud,telnet,excelsior.troll20.com,4201,open,https://excelsior.troll20.com,,,yes,,lociterm;muindex
+Exile,mud,telnet,exilemud.com,4000,open,http://exilemud.com,,,yes,,lociterm;muindex
+EyeMUD,mud,telnet,wot.eyemud.com,2222,open,http://www.eyemud.com,,,yes,,lociterm;muindex
+Faibanx,mud,telnet,faibanx.lavadomefive.com,8888,open,,,,yes,,muindex
+Fantástic Mud,mud,telnet,mud.fantasticmud.com,4000,open,,,,yes,,muindex
+Fantasy Moon,mud,telnet,galaxy.silvren.com,2900,open,,,,yes,,muindex
+Fantasy Space (狂想空間),mud,telnet,fs.twkang.net,5555,open,,,,yes,,muindex
+Fantatopia (幻想國度),mud,telnet,mud.kangatnewyork.com,4000,open,https://mud.kangatnewyork.com,,,yes,,muindex
+Fatal Dimensions,mud,telnet,mud.fataldimensions.nl,4000,open,,,,yes,,lociterm
+FateMud,mud,telnet,fatemud.com,7004,open,https://dragonchat.app,,,yes,,muindex
+FeatherMUCK,mud,telnet,feathermuck.avians.net,8888,open,,,,yes,,muindex
+FedMUSH,mud,telnet,galaxy.silvren.com,2024,open,,,,yes,,muindex
+FieryMUD,mud,telnet,fierymud.org,4000,open,https://www.fierymud.org,,,yes,,lociterm;muindex
+Fighter Adventure,mud,telnet,mud.morchronium.com,7775,open,,,,yes,,muindex
+Final Realms,mud,telnet,fr.hyssing.net,4001,open,http://finalrealms.net,,,yes,,lociterm;muindex
+FinalFrontier,mud,telnet,finalfrontier.mud.de,7600,open,,,,yes,,lociterm;muindex
+Flexible Survival,mud,telnet,flexiblesurvival.com,2000,open,,,,yes,,lociterm;muindex
+FluffMUCK,mud,telnet,fluffmuck.org,8888,open,,,,yes,,muindex
+FoolMUD,mud,telnet,mud.nickware.com,2796,open,,,,yes,,muindex
+FooMOO,mud,telnet,foomoo.org,4500,open,,,,yes,,muindex
+Forbidden Stand,mud,telnet,45.79.114.201,5555,open,http://forbiddenstand.pocketmud.com:27744/,,,yes,,muindex
+Forgotten Kingdoms,mud,telnet,forgottenkingdoms.org,4000,open,http://www.forgottenkingdoms.org,,,yes,,muindex
+Forgotten Saga,mud,telnet,acadia.genesismuds.com,1030,open,,,,yes,,muindex
+Foundation I,mud,telnet,199.182.232.17,47248,open,,,,yes,,muindex
+Foundation II,mud,telnet,199.182.232.17,47221,open,,,,yes,,muindex
+Frandum,mud,telnet,frandum.fr,2001,open,,,,yes,,muindex
+Frontiers,mud,telnet,alcatraz.wolfpaw.net,8000,open,http://dead-souls.net,,,yes,,muindex
+FulcrumMUSH,mud,telnet,fulcrum.mu,2601,open,,,,yes,,muindex
+Furscape,mud,telnet,furscape.servegame.com,2001,open,,,,yes,,muindex
+FurToonia,mud,telnet,ft.furtoonia.net,9999,open,,,,yes,,muindex
+fyzfqyy,mud,telnet,199.182.232.17,4213,open,,,,yes,,muindex
+Galactic Trader,mud,telnet,gt.gamingmuseum.com,23,open,,,,yes,,lociterm;muindex
+GateWay,mud,telnet,gatewaymud.org,6969,open,,,,yes,,muindex
+GATEWAY - The MU* Community,mud,telnet,connect.mu-gateway.net,6700,open,,,,yes,,muindex
+Geas,mud,telnet,geas.franken.de,3333,open,,,,yes,,muindex
+GenericMUD,mud,telnet,genericmud.com,4000,open,,,,yes,,muindex
+Genesis (2023),mud,telnet,199.182.232.17,47100,open,,,,yes,,muindex
+Genesis Remastered,mud,telnet+tls,www.genesisremastered.org,3012,open,https://www.genesisremastered.org/,,,yes,,muindex
+Genocide,mud,telnet,geno.org,2222,open,,,,yes,,muindex
+Ghostwheel,mud,telnet,moo.ghostmoo.org,6969,open,,,,yes,,muindex
+GinkoMUCK,mud,telnet,ginkosoft.com,8898,open,,,,yes,,muindex
+Gizmo Mud,mud,telnet,gizmomud.com,6969,open,,,,yes,,muindex
+Global,mud,telnet,mildew.org,4201,open,,,,yes,,muindex
+GNSmud,mud,telnet,gnsmud.org,8989,open,,,,yes,,muindex
+God Wars : Rogue Edition,mud,telnet,godwars.net,9000,open,,,,yes,,lociterm;muindex
+God Wars II,mud,telnet,godwars2.org,3000,open,http://www.godwars2.org,,,yes,,lociterm;muindex
+God Wars Legends,mud,telnet,godwars.net,9999,open,,,,yes,,lociterm;muindex
+GodWars: Apocalypse,mud,telnet,apoc.godwars.net,6660,open,,,,yes,,muindex
+GodWars: End Times,mud,telnet,216.136.9.5,3565,open,https://godwarsendtimes.com,,,yes,,muindex
+GodWars: Genesis,mud,telnet,mud.morchronium.com,5321,open,,,,yes,,muindex
+Godwars: Lucid Lands,mud,telnet,godwars.net,6666,open,,,,yes,,muindex
+Gooch Coffee,mud,telnet,70.8.39.173,5555,open,http://gooch.sexxxy.biz/,,,yes,,muindex
+GrimneMUD,mud,telnet,grimne.org,4000,open,,,,yes,,muindex
+grimoirebbs.sytes.net:23,bbs,telnet,grimoirebbs.sytes.net,23,open,,,,yes,,muindex
+GroundZero II MUD,mud,telnet,groundzero2.duckdns.org,4000,open,,,,yes,,muindex
+Guncho,mud,telnet,game.guncho.com,4108,open,,,,yes,,muindex
+Gundam Wing Universe,mud,telnet,gundam.vineyard.haus,9876,open,,,,yes,,muindex
+Hades Talker,mud,telnet,hades-talker.org,6660,open,,,,yes,,muindex
+Haelrahv,mud,telnet,haelrahv.com,3001,open,http://www.haelrahv.com,,,yes,,muindex
+Harper's Tale,mud,telnet,moo.harpers-tale.com,7007,open,,,,yes,,muindex
+Harshlands,mud,telnet,mud.harshlands.net,5555,open,,,,yes,,lociterm;muindex
+Hated Reality BBS & Radio,bbs,telnet,hatedreality.homeunix.net,23,open,,,,yes,,muindex
+Haven,mud,telnet,199.182.232.17,40249,open,,,,yes,,muindex
+Haven of the Embraced,mud,telnet,havenmud.net,2000,open,https://www.havenmud.net,,,yes,,lociterm;muindex
+Heaven7,mud,telnet,199.182.232.17,4215,open,,,,yes,,muindex
+Helliconia,mud,telnet,217.10.10.195,9000,open,,,,yes,,muindex
+HellYeah!,mud,telnet,moo.hellyeah.com,7777,open,,,,yes,,muindex
+Here Lie Monsters MUCK,mud,telnet,muck.hereliemonsters.org,9999,open,,,,yes,,muindex
+Heroes Assemble,mud,telnet,heroesassemble.mushhaven.com,3000,open,https://heroesassemble.mushhaven.com/,,,yes,,lociterm;muindex
+Heroes of Kore,mud,telnet,kore.pw,6000,open,,,,yes,,muindex
+Heroes of the Lance III,mud,telnet,hotl3.com,5000,open,,,,yes,,muindex
+HexOnyx,mud,telnet,mud.hexonyx.com,7777,open,,,,yes,,muindex
+Hidden Worlds,mud,telnet,hiddenworldsmud.com,4040,open,,,,yes,,muindex
+Hiervard,mud,telnet,hiervard.ru,4000,open,,,,yes,,muindex
+Highlands III,mud,telnet,mud.highlands3.org,9001,open,,,,yes,,muindex
+HoloMUCK,mud,telnet,holomuck.org,5757,open,,,,yes,,muindex
+Holy Mission,mud,telnet,wildsau.holy-mission.org,6666,open,,,,yes,,muindex
+HolyQuest,mud,telnet,www.holyquest.org,7373,open,,,,yes,,muindex
+Hot Mess,mud,telnet,hot-mess.net,9900,open,,,,yes,,muindex
+HP:Illusion and Delusion,mud,telnet,chaos.caile.org,5555,open,,,,yes,,muindex
+Hyperborea,mud,telnet,hyperborea.net,2000,open,,,,yes,,muindex
+Iberia,mud,telnet,iberia.jdai.pt,5900,open,https://iberia.jdai.pt/,,,yes,TLS on port 5899,lociterm;muindex
+IcewindMUD,mud,telnet,icewindmud.org,2021,open,,,,yes,,lociterm;muindex
+Iconoclast 2121: A New Dawn,mud,telnet,iconoclast.org,7777,open,,,,yes,,muindex
+ifMUD,mud,telnet,ifmud.port4000.com,4000,open,,,,yes,,muindex
+IgorMUD,mud,telnet,igormud.org,1701,open,,,,yes,,lociterm;muindex
+Imperial,mud,telnet,imperial.modeemi.fi,6969,open,,,,yes,,lociterm;muindex
+Imperium,mud,telnet,imperium.genesismuds.com,40000,open,,,,yes,,muindex
+Indeterminate Destiny,mud,telnet,shryp.ashendust.com,2000,open,,,,yes,,muindex
+InfernoMOO,mud,telnet,inferno.optiquest.org,7777,open,,,,yes,,muindex
+Infinite Cave Adventure,app,telnet,dungeon.name,20022,open,https://dungeon.name/,,,yes,,lociterm
+Infinium,mud,telnet,infiniumgame.com,6060,open,,,,yes,,muindex
+Insomnia,mud,telnet,insomnia-mud.com,4000,open,http://www.insomnia-mud.com,,,yes,,muindex
+Insymnia MUD,mud,telnet,insymnia.com,6600,open,,,,yes,,muindex
+Invocation,mud,telnet,chaos.caile.org,4444,open,,,,yes,,muindex
+Isengard MUD,mud,telnet,isengard.nazgul.com,4040,open,,,,yes,,muindex
+IsharMUD,mud,telnet,isharmud.com,23,open,,,,yes,,lociterm;muindex
+Islands of Myth,mud,telnet,islandsofmyth.org,3000,open,,,,yes,,muindex
+JediMUD,mud,telnet,jedimud.com,4000,open,http://www.jedimud.net/,,,yes,,lociterm;muindex
+JensationalMUD,mud,telnet,174.100.48.159,5555,open,,,,yes,,muindex
+JesusMOO,mud,telnet,moo.squidsoft.net,4444,open,,,,yes,,muindex
+Jin Yong Record,mud,telnet,jy.mud.com.tw,6666,open,,,,yes,,muindex
+Jorm,mud,telnet,jorm.kurowski.xyz,4001,open,,,,yes,,lociterm
+Jupiter's Children,mud,telnet,jupiter.iamyourgod.org,3169,open,,,,yes,,muindex
+JURASSIC2,mud,telnet,gmud.ddns.net,9999,open,,,,yes,,muindex
+JustAnotherMUSH,mud,telnet,rabioli.ca,4201,open,http://www.rabioli.ca,,,yes,,muindex
+Kallindor,mud,telnet,kallindor.com,5800,open,,,,yes,,muindex
+Kerovnia,mud,telnet,kerovnia.com,1984,open,,,,yes,,muindex
+Keys,mud,telnet,keys.aresmush.com,4201,open,https://keys.aresmush.com,,,yes,,lociterm;muindex
+Killer,mud,telnet,killer-mud.pl,4004,open,,,,yes,,muindex
+Kingdoms,mud,telnet,kingdoms.bithir.co.uk,1812,open,https://kingdoms.bithir.co.uk,,,yes,,muindex
+Kingdoms of Kahara,mud,telnet,kingdomsofkahara.com,6998,open,http://kingdomsofkahara.com,,,yes,,muindex
+Kingdoms of the Lost,mud,telnet,kotl.org,2221,open,,,,yes,,muindex
+Kinslayer MUD,mud,telnet,www.kinslayermud.org,2222,open,,,,yes,,muindex
+KitsuMUCK,mud,telnet,kitsumuck.com,8888,open,,,,yes,,muindex
+KoBra,mud,telnet,kobramud.org,1138,open,,,,yes,,muindex
+Laboratory MUSH,mud,telnet,labmush.mushpark.com,3939,open,,,,yes,,muindex
+Lac,mud,telnet,lac.pl,4000,open,,,,yes,,muindex
+Lament,mud,telnet,lament.ghostglass.net,8600,open,,,,yes,,lociterm;muindex
+Lands of Myst,mud,telnet,playlom.com,4000,open,,,,yes,,muindex
+Lands of Stone,mud,telnet,mud.landsofstone.org,4801,open,,,,yes,,muindex
+Last Chivalry,mud,telnet,lastchivalry.org,1095,open,https://lastchivalry.org,,,yes,,muindex
+Latitude,mud,telnet,latitude.muck.ca,23,open,,,,yes,,muindex
+Lectropia,mud,telnet,lectropia.net,1995,open,https://lectropia.net,,,yes,,muindex
+Legacy of the Sith,mud,telnet,legacyofthesith.com,3000,open,,,,yes,,muindex
+Legend of the Nobles,mud,telnet,lotn.kodakcomputers.com,5400,open,,,,yes,,muindex
+LegendMUD,mud,telnet,mud.legendmud.org,9999,open,https://www.legendmud.org,,,yes,,lociterm;muindex
+Legends & Legacies,mud,telnet,lnl.aresmush.com,4201,open,https://lnl.aresmush.com,,,yes,,muindex
+Legends of Excalibur,mud,telnet,lofe.org,8000,open,,,,yes,,muindex
+Legends of Fate,mud,telnet,dragonchat.app,4000,open,https://dragonchat.app,,,yes,,muindex
+Legends of Future Past,mud,telnet,lofp.metavert.io,4000,open,https://lofp.metavert.io,,,yes,,muindex
+Legends of Krynn,mud,telnet,legendsofkrynn.com,6173,open,,,,yes,,muindex
+Legends of Terris,mud,telnet,play.legendsofterris.com,31000,open,,,,yes,,muindex
+Legends of War,mud,telnet,go.lowmud.com,8000,open,https://www.lowmud.com,,,yes,,muindex
+Lensmoor,mud,telnet,lensmoor.org,3500,open,,,,yes,,muindex
+LiberationMUSH,mud,telnet,game.liberationmush.site,2020,open,,,,yes,,muindex
+Life In The Cosmos,mud,telnet,104.200.30.200,8888,open,http://spacemangaming.pocketmud.com:27744/,,,yes,,muindex
+Lima Mud,mud,telnet,199.182.232.17,43940,open,,,,yes,,muindex
+Liquid Digital,mud,telnet,liquiddigital.us,23,open,,,,yes,,muindex
+LondonMUX,mud,telnet,game.towersmux.net,4201,open,,,,yes,,lociterm;muindex
+Lords of War,mud,telnet,178.79.173.99,6669,open,,,,yes,,muindex
+Lost in Central Ontario,mud,telnet,148.170.167.4,5555,open,http://mail.centralontarioremote.net/,,,yes,,muindex
+Lost in Time,mud,telnet,lit.klfree.cz,7680,open,,,,yes,,muindex
+Lost Wishes,mud,telnet,lost.wishes.net,5555,open,https://lost.wishes.net,,,yes,,lociterm;muindex
+lpc-rs,mud,telnet,sanitysedge.com,2020,open,,,,yes,,lociterm;muindex
+Lumberford,mud,telnet,lumberford.ddns.net,7000,open,,,,yes,,muindex
+Lumen Dark,mud,telnet,lumendark.org,4000,open,https://lumendark.org/,,,yes,,muindex
+Lumen et Umbra,mud,telnet,new-leu.leu.it,6000,open,,,,yes,,lociterm;muindex
+LuminariMUD,mud,telnet,luminarimud.com,4100,open,https://luminarimud.com/,,,yes,,lociterm;muindex
+"Lusternia, Age of Ascension",mud,telnet,lusternia.com,5000,open,https://www.lusternia.com,,,yes,,lociterm;muindex
+LustyMud,mud,telnet,lustymud.net,2000,open,,,,yes,,muindex
+M'dhavian,mud,telnet,mdhavian.net,7500,open,,,,yes,,muindex
+MadROM,mud,telnet,madrom.net,1536,open,https://www.madrom.net,,,yes,,muindex
+Maelstrom Earth,mud,telnet,mearth.mushpark.com,9376,open,,,,yes,,muindex
+Magical Girl Diaries,mud,telnet,galaxy.silvren.com,7801,open,,,,yes,,muindex
+MajorMUD,mud,telnet,playmajormud.com,23,open,,,,yes,,lociterm;muindex
+Maravilla Oculta,mud,telnet,mo.rpgn.games,3010,open,https://mo.rpgn.games/,,,yes,,muindex
+MARS,mud,telnet,reaux.vineyard.haus,3033,open,,,,yes,,muindex
+Marvel Untold,mud,telnet,mo.mushpark.com,2012,open,,,,yes,,muindex
+Medieval Times MUD,mud,telnet,timesmud.com,8500,open,,,,yes,,muindex
+MedievalMOO,mud,telnet,moo.medievalmoo.nl,1111,open,,,,yes,,muindex
+Medina MUD,mud,telnet,medinamud.top,3232,open,,,,yes,,muindex
+Mediterranean Nights,mud,telnet,galaxy.silvren.com,8888,open,,,,yes,,muindex
+Miami by Night,mud,telnet,mushhell.com,8250,open,,,,yes,,muindex
+MicroMARE,mud,telnet,mare.hoardersheaven.net,4201,open,,,,yes,,muindex
+Midgard,mud,telnet,midgardmud.de,4711,open,https://midgardmud.de,,,yes,TLS on port 4712,lociterm;muindex
+MidgardMOO,mud,telnet,moo.midgard.org,1359,open,,,,yes,,muindex
+Midian,mud,telnet,www.midianmud.com,3456,open,,,,yes,,muindex
+Midnight Dreams: Final Nightmare,mud,telnet,godwars.net,6767,open,,,,yes,,muindex
+"Midnight, Equestria",mud,telnet,midnight.horse,7777,open,https://harmony-bell.itch.io/midnight-equestria,,,yes,,muindex
+MidnightSun,mud,telnet,midnightsun2.org,3000,open,https://midnightsun2.org,,,yes,,muindex
+Minstrel Hall,mud,telnet,minstrelhall.com,221,open,,,,yes,,muindex
+Mir Neronis,mud,telnet,176.122.177.178,9000,open,,,,yes,,muindex
+Miriani,mud,telnet,toastsoft.net,1234,open,https://www.toastsoft.net,,,yes,TLS on port 1443,lociterm;muindex
+Mirkwood,mud,telnet,mirkwoodmud.org,4000,open,,,,yes,,muindex
+Mirrors of the Wheel,mud,telnet,mirrorsmud.net,2222,open,,,,yes,,lociterm;muindex
+Modern Nights,mud,telnet,bigdamnmush.com,1777,open,,,,yes,,muindex
+Moments of Hatred,mud,telnet,178.79.173.99,3500,open,,,,yes,,muindex
+Mongoose,mud,telnet,project-mongoose.net,7777,open,,,,yes,,muindex
+"Moo Canada, eh?",mud,telnet,moo.ca,7777,open,,,,yes,,muindex
+MOOMellow,mud,telnet,moomellow.com,7777,open,,,,yes,,muindex
+Moral Decay,mud,telnet,playdecay.com,3003,open,https://playdecay.com,,,yes,TLS on port 2020,lociterm;muindex
+Mordor,mud,telnet,mordormud.net,4000,open,,,,yes,,muindex
+MorgenGrauen,mud,telnet,mg.mud.de,23,open,http://morgengrauen.info/,,,yes,TLS: mg.morgengrauen.info 4712,lociterm;muindex
+Morgia,mud,telnet,mud.morgia.eu,9977,open,https://morgia.eu,,,yes,,muindex
+Mortal Realms,mud,telnet,game.mortalrealms.com,4321,open,,,,yes,,muindex
+Mortals and Monsters,mud,telnet,162.243.50.82,4000,open,https://play.riftforge.me/,,,yes,,muindex
+Morthavia,mud,telnet,100.61.183.241,2323,open,,,,yes,,muindex
+Morthavia-Build,mud,telnet,3.221.159.35,2323,open,,,,yes,,muindex
+Morthavia-Prod,mud,telnet,23.23.172.115,2323,open,,,,yes,,muindex
+MotM: The Syndicate Wars,mud,telnet,motm.kicks-ass.net,2002,open,,,,yes,,muindex
+motrac mud server,mud,telnet,67.144.163.217,5555,open,http://n8agj.net/,,,yes,,muindex
+Mozart MUD,mud,telnet,mozartmud.net,4500,open,,,,yes,,muindex
+MPUG,mud,telnet,puggy.mushpark.com,9033,open,,,,yes,,muindex
+MUCK University,mud,telnet,muck.universitymuck.org,2052,open,,,,yes,,muindex
+MUD II,mud,telnet,mudii.co.uk,23,open,,,,yes,,lociterm;muindex
+MUD Valinor,mud,telnet,mud.valinor.com.br,4000,open,,,,yes,,muindex
+MUD2,mud,telnet,mud2.com,27723,open,,,,yes,,muindex
+Muddy Waters,mud,telnet,mw.muddywaters.org,3000,open,,,,yes,,muindex
+MudOS_EotW,mud,telnet,170.187.162.171,9889,open,,,,yes,,muindex
+MudPuddle,mud,telnet,mudpuddle.shwaine.com,3000,open,,,,yes,,muindex
+Muds and Dragons,mud,telnet,mudsanddragons.com,4000,open,,,,yes,,muindex
+Multi MUD,mud,telnet,multimud.net,4242,open,,,,yes,,muindex
+Multi-User Dungeon (British Legends),mud,telnet,british-legends.com,27750,open,,,,yes,,muindex
+MultiMUD,mud,telnet,multimud.info,6022,open,,,,yes,,muindex
+Multiverse Crisis MUSH,mud,telnet,multiversemush.com,5001,open,http://www.multiversemush.com,,,yes,,muindex
+Multiverse: Revelations,mud,telnet,game.multirev.net,443,open,,,,yes,,muindex
+Mundo Sangre,mud,telnet,158.69.208.212,5555,open,http://mundosangre.gameplayer.club:27744/,,,yes,,muindex
+Mundos Perdidos,mud,telnet,mundosperdidos.duckdns.org,4000,open,https://mundosperdidos.duckdns.org,,,yes,,muindex
+MyHost,mud,telnet,game.shatteredisles.net,5900,open,http://MyHost:27744,,,yes,,muindex
+Mystavaria,mud,telnet,157.230.64.29,4000,open,,,,yes,,lociterm;muindex
+Mystic Adventure,mud,telnet,mud.mystic-adventure.org,4000,open,https://mystic-adventure.org,,,yes,,muindex
+Mystic Falls,mud,telnet,195.201.166.132,4000,open,http://195.201.166.132:4001,,,yes,,muindex
+Mystic MUD,mud,telnet,mysticmud.com,3000,open,,,,yes,,muindex
+Mystical MUD,mud,telnet,mysticalmud.org,5000,open,,,,yes,,muindex
+MythosMUD,mud,telnet,20.61.5.183,8008,open,,,,yes,,muindex
+Narnia MUCK,mud,telnet,muck.narniamuck.org,2050,open,,,,yes,,muindex
+Naruto: Village,mud,telnet,narutomu.com,5055,open,,,,yes,,muindex
+NarutoMUD,mud,telnet,narutofor.us,4545,open,https://narutofor.us,,,yes,,muindex
+NaughtyMuffin MUSH,mud,telnet,muffinmush.club,2469,open,,,,yes,,lociterm;muindex
+NDSU Blackwood Project,mud,telnet,lions.cs.ndsu.nodak.edu,7777,open,,,,yes,,muindex
+Nebbie Arcane,mud,telnet,nebbie.nebbie.it,4000,open,,,,yes,,muindex
+Necromium,mud,telnet,necromium.com,4000,open,,,,yes,,muindex
+Necrosis City,mud,telnet,15.204.66.235,5555,open,,,,yes,,muindex
+Neighvada Nights,mud,telnet,neighvadanights.com,8888,open,,,,yes,,muindex
+Nemesis,mud,telnet,mud.nemesis.de,2000,open,,,,yes,,muindex
+neoN,mud,telnet,neonecronomicon.it,8010,open,,,,yes,,muindex
+Neon Drifters - A Cyberpunk MU*,mud,telnet,neondrifters.com,4000,open,https://neondrifters.com,,,yes,,muindex
+NeonMOO,mud,telnet,neon-moo.space,7777,open,https://neon-moo.space/,,,yes,,muindex
+Nether World,mud,telnet,netherworldmud.com,3666,open,,,,yes,,muindex
+NETHERiA,mud,telnet,86.80.184.38,4444,open,http://86.80.184.38:4445,,,yes,,muindex
+New Haven,mud,telnet,havenrpg.net,3000,open,,,,yes,,muindex
+New Moon,mud,telnet,newmoonmud.org,7680,open,,,,yes,,lociterm;muindex
+New Worlds Ateraan,mud,telnet,www.ateraan.com,4002,open,,,,yes,,lociterm;muindex
+Nightfall,mud,telnet,nightfall.org,4242,open,,,,yes,,muindex
+Nightmare 3,mud,telnet,199.182.232.17,53602,open,,,,yes,,muindex
+Nightmare 3 FluffOS v2019,mud,telnet,174.138.80.50,6969,open,,,,yes,,muindex
+Nightmare 4,mud,telnet,199.182.232.17,47892,open,,,,yes,,muindex
+Nilgiri,mud,telnet,nilgiri.net,8888,open,https://nilgiri.net/,,,yes,,lociterm;muindex
+Ninetears,mud,telnet,199.182.232.17,46320,open,,,,yes,,muindex
+Nirvana,mud,telnet,nirvana.beanos.com,3500,open,,,,yes,,muindex
+No Ka Oi Rhost,mud,telnet,galaxy.silvren.com,1959,open,,,,yes,,muindex
+No Reality,mud,telnet,noreality.org,4000,open,,,,yes,,muindex
+NoirHaven,mud,telnet,mucks.cyberleo.net,7878,open,,,,yes,,muindex
+Noirlendale MUX,mud,telnet,mushpark.com,6000,open,,,,yes,,muindex
+NoMUD,mud,telnet,nomud.net,4096,open,,,,yes,,muindex
+NoName Mud,mud,telnet,nonamemud.duckdns.org,4000,open,,,,yes,,muindex
+Northern Crossroads (NCMUD),mud,telnet,ncmud.org,9000,open,https://ncmud.net,,,yes,TLS: ncmud.net 9001,lociterm;muindex
+NostalgiaMUD,mud,telnet,nostalgiamud.l-w.ca,4000,open,,,,yes,,muindex
+Nuke,mud,telnet,nuclearwarmud.com,4080,open,,,,yes,,muindex
+Nuke-Legacy-Test,mud,telnet,67.217.244.181,4081,open,,,,yes,,muindex
+NukeFire,mud,telnet,tdome.nukefire.org,4000,open,,,,yes,,lociterm;muindex
+O Mundo de Arkadia,mud,telnet,arkadiamud.com.br,2442,open,,,,yes,,muindex
+Obscura Synthesis,mud,telnet,142.44.247.204,5555,open,http://synthaetica.com:27744/,,,yes,,muindex
+Obsidian Reverie: Ascendency,mud,telnet,obsidianreverie.com,4201,open,https://obsidianreverie.com/,,,yes,,muindex
+Olympus Island MUSH,mud,telnet,oim.wolfpaw.net,1960,open,,,,yes,,muindex
+Omicron Underlord,mud,telnet,omicronunderlord.com,6669,open,https://omicronunderlord.com/,,,yes,,lociterm
+On Dragon Wings,mud,telnet,pern.gaslightswitch.com,4201,open,https://pern.gaslightswitch.com,,,yes,,lociterm;muindex
+Once Upon a MOO,mud,telnet,rupert.twyst.org,7777,open,,,,yes,,muindex
+OpalMOO,mud,telnet,moo.opal.org,7878,open,,,,yes,,muindex
+Oraia,mud,telnet,74.207.240.32,3636,open,http://74.207.240.32:8281,,,yes,,muindex
+OtherSpace,mud,telnet,otherspace.aresmush.com,2650,open,http://otherspace.aresmush.com,,,yes,,muindex
+OurPlace MUD,mud,telnet,ourplace.fractured.org,6543,open,,,,yes,,muindex
+OuterSpace,mud,telnet,mud.stack.nl,3333,open,,,,yes,,muindex
+Outlands MUD,mud,telnet,outlandsmud.com,4000,open,,,,yes,,muindex
+Overdrive,mud,telnet,overdrive.overdrivemud.net,5195,open,,,,yes,,muindex
+Overseer,mud,telnet,galaxy.silvren.com,2215,open,,,,yes,,muindex
+Pandora's Box,mud,telnet,pbox.mine.nu,4004,open,,,,yes,,muindex
+ParallelRPI,mud,telnet,parallelrpi.com,4500,open,,,,yes,,muindex
+Parlor City,mud,telnet,mush.disloops.com,4201,open,https://disloops.com/mush,,,yes,,muindex
+Paroxysm,mud,telnet,mud.paroxysmrpg.com,3000,open,https://paroxysmrpg.com/,,,yes,,lociterm
+Particles Universe,mud,telnet,5.175.213.211,5555,open,,,,yes,,muindex
+Passion and Pain,mud,telnet,passion.mushpark.com,1313,open,,,,yes,,muindex
+Pax Republica: A Star Wars MUSH,mud,telnet,paxrepublica.net,9999,open,,,,yes,TLS on port 9998,lociterm;muindex
+PD-Builders,mud,telnet,44.230.15.218,5005,open,https://primaldarkness.com/,,,yes,,muindex
+Pegasus,mud,telnet,pegasusmuck.com,4242,open,,,,yes,,muindex
+Pendulum's Calm,mud,telnet,pendulumscalm.com,4000,open,,,,yes,,muindex
+Penultimate Destination,mud,telnet,penultimatemush.com,9500,open,,,,yes,,muindex
+Petria,mud,telnet,game.petriamud.com,6600,open,https://www.petriamud.com,,,yes,TLS on port 6601,lociterm;muindex
+Phoenix Rising,mud,telnet,game.phxrising.org,1701,open,https://wiki.phxrising.org/,,,yes,,muindex
+PhoenixMud,mud,telnet,phoenixmud.net,4000,open,https://phoenixmud.net,,,yes,,lociterm;muindex
+PixieMud,mud,telnet,pixiemud.com,6789,open,,,,yes,,muindex
+PKmud,mud,telnet,pkmud.net,5000,open,,,,yes,,muindex
+Planar Convergence,mud,telnet,23.239.29.159,5555,open,http://PlanarConvergence.pocketmud.com:27744/,,,yes,,muindex
+Pocket Steam MUD,mud,telnet,51.81.80.34,5555,open,http://pocketmud.com:27744/,,,yes,,muindex
+Pokemon Fusion,mud,telnet,pokemonfusion.servegame.org,4321,open,,,,yes,,lociterm;muindex
+Pokemorph Paradise,mud,telnet,pokemorphparadise.aresmush.com,4201,open,https://PokemorphParadise.aresmush.com,,,yes,,muindex
+PokemorphMUSH,mud,telnet,mush.pokemorph.com,2222,open,,,,yes,TLS on port 2223,lociterm;muindex
+PolyMOO II,mud,telnet,twyst.org,3333,open,,,,yes,,muindex
+Port of Dreams,mud,telnet,phaze.ca,9999,open,,,,yes,,muindex
+Portals Inbetween,mud,telnet,74.207.243.54,5555,open,,,,yes,,muindex
+POTVORA,mud,telnet,mud.kharkov.org,8888,open,http://mud.kharkov.org,,,yes,,muindex
+PowerMud,mud,telnet,powermud.com,2000,open,,,,yes,,muindex
+Prahy,mud,telnet,prahy.mmh.cz,3333,open,,,,yes,,muindex
+Procedural Realms,mud,telnet,proceduralrealms.com,3000,open,http://www.proceduralrealms.com,,,yes,,lociterm;muindex
+ProgressMUD,mud,telnet,139.162.249.62,5555,open,,,,yes,,muindex
+ProjectMTM,mud,telnet,galaxy.silvren.com,9718,open,,,,yes,,muindex
+Prometheus: the Eternal Wars,mud,telnet,prometheus-enterprises.com,2223,open,https://prometheus-enterprises.com,,,yes,,lociterm;muindex
+Prophecy,mud,telnet,mud.prophecy.lu,4000,open,https://mud.prophecy.lu/,,,yes,,muindex
+Prospect: Elsewhere,mud,telnet,38.148.122.133,4000,open,,,,yes,,muindex
+Prospect: From the Ashes,mud,telnet,prs.muxnexus.com,5555,open,,,,yes,,muindex
+Queer Spark,mud,telnet+tls,queer-spark.org,4202,open,https://queer-spark.org/,,,yes,,lociterm
+Radiant Heart MUSH,mud,telnet,radiantheartmush.com,7777,open,http://www.radiantheartmush.com,,,yes,,lociterm;muindex
+rag.com:2222,mud,telnet,rag.com,2222,open,,,,yes,,muindex
+Rainy Daze - Fantasy MUD,mud,telnet,192.81.133.87,5555,open,,,,yes,,muindex
+RanmaMUCK,mud,telnet,ranmamuck.dyndns.org,1212,open,,,,yes,,lociterm;muindex
+RavenMUD,mud,telnet,ravenmud.com,6060,open,,,,yes,,muindex
+Realm of Magic,mud,telnet,realmofmagic.org,4000,open,https://realmofmagic.org,,,yes,,lociterm;muindex
+Realm of Shadows,mud,telnet,realmofshadows.us,1133,open,http://realmofshadows.us,,,yes,,muindex
+Realm of Utopian Dreams,mud,telnet,rudmud.com,1701,open,,,,yes,,muindex
+Realms of Chaos,mud,telnet,realmsofchaos.com,3456,open,,,,yes,,muindex
+Realms of Corl,mud,telnet,chaos.caile.org,4201,open,,,,yes,,muindex
+Realms of Imagination,mud,telnet,mud.timetoplaythegame.com,3334,open,,,,yes,,muindex
+Realms of Redemption,mud,telnet,rormud.org,3000,open,,,,yes,,muindex
+Realms of Simulacra,mud,telnet,ros.simlives.net,4000,open,https://ros.simlives.net,,,yes,,lociterm;muindex
+RealmsMUCK,mud,telnet,realms.fur.com,7765,open,,,,yes,,muindex
+RealmsMUD,mud,telnet,realmsmud.org,1501,open,,,,yes,,muindex
+Red Planet,mud,telnet,redplanetmu.com,4201,open,https://redplanetmu.com,,,yes,,muindex
+Redemption,mud,telnet,mud.redemptionmud.com,4000,open,,,,yes,,lociterm;muindex
+redemption.us.to:3000,mud,telnet,redemption.us.to,3000,open,,,,yes,,muindex
+Reinos de Leyenda,mud,telnet,rlmud.org,23,open,https://www.reinosdeleyenda.es/,,,yes,,lociterm;muindex
+Rek-Mud,mud,telnet,masq.org,9999,open,,,,yes,,muindex
+Renkana: War of Shadows,mud,telnet,galaxy.silvren.com,6400,open,,,,yes,,muindex
+Resident Evil Reborn,mud,telnet,45.56.82.226,5555,open,,,,yes,,muindex
+Retaliation,mud,telnet,godwars.net,6100,open,,,,yes,,muindex
+Retro MUSH,mud,telnet,galaxy.silvren.com,1984,open,,,,yes,,muindex
+RetroMUD,mud,telnet,retromud.org,3000,open,,,,yes,,lociterm;muindex
+RetroMUX,mud,telnet,darcness.net,4201,open,,,,yes,,lociterm;muindex
+Return of the Shadow,mud,telnet,rotsmud.dyndns.org,3791,open,,,,yes,,muindex
+Revenge of the Jedi,mud,telnet,rotjmud.com,9400,open,,,,yes,,muindex
+Rhizome,mud,telnet,rhizomemud.org,4000,open,https://rhizomemud.org,,,yes,,lociterm;muindex
+Rhostshyl,mud,telnet,rhostshyl.mushpark.com,4096,open,,,,yes,,muindex
+RiftMUD,mud,telnet,riftmud.com,8001,open,,,,yes,,muindex
+Rifts DS,mud,telnet,199.182.232.17,47930,open,http://199.182.232.17:47931,,,yes,,muindex
+Rise of Praxis,mud,telnet,telnet.riseofpraxis.net,6666,open,http://www.riseofpraxis.net,,,yes,,muindex
+Rites of Passage,mud,telnet,play.ropmud.com,4443,open,https://ropmud.com,,,yes,,lociterm;muindex
+RivaMUSH,mud,telnet,riva.silvren.com,7777,open,,,,yes,,muindex
+RoD,mud,telnet,mud.rod.org,3000,open,,,,yes,,lociterm;muindex
+Rogue,mud,telnet,rogue-mud.com,4000,open,,,,yes,,lociterm;muindex
+Rome: The Eternal City,mud,telnet,rome.vineyard.haus,7530,open,https://rome.vineyard.haus,,,yes,,lociterm;muindex
+RoninMUD,mud,telnet,game.roninmud.org,5000,open,,,,yes,,muindex
+Rupert,mud,telnet,rupert.twyst.org,9040,open,,,,yes,,muindex
+Rusted Promises,mud,telnet,rustedpromises.com,9630,open,,,,yes,,muindex
+Sabrous,mud,telnet,mud.wolfwings.us,4000,open,,,,yes,,muindex
+SamsaraMOO,mud,telnet,moo.samsara-moo.com,7999,open,http://samsara-moo.com,,,yes,,muindex
+Sandbox,mud,telnet,www.czaralex.com,8000,open,,,,yes,,muindex
+Satisfy,mud,telnet,play.satisfy.dev,23,open,https://satisfy.dev,,,yes,,muindex
+ScalesMUCK,mud,telnet,scalesmuck.com,8887,open,,,,yes,,muindex
+Sea of Storms,mud,telnet,tsosmud.org,7070,open,,,,yes,,lociterm;muindex
+Seaside,mud,telnet,portent.genesismuds.com,4910,open,,,,yes,,muindex
+Seattle 2064,mud,telnet,mud.seattle2064.net,4000,open,,,,yes,,muindex
+Secret of Life,mud,telnet,secretoflife.pocketmud.com,5555,open,http://secretoflife.pocketmud.com:27744/,,,yes,,muindex
+Seekers in the Darkness,mud,telnet,galaxy.silvren.com,3200,open,,,,yes,,muindex
+Seifenblase,mud,telnet,seifenblase.mud.de,3333,open,,,,yes,,muindex
+Selva Virtual,mud,telnet,selva.grogue.org,8888,open,,,,yes,,muindex
+Seven Degrees of Freedom,mud,telnet,7dof.org.uk,6715,open,,,,yes,,muindex
+Shades,mud,telnet,games.world.co.uk,23,open,,,,yes,,muindex
+Shadow Beach,mud,telnet,game.shadow-beach.com,4000,open,https://shadow-beach.com,,,yes,,muindex
+Shadow Moo,mud,telnet,www.czaralex.com,7777,open,,,,yes,,muindex
+Shadow Wind MUD,mud,telnet,45.56.95.114,5555,open,,,,yes,,muindex
+ShadowLands,mud,telnet,178.79.173.99,3565,open,,,,yes,,muindex
+Shadowmarket,mud,telnet,mud.minservers.com,6001,open,https://mud.minservers.com/tw/,,,yes,,muindex
+ShadowMUD,mud,telnet,shadowmud.com,1030,open,,,,yes,,muindex
+ShadowMUDii Dev,mud,telnet,199.74.141.8,1035,open,,,,yes,,muindex
+Shadowrun: Anarchy MUSH,mud,telnet,galaxy.silvren.com,2816,open,,,,yes,,muindex
+Shadowrun: Denver,mud,telnet,aelfhame.net,1999,open,,,,yes,,muindex
+Shadows of the Underworld,mud,telnet,178.79.173.99,3560,open,,,,yes,,muindex
+Shangrila,mud,telnet,atlantis.mushpark.com,7777,open,,,,yes,,muindex
+SharpMUSH Community,mud,telnet,telnet.sharpmush.com,4201,open,https://mush.sharpmush.com,,,yes,,muindex
+Shattered,mud,telnet,shatteredmu.com,4201,open,,,,yes,,muindex
+Shattered Dreams,mud,telnet,sdmud.com,7000,open,,,,yes,,muindex
+Shattered Kingdoms,mud,telnet,mud.shatteredkingdoms.org,1996,open,,,,yes,,lociterm;muindex
+Shattered World,mud,telnet,shattered.org,23,open,,,,yes,,muindex
+Sheltering Sky: Colorado by Night,mud,telnet,mush.shelteringcolorado.com,2601,open,,,,yes,,muindex
+ShyeMUSH,mud,telnet,shye.org,1701,open,,,,yes,,muindex
+SilberLand,mud,telnet,mud.silberland.at,4711,open,,,,yes,,muindex
+Silent Heaven,mud,telnet,silentheaven.org,4000,open,https://silentheaven.org,,,yes,,lociterm;muindex
+Silmarillia,mud,telnet,mud.silmarillia.com,4000,open,,,,yes,,muindex
+Simauria,mud,telnet,mud.simauria.org,23,open,,,,yes,,muindex
+Sinners and Saints,mud,telnet,24.7.59.19,3653,open,,,,yes,,muindex
+Skull Black,mud,telnet,186.233.181.154,5555,open,http://mud.skull.black:27744/,,,yes,,muindex
+Skylib FluffOS,mud,telnet,199.182.232.17,40222,open,,,,yes,,muindex
+slack.nosuchluck.net:7979,mud,telnet,slack.nosuchluck.net,7979,open,,,,yes,,muindex
+SlothMUD,mud,telnet,slothmud.org,6101,open,,,,yes,,lociterm;muindex
+SluggyMARE,mud,telnet,winds.org,8000,open,,,,yes,,muindex
+SluggyMUX,mud,telnet,sluggy.surly.org,2025,open,,,,yes,,muindex
+SMiLE,mud,telnet,smile.ath.cx,6715,open,,,,yes,,muindex
+SneezyMUD,mud,telnet,sneezy-mud.com,7900,open,https://sneezy-mud.com/,,,yes,,lociterm
+Snowplains,mud,telnet,snowplains.org,3456,open,,,,yes,,muindex
+Sociopolitical Ramifications,mud,telnet,muck.sprmuck.org,23,open,,,,yes,,muindex
+Solar Eclipse,mud,telnet,solareclipse.genesismuds.com,4321,open,,,,yes,,muindex
+Song of Avaria,mud,telnet,songofavaria.com,4000,open,,,,yes,,muindex
+Sonic Universe,mud,telnet,galaxy.silvren.com,1986,open,,,,yes,,muindex
+Soul Ruins,mud,telnet,soulruins.com,5000,open,,,,yes,,muindex
+Sovereign Dawn,mud,telnet,sovdawn.kicks-ass.net,4000,open,,,,yes,,muindex
+Space MUD,mud,telnet,139.144.35.74,7878,open,,,,yes,,muindex
+Spacemud,mud,telnet,199.182.232.17,40259,open,,,,yes,,muindex
+Sphere of Worlds,mud,telnet,sowmud.ru,5555,open,,,,yes,,muindex
+Star Conquest,mud,telnet,squidsoft.net,7777,open,http://squidsoft.net,,,yes,,muindex
+Star Conquest: Classic,mud,telnet,moo.squidsoft.net,7888,open,,,,yes,,muindex
+Star Hero,mud,telnet,45.55.79.194,3000,open,http://45.55.79.194:3001,,,yes,,muindex
+Star Trek: Typhon Accords,mud,telnet,startrekkin.net,1701,open,,,,yes,,muindex
+Star Wars MUSH,mud,telnet,starwarsmush.com,4402,open,,,,yes,,muindex
+Star Wars Republic,mud,telnet,silvren.com,6006,open,,,,yes,,muindex
+Star Wars: A Galaxy United,mud,telnet,galaxy.twelveohone.com,5000,open,,,,yes,,lociterm;muindex
+Star Wars: Age of Alliances,mud,telnet,swaoa-mush.com,5500,open,http://www.swaoa-mush.com/,,,yes,,lociterm;muindex
+Star Wars: Dawn of the Jedi,mud,telnet,galaxy.silvren.com,2451,open,,,,yes,,muindex
+Star Wars: From the Ashes,mud,telnet,galaxy.silvren.com,9999,open,,,,yes,,muindex
+Star Wars: Knights of Darkness,mud,telnet,mud.infinityforgotten.com,5555,open,,,,yes,,muindex
+Star Wars: Mask of Tyranny,mud,telnet,sw-mot.aresmush.com,4201,open,https://sw-mot.aresmush.com,,,yes,,lociterm;muindex
+Star Wars:Rebirth,mud,telnet,game.starwarsrebirth.com,9999,open,,,,yes,,muindex
+Starfire MUD,mud,telnet,telnet.starfiremud.com,4000,open,https://starfiremud.com,,,yes,,muindex
+Starmourn,mud,telnet,starmourn.com,3000,open,,,,yes,,lociterm;muindex
+StarMUD,mud,telnet,home.starmud.com,4000,open,,,,yes,,muindex
+STATIC,mud,telnet+tls,staticmud.net,6666,open,,,,yes,,lociterm
+Steam Arcana,mud,telnet,eden-test.rpgframework.de,4000,open,,,,yes,,lociterm
+Stellar Aeon,mud,telnet,stellaraeon.com,4000,open,,,,yes,,lociterm
+Stick in the Mud,mud,telnet,mud.stick.org,9000,open,,,,yes,,muindex
+Stillwater,mud,telnet,bekindrewind.aresmush.com,4201,open,https://bekindrewind.aresmush.com,,,yes,,muindex
+StockMUD [ROM],mud,telnet,stockmud.com,5000,open,http://www.stockmud.com,,,yes,,muindex
+Stonia,mud,telnet,stonia.ttu.ee,4000,open,,,,yes,,muindex
+StrangeMUD,mud,telnet,strangemud.net,9332,open,,,,yes,,muindex
+StuphMUD,mud,telnet,stuphmud.net,2112,open,,,,yes,,muindex
+Summer Lands MUD,mud,telnet,summerlands.undo.it,4000,open,,,,yes,,muindex
+sundering shadows,mud,telnet,sunderingshadows.com,8080,open,,,,yes,,lociterm;muindex
+Super Robot Taisen MOO,mud,telnet,moo.srtmoo.net,8492,open,,,,yes,,muindex
+Superheroes Mush,mud,telnet,superheroesmush.com,4201,open,https://superheroesmush.com,,,yes,,muindex
+Surfers,mud,telnet,surfers.fysh.org,4242,open,,,,yes,,muindex
+SWORD & HAMMER,mud,telnet,swordhammer.net,4000,open,,,,yes,,lociterm
+Swords of Chaos,bbs,telnet,bbs.soc4ever.com,23,open,,,,yes,,muindex
+Synapse Run,mud,telnet+tls,synapserun.net,4003,open,https://www.synapserun.net,,,yes,,muindex
+Synergy,mud,telnet,synergy.org,2000,open,,,,yes,,muindex
+TaintedEarth,mud,telnet,galaxy.silvren.com,1976,open,,,,yes,,muindex
+Talislanta,mud,telnet,galaxy.silvren.com,2112,open,,,,yes,,muindex
+Tamedhon,mud,telnet,mud.tamedhon.de,4711,open,https://www.tamedhon.de,,,yes,TLS: tamedhon.de 4712,lociterm;muindex
+Tapestries MUCK,mud,telnet,tapestries.fur.com,2069,open,https://www.fur.com/tapestries,,,yes,,muindex
+Tauros: Rebirth,mud,telnet,taurosmud.com,5005,open,,,,yes,,muindex
+tbaMUD,mud,telnet,tbamud.com,9091,open,,,,yes,,lociterm
+tdod.org:23,mud,telnet,tdod.org,23,open,,,,yes,,muindex
+tdod.org:3000,mud,telnet,tdod.org,3000,open,,,,yes,,muindex
+Tempora Heroica,mud,telnet,login.ibiblio.org,2895,open,,,,yes,,muindex
+Tempora Sanguinis,mud,telnet,mud.temporasanguinis.it,4000,open,,,,yes,,muindex
+TempusMUD,mud,telnet,tempusmud.com,2020,open,https://tempusmud.com,,,yes,TLS: mud.tempusmud.com 2023,lociterm;muindex
+TerraFirma,mud,telnet,terrafirma.terra.mud.org,2222,open,,,,yes,,muindex
+TerraMUD X,mud,telnet,tmux.wonko.info,4042,open,,,,yes,,muindex
+TGMUD,mud,telnet,mud.tgchan.org,5555,open,http://MyHost:27744,,,yes,,lociterm;muindex
+Tharsis Gate,mud,telnet,tharsis-gate.org,8765,open,,,,yes,,muindex
+The 'Burbs,mud,telnet,burbs.org,4567,open,,,,yes,,muindex
+The 7th Plane,mud,telnet,69.164.199.238,8888,open,,,,yes,,muindex
+The Abandoned Flame,mud,telnet,godwars.net,7701,open,,,,yes,,muindex
+The Beast Within: Reborn,mud,telnet,godwars.net,5353,open,,,,yes,,muindex
+The Beast Within: Resurrected,mud,telnet,96.126.100.171,5555,open,,,,yes,,muindex
+The Becoming,mud,telnet,bardo.aresmush.com,4201,open,,,,yes,,muindex
+The Bottomless Pit,mud,telnet,haven.enyc.org.uk,7777,open,,,,yes,,muindex
+The Brass Ring,mud,telnet,199.182.232.17,48105,open,http://199.182.232.17:47982,,,yes,,muindex
+The Burning Eye,mud,telnet,mud.burning-eye.net,4000,open,https://burning-eye.net/,,,yes,,muindex
+The Chatting Zone,mud,telnet,thechattingzone.uk,8342,open,,,,yes,,lociterm;muindex
+The Darkening Sun,mud,telnet,darkeningsun.com,5678,open,,,,yes,,muindex
+The Demon Wars,mud,telnet,178.79.173.99,8888,open,,,,yes,,muindex
+The Dragonball (Lost Time),mud,telnet,amn.biyg.org,1901,open,,,,yes,,muindex
+The Edge of Midnight,mud,telnet,edgeofmidnight.org,8010,open,https://edgeofmidnight.org,,,yes,TLS on port 8011,lociterm;muindex
+The Eidolon Treaty,mud,telnet,eidolontreaty.com,4201,open,https://eidolontreaty.com/,,,yes,,muindex
+The Emblem of Ea MUX,mud,telnet,tenebraemush.net,4001,open,,,,yes,,lociterm;muindex
+The Eternal Battles: Chapter 2,mud,telnet,mud.morchronium.com,8000,open,,,,yes,,muindex
+The Eternal City,mud,telnet,game.eternalcitygame.com,6730,open,,,,yes,,muindex
+The Eternal Fantasy,mud,telnet,eternalfantasy.org,3333,open,https://www.eternalfantasy.org/,,,yes,TLS on port 3334,lociterm;muindex
+The Eternal Forest,mud,telnet,eternalforest.net,9000,open,,,,yes,,muindex
+The Final Challenge,mud,telnet,finalchallenge.net,4000,open,,,,yes,,muindex
+The Final Sunset,mud,telnet,178.79.173.99,4890,open,https://www.godwars.net/~caine/tfs/,,,yes,,muindex
+The Forest's Edge,mud,telnet,theforestsedge.com,4000,open,https://www.theforestsedge.com,,,yes,TLS: mud.theforestsedge.com 3999,lociterm;muindex
+The Forsaken Lands,mud,telnet,play.theforsakenlands.com,1848,open,,,,yes,,lociterm;muindex
+The Gathering,mud,telnet,gathering.org.uk,5000,open,,,,yes,,muindex
+The Illusion of Living,mud,telnet,176.9.151.147,7800,open,,,,yes,,muindex
+The Inquisition - Legacy,mud,telnet,ti-legacy.com,5050,open,https://ti-legacy.com/,,,yes,,lociterm;muindex
+The KEEP,mud,telnet,thekeep.net,23,open,,,,yes,,muindex
+The Land,mud,telnet,theland.notroot.com,5000,open,,,,yes,,muindex
+The Lands of Redemption,mud,telnet,landsofredemption.com,1269,open,,,,yes,,muindex
+The Last Outpost,mud,telnet,last-outpost.com,4000,open,https://www.last-outpost.com,,,yes,,muindex
+The Last Sunrise,mud,telnet,thelastsunrise.net,9000,open,,,,yes,,muindex
+The Lion King MUCK,mud,telnet,muck.tlkmuck.org,7675,open,,,,yes,,muindex
+The Majic Realm,mud,telnet,realm.majicrealm.com,28375,open,https://majicrealm.com/,,,yes,,lociterm
+The Masque,mud,telnet,rupert.twyst.org,6666,open,,,,yes,,muindex
+The Mind's Eye,mud,telnet,mudrealms.net,4300,open,,,,yes,,lociterm;muindex
+The Pantheons Of Earth,mud,telnet,galaxy.silvren.com,1993,open,,,,yes,,muindex
+The Purple Dragon MUD,mud,telnet,pdragon.org,5555,open,,,,yes,,lociterm;muindex
+The Realms of Hell,mud,telnet,mud.rohonline.net,3333,open,https://www.rohonline.net,,,yes,,muindex
+The Resort,mud,telnet,resort.org,2323,open,,,,yes,,muindex
+The Rifthome MUD,mud,telnet,mud.tgchan.org,5585,open,,,,yes,,muindex
+The Savage Soul,mud,telnet,173.255.210.234,6666,open,http://savsoul.com/,,,yes,,muindex
+The Sixth Estate,mud,telnet,sixth-estate.aresmush.com,4201,open,,,,yes,,muindex
+The Un-Official Squaresoft MUD,mud,telnet,uossmud.sandwich.net,9000,open,,,,yes,,lociterm;muindex
+The Walking Dead,mud,telnet,195.201.166.132,8000,open,http://195.201.166.132:8001,,,yes,,lociterm;muindex
+The Way of the Force,mud,telnet,wotf.org,23,open,,,,yes,,muindex
+The Wheel of Time MUD,mud,telnet,game.wotmud.org,2224,open,,,,yes,,muindex
+The World of Pain,mud,telnet,worldofpa.in,6969,open,https://www.worldofpa.in,,,yes,,muindex
+The Zone-wpr,mud,telnet,136.144.155.250,8888,open,,,,yes,,muindex
+the-night.com:2007,mud,telnet,the-night.com,2007,open,,,,yes,,muindex
+TheDarkestDeath,mud,telnet,thedarkestdeath.com,4000,open,https://thedarkestdeath.com,,,yes,,muindex
+Throwback BBS,bbs,telnet,bbs.throwbackbbs.com,23,open,https://throwbackbbs.com/,,,yes,,lociterm
+Tides of Darkness,mud,telnet,arcanetides.net,3000,open,,,,yes,,muindex
+TimMUD,mud,telnet,timmud.com,5555,open,https://timmud.com/,,,yes,,muindex
+TinyTIM,mud,telnet,yay.tim.org,5440,open,,,,yes,,muindex
+Tirradyn,mud,telnet,tgmud.net,9010,open,,,,yes,,lociterm;muindex
+TMI-2,mud,telnet,199.182.232.17,46210,open,,,,yes,,muindex
+ToobisMUSH,mud,telnet,toobis.org,4420,open,http://toobis.org,,,yes,,muindex
+Torchship,mud,telnet,torchship.org,7888,open,,,,yes,,muindex
+TorilMUD,mud,telnet,torilmud.com,9999,open,,,,yes,,lociterm;muindex
+TormentaMUD,mud,telnet,play.brmud.com.br,4000,open,,,,yes,,lociterm;muindex
+TouhouMUCK,mud,telnet,muck.kitsunet.net,22069,open,,,,yes,,muindex
+Transformers Universe MUX,mud,telnet,tfu.mu-world.net,1976,open,,,,yes,,muindex
+Travellers MOO,mud,telnet,moo.metro.cx,7777,open,,,,yes,,muindex
+TrekMUD,mud,telnet,trekmud.com,1701,open,,,,yes,,muindex
+TRI: Legends of the Three Continents,mud,telnet,charis.servegame.com,5864,open,,,,yes,,muindex
+TriadCity,mud,telnet,triadcity.smartmonsters.com,9094,open,,,,yes,,muindex
+Troll Attack,mud,telnet,trollattack.com,4000,open,,,,yes,,muindex
+TrueFriends Talker,mud,telnet,truefriends.org.uk,3000,open,,,,yes,,muindex
+Tsinghua Xiyouji,mud,telnet,xyj.thu.cn,6666,open,,,,yes,,muindex
+Tubmud,mud,telnet,tubmud.de,7680,open,,,,yes,,lociterm;muindex
+Turf MUD,mud,telnet,turf.org,4000,open,,,,yes,,muindex
+Twilight of the Gods,mud,telnet,totg.genesismuds.com,6969,open,,,,yes,,muindex
+TwilightZone,mud,telnet,muds.toccobrator.com,9901,open,,,,yes,,muindex
+Twisted MUCK,mud,telnet,charis.servegame.com,4240,open,,,,yes,,muindex
+TypoTown,mud,telnet,typotown.net,6666,open,,,,yes,,muindex
+Ultim8,mud,telnet,107.205.27.41,1984,open,,,,yes,,muindex
+Underspire,mud,telnet,underspire.net,4000,open,,,,yes,,muindex
+Unhindered Desires,mud,telnet,hercules.mthelicon.com,8888,open,,,,yes,,muindex
+United Heroes MUSH,mud,telnet,unitedheroesmush.com,1999,open,http://www.unitedheroesmush.com,,,yes,,muindex
+UNItopia,mud,telnet,unitopia.de,23,open,https://www.UNItopia.de,,,yes,,lociterm;muindex
+Unwritten Legends,mud,telnet,game.unwrittenlegends.net,8888,open,https://unwrittenlegends.net/,,,yes,,lociterm
+Upon Black Wings,mud,telnet,146.168.137.126,6767,open,http://146.168.137.126:6768,,,yes,,muindex
+Usurper Reborn,app,telnet,play.usurper-reborn.net,4000,open,https://usurper-reborn.net/,,,yes,,lociterm
+Valheru MUD,mud,telnet,mud.valheru.com,4242,open,https://valheru.com/,,,yes,,muindex
+Vampire Wars,mud,telnet,new.vampire-wars.com,6666,open,,,,yes,,lociterm;muindex
+Vampire Wars: The Final Sunset,mud,telnet,godwars.net,4888,open,https://www.godwars.net/~caine/vw/,,,yes,,muindex
+Vancia,mud,telnet,vanciamud.fr,4000,open,,,,yes,,muindex
+VargonMUD,mud,telnet,173.160.221.131,23,open,,,,yes,,muindex
+VargonMUD_Dev,mud,telnet,173.160.221.130,4444,open,,,,yes,,muindex
+Vast Horizon,mud,telnet,bunkicenter.net,7979,open,,,,yes,,muindex
+Veilbreach,mud,telnet+tls,fracture.vineyard.haus,4712,open,,,,yes,,lociterm
+Velvet Room MUSH,mud,telnet,omen.genesismuds.com,1100,open,,,,yes,,lociterm
+Veyfeja,mud,telnet,veyfeja.metamud.eu,4040,open,,,,yes,,lociterm
+Virtual Realities,mud,telnet,vr.frostbite.org,3019,open,,,,yes,,lociterm;muindex
+Virtustan MUD,mud,telnet,mud.kharkov.org,3000,open,https://virtustan.net,,,yes,,muindex
+Vistaar,mud,telnet,72.187.166.226,6666,open,http://72.187.166.226:6667,,,yes,,muindex
+Vithasnir,mud,telnet,89.190.140.116,1414,open,http://89.190.140.116:1415,,,yes,,muindex
+Void,mud,telnet,void.greenfinch.com,1234,open,http://void.greenfinch.com/,,,yes,,lociterm;muindex
+Void of Reality,mud,telnet,vormud.genesismuds.com,7777,open,https://www.voidofreality.org/,,,yes,,lociterm;muindex
+Voregotten Realm,mud,telnet,vore.got-game.org,8888,open,,,,yes,,muindex
+WackyMOO,mud,telnet,wackymoo.jellybean.co.uk,7777,open,,,,yes,,muindex
+War of Legend,mud,telnet,godwars.net,4200,open,http://www.godwars.net/~wol,,,yes,,muindex
+Wargale,mud,telnet,wg.rpgn.games,7786,open,https://wg.rpgn.games/,,,yes,,muindex
+Warlock,mud,telnet,warlock.pl,23,open,https://warlock.fandom.com/pl/wiki/Warlock_Wiki,,,yes,TLS on port 2424,lociterm;muindex
+Waterdeep,mud,telnet,waterdeep.org,4200,open,https://www.waterdeep.org,,,yes,,muindex
+Waterpoint,mud,telnet,waterpoint.moo.mud.org,8301,open,,,,yes,,muindex
+WayPosts,mud,telnet,galaxy.silvren.com,2020,open,,,,yes,,muindex
+WeeHours,mud,telnet,weehours.net,2000,open,,,,yes,,muindex
+Weyrmount II,mud,telnet,moo.weyrmount.org,8000,open,,,,yes,,muindex
+Whispers of Times Lost,mud,telnet,176.9.151.147,3100,open,,,,yes,,muindex
+Wicked Things,mud,telnet,216.136.9.8,4919,open,,,,yes,,muindex
+Wikipedia Live Telnet,app,telnet,telnet.wiki.gd,23,open,https://github.com/ballerburg9005/wikipedia-live-telnet,,,no,,lociterm
+Wilde Adventures,mud,telnet,wildeadventures.net,1221,open,,,,yes,,muindex
+Wilds of Pern,mud,telnet,wildsofpern.aresmush.com,2021,open,http://wildsofpern.aresmush.com,,,yes,,lociterm;muindex
+Winter Moon,mud,telnet,wintermoon.servebeer.com,4003,open,,,,yes,,muindex
+Winter's Edge,mud,telnet,winter.mushpark.com,3000,open,,,,yes,,muindex
+Winter's Oasis,mud,telnet,muck.wintersoasis.com,8888,open,,,,yes,,muindex
+With Great Power,mud,telnet,withgreatpower.net,4201,open,https://withgreatpower.net,,,yes,,lociterm;muindex
+Wolfery,mud,telnet,wolfery.com,6455,open,https://wolfery.com,,,yes,,lociterm;muindex
+Wolvesbane Rock (WBR2),mud,telnet,mud.minservers.com,6000,open,https://mud.minservers.com/wbr/,,,yes,,muindex
+World of Darkness - Azmodan.net,mud,telnet,azmodan.net,4000,open,https://azmodan.net,,,yes,,muindex
+World Russian Fantasy,mud,telnet,wrf.crossalt.ru,4000,open,,,,yes,,muindex
+World Tree Mush,mud,telnet,worldtreemush.com,4099,open,https://worldtreemush.com,,,yes,,lociterm;muindex
+Worlds of Carnage,mud,telnet,wocmud.org,4000,open,,,,yes,,lociterm;muindex
+Wormhole MUD,mud,telnet,mud.wormhole.se,4000,open,,,,yes,,muindex
+Wow MUD,mud,telnet,172.105.94.5,5555,open,,,,yes,,muindex
+Wunderland,mud,telnet,wunderland.mud.de,4711,open,,,,yes,,muindex
+Wyrden,mud,telnet,mushpark.com,1972,open,,,,yes,,muindex
+X-Men: Fight for Freedom,mud,telnet,galaxy.silvren.com,5050,open,,,,yes,,muindex
+Xanth Mud,mud,telnet,100.49.67.225,7777,open,http://100.49.67.225:7778,,,yes,,muindex
+Xaos MUD,mud,telnet,xaosmud.org,5000,open,,,,yes,,lociterm;muindex
+Xyllomer,mud,telnet,mud.xyllomer.de,3000,open,,,,yes,,muindex
+YGGDRASIL,mud,telnet,yggdrasilmud.online,5555,open,,,,yes,,lociterm
+YibMOO,mud,telnet,yibmoo.dyndns.org,7777,open,,,,yes,,muindex
+yormush,mud,telnet,yormush.com,9988,open,,,,yes,,lociterm;muindex
+Yuriba MUSH,mud,telnet,yuriba.com,4201,open,http://www.yuriba.com,,,yes,TLS on port 4202,lociterm;muindex
+Zayaville,mud,telnet,2.25.166.124,7878,open,,,,yes,,muindex
+Zebedee,mud,telnet,zebedee-mud.org,7000,open,https://www.zebedee-mud.org,,,yes,TLS on port 8680,lociterm;muindex
+Zee MUD,mud,telnet,mud.zeemud.org,4000,open,,,,yes,,muindex
+zmc-place,mud,telnet,zmc-place.enyc.org.uk,8682,open,,,,yes,,muindex
+ZombieMUD,mud,telnet,zombiemud.org,3000,open,,,,yes,,muindex
+Грани Мира,mud,telnet,ps.kharkov.org,4000,open,,,,yes,,muindex
+강호무림,mud,telnet,toox.co.kr,5800,open,,,,yes,,muindex
+고블린,mud,telnet,ggai.tv,4000,open,,,,yes,,muindex
+꿈의 나라,mud,telnet,toox.co.kr,4000,open,,,,yes,,muindex
+단군의 땅 아사달 시대,mud,telnet,dangunland.iptime.org,5002,open,,,,yes,,muindex
+마계지문,mud,telnet,dolba.net,4000,open,,,,yes,,muindex
+무검,mud,telnet,toox.co.kr,8050,open,,,,yes,,muindex
+무림크래프트,mud,telnet,murimcraft.ddns.net,9999,open,,,,yes,,muindex
+무림크래프트 리부트,mud,telnet,xmud.ddnsfree.com,7700,open,,,,yes,,muindex
+세피로니아,mud,telnet,fish.mywire.org,8303,open,,,,yes,,muindex
+승풍파랑,mud,telnet,sppr.kr,5050,open,,,,yes,,muindex
+안개무한,mud,telnet,toox.co.kr,5000,open,,,,yes,,muindex
+엘리시안_전기,mud,telnet,110.10.160.150,4001,open,,,,yes,,muindex
+이프 온라인,mud,telnet,toox.co.kr,6025,open,,,,yes,,muindex
+절망의 땅,mud,telnet,54.180.225.146,4000,open,,,,yes,,muindex
+제3의 눈 드림서버 (Third Eye Dream),mud,telnet,27.102.207.232,4000,open,,,,yes,,muindex
+제3의 눈 하모니서버 (Third Eye Harmony),mud,telnet,toox.co.kr,6000,open,,,,yes,,muindex
+천상의 전설,mud,telnet,toox.co.kr,6255,open,,,,yes,,muindex
+천외천,mud,telnet,dolba.net,5200,open,,,,yes,,muindex
+퇴마요새,mud,telnet,xmud.ddnsfree.com,6666,open,,,,yes,,lociterm;muindex
+판타지에이지,mud,telnet,toox.co.kr,6123,open,,,,yes,,muindex
+一世风云,mud,telnet,www.mudbar.cn,3333,open,,,,yes,,lociterm;muindex
+三國歪傳,mud,telnet,mud.csie.org,3838,open,,,,yes,,muindex
+东方故事Ⅱ,mud,telnet,199.182.232.17,4320,open,,,,yes,,muindex
+中华英雄,mud,telnet,221.226.96.186,5555,open,,,,yes,,muindex
+中华英雄之传奇延续,mud,telnet,zhyx.xguo.top,8888,open,,,,yes,,muindex
+书剑·春秋站,mud,telnet,47.110.8.228,5555,open,,,,yes,,muindex
+书剑·永恒,mud,telnet,tx.sjever.net,6666,open,,,,yes,,muindex
+书剑世纪,mud,telnet,180.153.120.36,5555,open,,,,yes,,muindex
+五星物語,mud,telnet,fss.twcos.com,5000,open,,,,yes,,lociterm;muindex
+仙侣情缘,mud,telnet,112.124.8.59,6666,open,,,,yes,,muindex
+侠客行,mud,telnet,ln.xkxmud.com,5555,open,,,,yes,,muindex
+再戰江湖,mud,telnet,210.59.236.38,7788,open,,,,yes,,muindex
+北大侠客行,mud,telnet,mud.pkuxkx.net,8080,open,,,,yes,,muindex
+原始物語,mud,telnet,psmud.ddns.net,6789,open,,,,yes,,muindex
+夢幻七域,mud,telnet,210.59.236.38,7000,open,,,,yes,,muindex
+大神小站Ⅲ,mud,telnet,210.59.236.38,3000,open,,,,yes,,muindex
+天龙八部,mud,telnet,tl.maoyu.com,8888,open,,,,yes,,muindex
+妖神之争,mud,telnet,1.13.190.230,8000,open,,,,yes,,muindex
+時空幻境,mud,telnet,210.59.236.38,5500,open,,,,yes,,muindex
+東方故事,mud,telnet,es.clovers.tw,8000,open,,,,yes,,muindex
+東方故事Ⅱ 天朝遊俠錄,mud,telnet,us.muds.net,4000,open,,,,yes,,muindex
+梦回西游,mud,telnet,202.103.21.247,8888,open,,,,yes,,muindex
+武林·潜龙勿用,mud,telnet,wulin.17mud.com,4000,open,,,,yes,,muindex
+江湖风云之夕阳再现：起点,mud,telnet,server.mudbest.com,1212,open,,,,yes,,muindex
+渾沌幻世,mud,telnet,54.238.179.235,5555,open,,,,yes,,muindex
+炎黃群俠傳,mud,telnet,mud.ren,6666,open,https://mud.ren,,,yes,,muindex
+炎龙封印,mud,telnet,115.29.226.27,4000,open,,,,yes,,muindex
+萬王之王,mud,telnet,kk.muds.idv.tw,4000,open,,,,yes,,lociterm;muindex
+聖殿英雄傳說,mud,telnet,sanc.game.tw,4002,open,,,,yes,,lociterm;muindex
+虛幻時空,mud,telnet,it.muds.net,7000,open,,,,yes,,muindex
+西游记,mud,telnet,xyj-cn.imandysoft.net,5555,open,,,,yes,,muindex
+西游记总站,mud,telnet,xiyouji.org,6666,open,,,,yes,,muindex
+重生的世界,mud,telnet,mud.revivalworld.org,4000,open,,,,yes,,muindex
+風之大陸,mud,telnet,windmud.web-games.net,4040,open,,,,yes,,muindex
+風雲再起,mud,telnet,windcloud.twmuds.com,8000,open,,,,yes,,muindex
+风云2018,mud,telnet,www.fengyunmud.top,6000,open,,,,yes,,lociterm;muindex
+风云再现2025,mud,telnet,mud.fy-vi.cn,6666,open,,,,yes,,lociterm;muindex
+风云天下,mud,telnet,fy4.vmud.com,30004,open,,,,yes,,lociterm;muindex

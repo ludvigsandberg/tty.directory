@@ -1,0 +1,362 @@
+# merged
+mu*index mud (中华英雄) → 中华英雄: same name
+mu*index td-muds-net-5500 (時空幻境) → 時空幻境: same name
+mu*index 218-35-169-78-5500 (時空幻境) → 時空幻境: same name
+mu*index rogue (Rogue) → Rogue: same name
+mu*index dragon-s-gate (Dragon's Gate) → Dragon's Gate: same name
+mu*index toemayosae-2 (퇴마요새) → 퇴마요새: same name
+mu*index efferdland-2 (Efferdland) → Efferdland: same name
+mu*index genesis-2 (Genesis) → Genesis: same name
+mu*index the-savage-soul-2 (The Savage Soul) → The Savage Soul: same name
+mu*index ageofheroes (AgeOfHeroes) → Age of Heroes: same name
+mu*index cairnholm (Cairnholm) → Cairnholm MUD: same domain and port
+mu*index 199-182-232-17 (Dead Souls 3.0) → Dead Souls 3.0: same name
+mu*index 199-182-232-17-2 (Dead Souls 3.0) → Dead Souls 3.0: same name
+mu*index abandoned-realms (Abandoned Realms) → Abandoned Realms: same name
+mu*index bruinmud (BruinMUD) → BruinMUD: same name
+mu*index cajun-nights-mush (Cajun Nights MUSH) → Cajun Nights: same name
+mu*index darkemud-5 (DarkeMUD) → DarkeMUD: same name
+mu*index darkemud-6 (DarkeMUD) → DarkeMUD: same name
+mu*index darkemud (DarkeMUD) → DarkeMUD: same name
+mu*index dead-souls (Dead Souls) → Dead Souls: same name
+mu*index ds-hakkard (ds-hakkard) → ds-hakkard: same name
+mu*index elden-realms-3 (Elden Realms) → Elden Realms: same name
+mu*index elden-realms-2 (Elden Realms) → Elden Realms: same name
+mu*index faerun-d20mud-com (LuminariMUD) → LuminariMUD: same name
+mu*index haven (Haven) → Haven: same name
+mu*index imperium-2 (Imperium) → Imperium: same name
+mu*index legends-of-fate (Legends of Fate) → Legends of Fate: same name
+mu*index lost-souls-mud-2 (Lost Souls MUD) → Lost Souls: same name
+mu*index lumen-et-umbra (Lumen et Umbra) → Lumen et Umbra: same name
+mu*index nannymud-3 (NannyMUD) → NannyMUD: same name
+mu*index nightmare-3 (Nightmare 3) → Nightmare 3: same name
+mu*index nightmare-4 (Nightmare 4) → Nightmare 4: same name
+mu*index nightmare-4-2 (Nightmare 4) → Nightmare 4: same name
+mu*index resident-evil-reborn (Resident Evil Reborn) → Resident Evil Reborn: same name
+mu*index resident-evil-reborn-5 (Resident Evil Reborn) → Resident Evil Reborn: same name
+mu*index resident-evil-reborn-6 (Resident Evil Reborn) → Resident Evil Reborn: same name
+mu*index selva-virtual-2 (Selva Virtual) → Selva Virtual: same name
+mu*index shadow-lands (Shadow Lands) → ShadowLands: same name
+mu*index shadows-of-the-underworld-2 (Shadows of the Underworld) → Shadows of the Underworld: same name
+mu*index skylib-fluffos-4 (Skylib FluffOS) → Skylib FluffOS: same name
+mu*index skylib-fluffos-3 (Skylib FluffOS) → Skylib FluffOS: same name
+mu*index skylib-fluffos-2 (Skylib FluffOS) → Skylib FluffOS: same name
+mu*index skylib-fluffos-5 (Skylib FluffOS) → Skylib FluffOS: same name
+mu*index spacemud-2 (Spacemud) → Spacemud: same name
+mu*index tamedhon-2 (Tamedhon) → Tamedhon: same name
+mu*index the-7th-plane (The 7th Plane) → The 7th Plane: same name
+mu*index the-brass-ring (The Brass Ring) → The Brass Ring: same name
+mu*index the-land (The Land) → The Land: same name
+mu*index the-mind-s-eye-2 (The Mind's Eye) → The Mind's Eye: same name
+mu*index the-twilight-zone (The Twilight Zone) → TwilightZone: same name
+mu*index tmi-2-3 (TMI-2) → TMI-2: same name
+mu*index tmi-2 (TMI-2) → TMI-2: same name
+mu*index tmi-2-6 (TMI-2) → TMI-2: same name
+mu*index tmi-2-5 (TMI-2) → TMI-2: same name
+mu*index tmi-2-2 (TMI-2) → TMI-2: same name
+mu*index unitopia-3 (UNItopia) → UNItopia: same name
+mu*index vampire-wars-the-final-sunset-3 (Vampire Wars: The Final Sunset) → Vampire Wars: The Final Sunset: same name
+mu*index waterdeep-2 (Waterdeep) → Waterdeep: same name
+LociTerm telnet://unitopia.de:23 (UNItopia) → UNItopia: same address
+LociTerm telnet://dartmud.com:2525 (dartmud.com) → DartMUD: same address
+LociTerm telnet://mudii.co.uk:23 (mudii.co.uk) → MUD II: same address
+LociTerm telnet://dragonfiremud.com:1999 (Dragonfire MUD) → Dragonfire MUD: same address
+LociTerm telnet://petria.rivendel.org:6600 (Petria) → Petria: same name
+LociTerm telnets://game.petriamud.com:6601 (Petria) → Petria: same name
+LociTerm telnets://ncmud.net:9001 (Northern Crossroads (NCMUD)) → Northern Crossroads (NCMUD): same name
+LociTerm telnets://cryosphere.uk:6766 (Cryosphere) → Cryosphere: same name
+LociTerm telnet://finalfrontier.mud.de:7600 (finalfrontier.mud.de) → FinalFrontier: same address
+LociTerm telnet://dragonswordsmud.com:1234 (Dragon Swords MUD) → Dragon Swords MUD: same address
+LociTerm telnet://tamedhon.de:4711 (Tamedhon) → Tamedhon: same domain and port
+LociTerm telnet://mud.tubmud.de:7680 (mud.tubmud.de) → Tubmud: same domain and port
+LociTerm telnet://materiamagica.com:4000 (Materia Magica) → Materia Magica: same address
+LociTerm telnet://materiamagica.com:23 (Materia Magica) → Materia Magica: same address
+LociTerm telnets://avalon.mud.de:7778 (Avalon) → Avalon: same name
+LociTerm telnet://legendsofthejedi.com:5656 (Legends of the Jedi) → Legends of the Jedi: same address
+LociTerm telnet://100.11.109.197:5555 (Avlis MUD) → Avlis MUD: same address
+LociTerm telnet://sanc.game.tw:4002 (sanctuary) → 聖殿英雄傳說: same address
+LociTerm telnet://mud.accursed-lands.com:8000 (Accursed-Lands) → Accursed-Lands: same address
+LociTerm telnet://mud.fy-vi.cn:6666 (uffffffb7uffffffe7uffffffd4uffffffc6uffffffd4uffffffd9uffffffcfuffffffd62025) → 风云再现2025: same address
+LociTerm telnet://abandonedrealms.com:9000 (Abandoned Realms) → Abandoned Realms: same address
+LociTerm telnets://eternitymud.com:992 (EternityMUD) → EternityMUD: same name
+LociTerm telnet://dragons-domain.org:8888 (Dragons Domain IV) → Dragons Domain IV: same address
+LociTerm telnet://www.mudbar.cn:3333 (һuffffffca��uffffffe7uffffffd4uffffffc6) → 一世风云: same address
+LociTerm telnet://www.fengyunmud.top:6000 (uffffffb7uffffffe7uffffffd4uffffffc62018) → 风云2018: same address
+LociTerm telnet://godwars.net:9000 (God Wars : Rogue Edition) → God Wars : Rogue Edition: same address
+LociTerm telnet://wot.eyemud.com:2222 (EyeMUD) → EyeMUD: same address
+LociTerm telnet://godwars2.org:3000 (God Wars II) → God Wars II: same address
+LociTerm telnet://godwars.net:1111 (Abandoned Destiny) → Abandoned Destiny: same address
+LociTerm telnet://mud.elveszettvilag.hu:6666 (ElveszettVilag) → ElveszettVilag: same address
+LociTerm telnet://avatar.outland.org:3000 (Avatar MUD) → Avatar MUD: same address
+LociTerm telnet://ckmud.com:8500 (CKMud 1.2) → CKMud 1.2: same address
+LociTerm telnet://new-leu.leu.it:6000 (Lumen et Umbra) → Lumen et Umbra: same address
+LociTerm telnet://tdome.nukefire.org:4000 (NukeFire) → NukeFire: same address
+LociTerm telnet://coffeemud.net:23 (CoffeeMud) → CoffeeMud: same address
+LociTerm telnet://awakemud.com:4000 (Awakened Worlds CE) → Awakened Worlds CE: same address
+LociTerm telnet://ansalon.net:8679 (Ansalon MUD) → Ansalon MUD: same address
+LociTerm telnet://rhizomemud.org:4000 (Rhizome) → Rhizome: same address
+LociTerm telnet://esmeria.vineyard.haus:4013 (Esmeria: Rise of the Dragons) → Esmeria: Rise of the Dragons: same address
+LociTerm telnets://tamedhon.de:4712 (Tamedhon) → Tamedhon: same name
+LociTerm telnets://game.dragons-gate.com:992 (Dragon's Gate) → Dragon's Gate: same name
+LociTerm telnet://rome.vineyard.haus:7530 (Rome: The Eternal City) → Rome: The Eternal City: same address
+LociTerm telnet://galaxy.twelveohone.com:5000 (Mygame) → Star Wars: A Galaxy United: same address
+LociTerm telnet://mudrealms.net:4300 (The Mind's Eye) → The Mind's Eye: same address
+LociTerm telnet://astaria.net:5000 (Astaria) → Astaria: same address
+LociTerm telnet://dsmush.com:4000 (Deep Shadows MUSH) → Deep Shadows MUSH: same address
+LociTerm telnet://dreamland.rocks:9000 (DreamLand) → Dreamland: same address
+LociTerm telnet://pdragon.org:5555 (pdragon.org) → The Purple Dragon MUD: same address
+LociTerm telnet://kallistimud.com:4000 (KallistiMUD) → KallistiMUD: same address
+LociTerm telnet://silentheaven.org:4000 (Silent Heaven) → Silent Heaven: same address
+LociTerm telnets://mud.tamedhon.de:4712 (Tamedhon) → Tamedhon: same domain and port
+LociTerm telnet://aelandris.org:4000 (Aelandris) → Aelandris: same address
+LociTerm telnet://play.brmud.com.br:4000 (TormentaMUD) → TormentaMUD: same address
+LociTerm telnet://godwars.net:9999 (God Wars Legends) → God Wars Legends: same address
+LociTerm telnet://gra.cygnusreborn.pl:1111 (Cygnus Reborn) → Cygnus Reborn: same address
+LociTerm telnets://bl.mud.at:5679 (Beutelland) → Beutelland: same name
+LociTerm telnet://4dimensions.org:6000 (4Dimensions) → 4Dimensions: same address
+LociTerm telnet://mystavaria.com:4000 (Mystavaria) → Mystavaria: same name
+LociTerm telnet://astariamud.com:5000 (Astaria) → Astaria: same name
+LociTerm telnet://client.addemud.net:5000 (Dei Delle Ere) → Dei Delle Ere: same address
+LociTerm telnet://slothmud.org:6101 (SlothMUD) → SlothMUD: same address
+LociTerm telnets://edgeofmidnight.org:8011 (edgeofmidnight.org) → The Edge of Midnight: hostname matches name
+LociTerm telnet://rogue-mud.com:6666 (rogue-mud.com) → Rogue: same address
+LociTerm telnet://kaos.darkwiz.net:4000 (ETERNAL KAOS) → ETERNAL KAOS: same address
+LociTerm telnet://aarchonmud.com:7000 (Aarchon MUD) → Aarchon MUD: same address
+LociTerm telnet://luminarimud.com:4100 (LuminariMUD) → LuminariMUD: same address
+LociTerm telnet://jedimud.com:4000 (JediMUD) → JediMUD: same address
+LociTerm telnet://exile.lurker.net:4000 (Exile) → Exile: same address
+LociTerm telnet://starwars.d20mud.com:5500 (d20MUD: Star Wars) → d20MUD: Star Wars: same address
+LociTerm telnets://playdecay.com:2020 (Moral Decay) → Moral Decay: same name
+LociTerm telnet://mud.clessidra.it:4000 (Clessidra) → Clessidra: same address
+LociTerm telnet://discworld.atuin.net:4242 (Discworld) → Discworld: same name
+LociTerm telnet://fy4.vmud.com:30004 (uffffffb7uffffffe7uffffffd4uffffffc6uffffffccuffffffecuffffffcfuffffffc2) → 风云天下: same address
+LociTerm telnet://aetolia.com:2003 (Aetolia, the Midnight Age) → Aetolia, the Midnight Age: same name
+LociTerm telnet://mud.primaldarkness.com:5000 (Primal Darkness-II) → Primal Darkness-II: same address
+LociTerm telnet://mud.merentha.com:10000 (Merentha) → Merentha: same domain and port
+LociTerm telnet://lost.wishes.net:5555 (Lost Wishes) → Lost Wishes: same address
+LociTerm telnet://ansalon.net:8662 (Ansalon MUD) → Ansalon MUD: same name
+LociTerm telnet://discworld.starturtle.net:4242 (Discworld) → Discworld: same address
+LociTerm telnet://xaosmud.org:5000 (Xaos MUD) → Xaos MUD: same address
+LociTerm telnet://edgeofmidnight.org:8010 (edgeofmidnight.org) → The Edge of Midnight: same address
+LociTerm telnet://rlmud.org:5001 (Reinos de Leyenda) → Reinos de Leyenda: same address
+LociTerm telnet://empiremud.net:4000 (EmpireMUD) → EmpireMUD: same address
+LociTerm telnets://mud.swmud.org:7777 (SWmud) → SWmud: same name
+LociTerm telnet://fr.hyssing.net:4001 (Final Realms) → Final Realms: same address
+LociTerm telnet://thresholdrpg.com:3333 (Threshold) → Threshold: same address
+LociTerm telnet://discworld.starturtle.net:23 (Discworld) → Discworld: same address
+LociTerm telnet://darkwiz.org:6969 (Dark Wizardry) → Dark Wizardry: same address
+LociTerm telnet://icesus.org:4000 (Icesus) → Icesus: same address
+LociTerm telnet://aragond.net:9000 (Aragond: the Chronicles) → Aragond: the Chronicles: same name
+LociTerm telnet://erionmud.com:1234 (Erion MUD) → Erion MUD: same address
+LociTerm telnet://krynn.d20mud.com:4300 (Chronicles of Krynn) → Chronicles of Krynn: same address
+LociTerm telnet://sunderingshadows.com:8080 (sundering shadows) → sundering shadows: same address
+LociTerm telnet://realmsofdespair.com:4000 (Realms of Despair) → Realms of Despair: same address
+LociTerm telnets://mud.embergloam.com:4443 (Embergloam) → Embergloam: same name
+LociTerm telnet://aardmud.org:4000 (aardmud.org) → Aardwolf MUD: same address
+LociTerm telnet://xmud.ddnsfree.com:6666 (uffffffc5𸶿uffffffe4uffffffbbufffffff5) → 퇴마요새: same address
+LociTerm telnet://game.towersmux.net:4201 (game.towersmux.net) → LondonMUX: same address
+LociTerm telnet://aardwolf.org:4000 (aardwolf.org) → Aardwolf MUD: hostname matches name
+LociTerm telnet://medievia.com:4000 (Medievia) → Medievia: same address
+LociTerm telnet://darcness.net:4201 (darcness.net) → RetroMUX: same address
+LociTerm telnet://mud.rod.org:3000 (RoD) → RoD: same address
+LociTerm telnet://realmofmagic.org:4000 (Realm of Magic) → Realm of Magic: same address
+LociTerm telnet://aardwolf.org:23 (aardwolf.org) → Aardwolf MUD: hostname matches name
+LociTerm telnet://isharmud.com:23 (isharmud.com) → IsharMUD: same address
+LociTerm telnet://195.201.166.132:8000 (The Walking Dead) → The Walking Dead: same address
+LociTerm telnet://sanitysedge.com:2020 (lpc-rs) → lpc-rs: same address
+LociTerm telnets://iberia.jdai.pt:5899 (Iberia) → Iberia: same name
+LociTerm telnet://aardmud.org:23 (aardmud.org) → Aardwolf MUD: same address
+LociTerm telnets://eternalfantasy.org:3334 (The Eternal Fantasy) → The Eternal Fantasy: same name
+LociTerm telnets://dunemud.net:6788 (Dune) → Dune: same name
+LociTerm telnet://tenebraemush.net:4001 (tenebraemush.net) → The Emblem of Ea MUX: same address
+LociTerm telnet://telehack.com:23 (telehack.com) → Telehack: same address
+LociTerm telnet://worldtreemush.com:4099 (World Tree Mush) → World Tree Mush: same address
+LociTerm telnet://lusternia.com:5000 (Lusternia, Age of Ascension) → Lusternia, Age of Ascension: same address
+LociTerm telnets://mush.pokemorph.com:2223 (PokemorphMUSH) → PokemorphMUSH: same name
+LociTerm telnet://dum.acc.umu.se:2001 (dum.acc.umu.se) → DUMII: same address
+LociTerm telnets://jointhesaga.com:1791 (Cypress Knee MUSH) → Cypress Knee MUSH: same name
+LociTerm telnets://paxrepublica.net:9998 (Pax Republica: A Star Wars MUSH) → Pax Republica: A Star Wars MUSH: same name
+LociTerm telnets://yuriba.com:4202 (Yuriba MUSH) → Yuriba MUSH: same name
+LociTerm telnets://midgardmud.de:4712 (Midgard) → Midgard: same name
+LociTerm telnet://radiantheartmush.com:7777 (Radiant Heart MUSH) → Radiant Heart MUSH: same address
+LociTerm telnet://harshlands.net:5555 (Harshlands) → Harshlands: same domain and port
+LociTerm telnet://yormush.com:9988 (yormush) → yormush: same address
+LociTerm telnet://starmourn.com:3000 (Starmourn) → Starmourn: same address
+LociTerm telnets://ats.trekmush.org:1700 (Among The Stars TrekMUSH) → Among The Stars TrekMUSH: same name
+LociTerm telnet://muffinmush.club:2469 (NaughtyMuffin MUSH) → NaughtyMuffin MUSH: same address
+LociTerm telnet://www.swaoa-mush.com:5500 (Star Wars: Age of Alliances) → Star Wars: Age of Alliances: same domain and port
+LociTerm telnet://achaea.com:23 (achaea.com) → Achaea, Dreams of Divine Lands: same address
+LociTerm telnet://dreamchasers.space:4767 (Dream Chasers) → Dream Chasers: same address
+LociTerm telnet://heroesassemble.mushhaven.com:3000 (Heroes Assemble) → Heroes Assemble: same address
+LociTerm telnet://proceduralrealms.com:3000 (Procedural Realms) → Procedural Realms: same address
+LociTerm telnets://ats.trekmush.org:1700 (Among The Stars TrekMUSH) → Among The Stars TrekMUSH: same address
+LociTerm telnet://mud.legendmud.org:9999 (LegendMUD) → LegendMUD: same address
+LociTerm telnet://mud.duris.sbs:7777 (DurisMUD) → DurisMUD: same address
+LociTerm telnet://teenymush.dynu.net:4096 (Ascii) → Ascii: same address
+LociTerm telnets://mg.morgengrauen.info:4712 (MorgenGrauen) → MorgenGrauen: same name
+LociTerm telnet://cthulhumud.com:8889 (cthulhumud.com) → CthulhuMUD: same address
+LociTerm telnet://vor.voidofreality.org:7777 (Void of Reality) → Void of Reality: same name
+LociTerm telnet://tirradyn.com:9010 (tirradyn.com) → Tirradyn: same address
+LociTerm telnets://mud.shatteredkingdoms.org:1996 (mud.shatteredkingdoms.org) → Shattered Kingdoms: same address
+LociTerm telnet://ranmamuck.dyndns.org:1212 (ranmamuck.dyndns.org) → RanmaMUCK: same address
+LociTerm telnet://towers.t2tmud.org:9999 (towers.t2tmud.org) → The Two Towers: same domain and port
+LociTerm telnet://tgmud.net:9010 (tgmud.net) → TGMUD: hostname matches name
+LociTerm telnet://cleftofdimensions.net:4354 (Cleft of Dimensions) → Cleft of Dimensions: same address
+LociTerm telnet://3scapes.org:3200 (3Scapes) → 3Scapes: same address
+LociTerm telnet://mud.shatteredkingdoms.org:2026 (mud.shatteredkingdoms.org) → Shattered Kingdoms: hostname matches name
+LociTerm telnet://ros.simlives.net:4000 (Realms of Simulacra) → Realms of Simulacra: same address
+LociTerm telnet://dbzfe.com:4000 (Dragonball Z: Fighter's Edition) → Dragonball Z: Fighter's Edition: same address
+LociTerm telnet://play.ropmud.com:4443 (Rites of Passage) → Rites of Passage: same address
+LociTerm telnet://thechattingzone.uk:8342 (thechattingzone.uk) → The Chatting Zone: same address
+LociTerm telnets://mud.theforestsedge.com:3999 (The Forest's Edge) → The Forest's Edge: same name
+LociTerm telnet://mud.theforestsedge.com:4000 (The Forest's Edge) → The Forest's Edge: same domain and port
+LociTerm telnet://play.cosrintwo.com:31000 (play.cosrintwo.com) → Cosrin: same address
+LociTerm telnet://pokemonfusion.servegame.org:4321 (pokemonfusion.servegame.org) → Pokemon Fusion: same address
+LociTerm telnets://mud.tempusmud.com:2023 (TempusMUD) → TempusMUD: same name
+LociTerm telnets://tempusmud.com:2023 (TempusMUD) → TempusMUD: same domain and port
+LociTerm telnet://fss.twcos.com:5000 (fss.twcos.com) → 五星物語: same address
+LociTerm telnet://valhalla.com:4242 (valhalla.com) → Valhalla: same address
+LociTerm telnet://excelsior.troll20.com:4201 (Excelsior!) → Excelsior!: same address
+LociTerm telnet://playmajormud.com:23 (playmajormud.com) → MajorMUD: same address
+LociTerm telnet://sw-mot.aresmush.com:4201 (Star Wars: Mask of Tyranny) → Star Wars: Mask of Tyranny: same address
+LociTerm telnet://mud.barsawia.pl:23 (mud.barsawia.pl) → Barsawia: same address
+LociTerm telnet://mirrorsmud.net:2222 (mirrorsmud.net) → Mirrors of the Wheel: same address
+LociTerm telnet://withgreatpower.net:4201 (With Great Power) → With Great Power: same address
+LociTerm telnet://flexiblesurvival.com:2222 (flexiblesurvival.com) → Flexible Survival: same address
+LociTerm telnets://zebedee-mud.org:8680 (Zebedee) → Zebedee: same name
+LociTerm telnet://dynamix.fansi.org:4200 (dynamix.fansi.org) → DynamixMUSH: same address
+LociTerm telnet://play.federation2.com:30003 (Federation 2 Community Edition) → Federation 2 Community Edition: same address
+LociTerm telnet://lostsouls.org:23 (lostsouls.org) → Lost Souls: same address
+LociTerm telnet://mud.genesismud.org:3011 (Genesis) → Genesis: same address
+LociTerm telnet://play.theforsakenlands.com:1848 (play.theforsakenlands.com) → The Forsaken Lands: same address
+LociTerm telnet://phoenixmud.net:4000 (PhoenixMud) → PhoenixMud: same address
+LociTerm telnets://warlock.pl:2424 (Warlock) → Warlock: same name
+LociTerm telnet://fierymud.org:4000 (FieryMUD) → FieryMUD: same address
+LociTerm telnet://torilmud.org:9999 (torilmud.org) → TorilMUD: same address
+LociTerm telnet://mtrek.com:1701 (mtrek.com) → MTrek: same address
+LociTerm telnet://vr.frostbite.org:3019 (vr.frostbite.org) → Virtual Realities: same address
+LociTerm telnets://cave.tinymuck.com:2284 (CaveMUCK) → CaveMUCK: same name
+LociTerm telnet://www.dark-legacy.com:9898 (www.dark-legacy.com) → Dark Legacy MUD: same domain and port
+LociTerm telnet://kk.muds.idv.tw:4000 (kk.muds.idv.tw) → 萬王之王: same address
+LociTerm telnet://new.vampire-wars.com:6666 (new.vampire-wars.com) → Vampire Wars: same address
+LociTerm telnet://newmoonmud.org:7680 (newmoonmud.org) → New Moon: same address
+LociTerm telnet://tsosmud.org:7070 (Sea of Storms) → Sea of Storms: same address
+LociTerm telnet://delphi.aresmush.com:4201 (delphi.aresmush.com) → Keys: same domain and port
+LociTerm telnet://lament.ghostglass.net:8600 (lament.ghostglass.net) → Lament: same address
+LociTerm telnet://mud.redemptionmud.com:4000 (mud.redemptionmud.com) → Redemption: same address
+LociTerm telnet://retromud.org:3000 (retromud.org) → RetroMUD: same address
+LociTerm telnet://live.darkemud.com:5559 (live.darkemud.com) → DarkeMUD: same address
+LociTerm telnet://alteraeon.com:23 (Alter Aeon) → Alter Aeon: same address
+LociTerm telnet://ateraan.com:4002 (ateraan.com) → New Worlds Ateraan: same domain and port
+LociTerm telnet://icewindmud.org:2021 (icewindmud.org) → IcewindMUD: same address
+LociTerm telnet://void.greenfinch.com:1234 (void.greenfinch.com) → Void: same address
+LociTerm telnet://darkmists.com:2222 (Dark Mists) → Dark Mists: same name
+LociTerm telnet://wildsofpern.aresmush.com:2021 (wildsofpern.aresmush.com) → Wilds of Pern: same address
+LociTerm telnet://pern.gaslightswitch.com:4201 (pern.gaslightswitch.com) → On Dragon Wings: same address
+LociTerm telnet://dark-legacy.com:9898 (dark-legacy.com) → Dark Legacy MUD: same address
+LociTerm telnet://darkwind.ai:4242 (Darkwind) → Darkwind: same address
+LociTerm telnet://havenmud.net:2000 (Haven of the Embraced) → Haven of the Embraced: same address
+LociTerm telnet://mud.durismud.com:7777 (mud.durismud.com) → Duris: Land of BloodLust: same address
+LociTerm telnet://ti-legacy.com:5050 (ti-legacy.com) → The Inquisition - Legacy: same address
+LociTerm telnet://uossmud.sandwich.net:9000 (uossmud.sandwich.net) → The Un-Official Squaresoft MUD: same address
+LociTerm telnet://wocmud.org:4000 (wocmud.org) → Worlds of Carnage: same address
+LociTerm telnet://atp.pedia.szote.u-szeged.hu:3000 (atp.pedia.szote.u-szeged.hu) → After the Plague: same address
+LociTerm telnet://gt.gamingmuseum.com:23 (gt.gamingmuseum.com) → Galactic Trader: same address
+LociTerm telnet://igormud.org:1701 (igormud.org) → IgorMUD: same address
+LociTerm telnet://imperial.modeemi.fi:6969 (imperial.modeemi.fi) → Imperial: same address
+LociTerm telnet://furrymuck.net:8888 (furrymuck.net) → FurryMUCK: hostname matches name
+LociTerm telnet://islesmud.org:3232 (islesmud.org) → Echoes of the Isles: same address
+LociTerm telnet://mud.lysator.liu.se:2000 (mud.lysator.liu.se) → NannyMUD: same address
+LociTerm telnet://furrymuck.com:8888 (furrymuck.com) → FurryMUCK: same address
+LociTerm telnet://dhmud.org:8989 (DragonHeart) → DragonHeart: same address
+LociTerm telnet://game.addictmud.org:4000 (game.addictmud.org) → AddictMUD: same domain and port
+LociTerm telnets://aldebaran-mud.de:2000 (Aldebaran) → Aldebaran: same address
+LociTerm telnet://wolfery.com:6455 (Wolfery) → Wolfery: same address
+LociTerm telnet://3k.org:3000 (3k.org) → 3Kingdoms: same address
+LociTerm telnet://prometheus-enterprises.com:2223 (Prometheus: Eternal Wars) → Prometheus: the Eternal Wars: same address
+LociTerm telnet://dbinfinity.bounceme.net:4000 (dbinfinity.bounceme.net) → DragonBall Infinity: same address
+LociTerm telnets://toastsoft.net:1443 (Miriani) → Miriani: same name
+LociTerm telnet://clok.contrarium.net:4000 (clok.contrarium.net) → CLOK: same address
+LociTerm telnet://nilgiri.net:8888 (Nilgiri the Forgotten World) → Nilgiri: same address
+
+# skipped
+Aardwolf MUD: listed already at aardmud.org:23
+Federation 2 Community Edition: listed already at play.federation2.com:30003
+Medievia: listed already at medievia.com:4000
+Telehack: listed already at telehack.com:23
+Threshold: listed already at thresholdrpg.com:3333
+Realms of Despair: listed already at realmsofdespair.com:4000
+3Kingdoms: listed already at 3k.org:3000
+Awakened Worlds CE: listed already as AwakeMUD
+Icesus: listed already as Icesus
+Legends of the Jedi: listed already at legendsofthejedi.com:5656
+Alter Aeon: listed already at alteraeon.com:3000
+Aetolia, the Midnight Age: listed already at aetolia.com:23
+Erion MUD: listed already at erionmud.com:1234
+Materia Magica: listed already at materiamagica.com:23
+Genesis: listed already as Genesis
+Avatar MUD: listed already at avatar.outland.org:3000
+LambdaMOO: listed already at lambda.moo.mud.org:8888
+MUME - Multi-Users in Middle-earth: listed already at mume.org:4242
+Sindome: listed already at moo.sindome.org:5555
+Dark Wizardry: listed already at darkwiz.org:6969
+Dune: listed already at dunemud.net:6789
+Merentha: listed already as Merentha
+NannyMUD: listed already at mud.lysator.liu.se:2000
+Tsunami: listed already at tsunami.thebigwave.net:23
+M*U*S*H: listed already at mush.pennmush.org:4201
+SWmud: listed already at swmud.org:6666
+Viking MUD: listed already as VikingMUD
+KallistiMUD: listed already at kallistimud.com:4000
+Nanvaent: listed already at nanvaent.org:23
+SpinDizzy: listed already at muck.spindizzy.org:7072
+ClamberMUD: listed already at clambermud.com:4444
+FurryMUCK: listed already as FurryMUCK
+Primal Darkness-II: listed already at primaldarkness.com:5000
+CyberASSAULT: listed already at cyberassault.org:11111
+StickMUD: listed already at stickmud.com:7680
+Discworld: listed already at discworld.starturtle.net:4242
+4Dimensions: listed already at 4dimensions.org:6000
+Abandoned Realms: listed already at abandonedrealms.com:9000
+Achaea, Dreams of Divine Lands: listed already at achaea.com:23
+Ancient Anguish: listed already at ancient.anguish.org:2222
+ArcticMUD: listed already at mud.arctic.org:2700
+Carrion Fields: listed already at carrionfields.net:4449
+CLOK: listed already at clok.contrarium.net:4000
+Dark Castle: listed already (same name)
+Duris: Land of BloodLust: listed already at mud.durismud.com:7777
+Elendor: listed already as Elendor MUSH
+Imperian: listed already (same name)
+imperian.com:23: listed already at imperian.com:23
+Lost Souls: listed already at lostsouls.org:23
+lusternia.com:23: listed already at lusternia.com:23
+MOOsaico: listed already (same name)
+MTrek: listed already at mtrek.com:1701
+The Two Towers: listed already as The Two Towers
+Valhalla: listed already at valhalla.com:4242
+20forbeers.com: listed already (name 20forbeers)
+20forbeers.com: listed already at 20forbeers.com:1337
+mapscii.me: listed already at mapscii.me:23
+VikingMUD: listed already at connect.vikingmud.org:2001
+Unnamed_CM_7486b96a (24.138.50.103:5555): an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen
+Your Muds Name46342414 (90.129.194.245:5555): an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen
+Your Muds Name469959404 (90.129.217.114:5555): an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen
+A.HEGY (81.182.85.64:6666): A.HEGY: 16 changing home IP addresses, 67% reachable; no stable address
+Act of War (www.actofwar.com:4000): Act of War: its website gives aow.lol port 6000; this older address is a duplicate
+Unnamed_CM_5d8073 (47.55.83.85:5555): an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen
+Unnamed_CM_86c14b87 (99.88.247.49:5555): an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen
+Unnamed_CM_adbc2e13 (67.58.248.137:5555): an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen
+Your Muds Name986549031 (129.21.66.6:5555): an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen
+sdf.org (sdf.org:23): listed already over SSH (SDF Public Access UNIX System)
+nethack.alt.org (nethack.alt.org:23): listed already over SSH (NetHack at nethack.alt.org)
+ff.mud.de (ff.mud.de:5555): no welcome screen, no MSSP, no website title: name unconfirmed
+new-leu.leu.it (new-leu.leu.it:7000): connection refused; Lumen et Umbra is listed from mu*index on port 6000
+borobudur.fly.dev (borobudur.fly.dev:4000): welcome screen shows no clear game name; shared fly.dev domain
+dragon.vk3heg.net (dragon.vk3heg.net:6800): Amiga telnetd waiting for a free unit; name unconfirmed
+shangrila.mushpark.com (shangrila.mushpark.com:8888): no welcome screen; Shangrila is listed from mu*index at other addresses
+bbs.erb.pw (bbs.erb.pw:23): Mystic BBS; the board's name isn't shown on the welcome screen or website
+dragons-exodus.net (dragons-exodus.net:1234): Dragon's Exodus is listed from mu*index at dragons-exodus.com:1234
+vintagecomputing.com (vintagecomputing.com:1984): a Macintosh desktop over telnet; no name for the service on the screen or site
+vitalialegado.com (vitalialegado.com:8241): ASCII-art welcome only, no website title: name unconfirmed
+
+# hostname-only, needs research

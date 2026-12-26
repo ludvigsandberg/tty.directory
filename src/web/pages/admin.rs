@@ -182,6 +182,18 @@ pub fn admin_page(site: Site<'_>, d: &AdminData, now: i64) -> Response {
     )
 }
 
+/// An import source as shown: "lociterm;muindex" → "LociTerm, mu*index".
+fn source_label(s: &str) -> String {
+    s.split(';')
+        .map(|p| match p {
+            "muindex" => "mu*index",
+            "lociterm" => "LociTerm",
+            other => other,
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// A change-log value as shown: "-" for none, long text cut.
 fn shown_value(v: &Option<String>) -> String {
     match v.as_deref() {
@@ -191,17 +203,34 @@ fn shown_value(v: &Option<String>) -> String {
     }
 }
 
+/// What the admin app page shows besides the app itself (loaded by the caller).
+#[derive(Default)]
+pub struct AppDetails<'a> {
+    pub owner: Option<&'a str>,
+    pub submitter: Option<&'a str>,
+    /// The Start here note, as shown in its field.
+    pub note: Option<&'a str>,
+    /// The listing change log (0.3.0).
+    pub changes: &'a [Change],
+    /// Where an imported listing came from (0.3.2).
+    pub source: Option<&'a str>,
+}
+
 /// One app's admin page: state, owner, Start here, hide/unhide, the change log (0.3.0),
 /// delete.
 pub fn app_page(
     site: Site<'_>,
     app: &App,
-    owner: Option<&str>,
-    submitter: Option<&str>,
-    note: Option<&str>,
-    changes: &[Change],
+    details: AppDetails<'_>,
     error: Option<&str>,
 ) -> Response {
+    let AppDetails {
+        owner,
+        submitter,
+        note,
+        changes,
+        source,
+    } = details;
     let now = crate::domain::now();
     let csrf = site.viewer.map(csrf_field).unwrap_or_default();
     let base = format!("/admin/a/{}", app.slug);
@@ -227,6 +256,10 @@ pub fn app_page(
                 }
                 dt { "Endpoint" } dd { code { (app.protocol) " " (app.host) ":" (app.port) } }
                 dt { "Submitted by" } dd { @match submitter { Some(s) => { "@" (s) }, None => { "-" } } }
+                // 0.3.2: where an imported listing came from.
+                @if let Some(s) = source {
+                    dt { "Imported from" } dd { (source_label(s)) }
+                }
                 dt { "Owner" } dd {
                     @match owner { Some(o) => { "@" (o) @if let Some(m) = &app.owner_method { " (" (m) ")" } }, None => { "-" } }
                 }

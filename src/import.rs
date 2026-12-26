@@ -18,8 +18,9 @@ use crate::domain::{Protocol, State, now};
 use crate::net_guard::{Guard, Resolve};
 use crate::sanitize::for_terminal;
 
-/// The CSV header (§17). `terminal_notes` (M9.5) is optional: files with only the first
-/// ten columns are still accepted.
+/// The CSV header (§17). `terminal_notes` (M9.5) and `source` (0.3.2: where the row came
+/// from, e.g. `muindex`, shown to admins) are optional: files with the first ten or eleven
+/// columns are still accepted.
 pub const COLUMNS: &[&str] = &[
     "name",
     "kind",
@@ -32,10 +33,22 @@ pub const COLUMNS: &[&str] = &[
     "tags",
     "multi_user",
     "terminal_notes",
+    "source",
 ];
 
 /// The columns every file must have, in this order.
 const REQUIRED: usize = 10;
+
+/// A `source` value: lowercase source names separated by `;` ("lociterm;muindex").
+fn valid_source(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.split(';').all(|p| {
+            !p.is_empty()
+                && p.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
+}
 
 #[derive(Debug, Deserialize)]
 struct Row {
@@ -51,6 +64,8 @@ struct Row {
     multi_user: String,
     #[serde(default)]
     terminal_notes: String,
+    #[serde(default)]
+    source: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +166,8 @@ pub struct ParsedRow {
     pub raw_endpoint: String,
     /// The validated app, or the reasons it's invalid.
     pub app: std::result::Result<crate::domain::validate::ValidApp, String>,
+    /// The `source` column, if given (validated).
+    pub source: Option<String>,
 }
 
 /// Reads and validates every row. Fails only on an unreadable file or a wrong header.
@@ -165,9 +182,9 @@ pub fn parse(input: impl Read) -> Result<Vec<ParsedRow>> {
         .iter()
         .map(|h| h.to_ascii_lowercase())
         .collect();
-    if headers != COLUMNS && headers != COLUMNS[..REQUIRED] {
+    if !(REQUIRED..=COLUMNS.len()).any(|n| headers == COLUMNS[..n]) {
         bail!(
-            "CSV header must be exactly: {}\n(terminal_notes may be left out; got: {})",
+            "CSV header must be exactly: {}\n(source, then terminal_notes, may be left out; got: {})",
             COLUMNS.join(","),
             headers.join(",")
         );
@@ -185,10 +202,22 @@ pub fn parse(input: impl Read) -> Result<Vec<ParsedRow>> {
                     name: "?".into(),
                     raw_endpoint: String::new(),
                     app: Err(format!("unreadable row: {e}")),
+                    source: None,
                 });
                 continue;
             }
         };
+        let source = (!row.source.is_empty()).then(|| row.source.clone());
+        if source.as_deref().is_some_and(|s| !valid_source(s)) {
+            out.push(ParsedRow {
+                line,
+                name: row.name.clone(),
+                raw_endpoint: format!("{}:{}", row.host, row.port),
+                app: Err("source: lowercase names separated by ';', at most 64 characters".into()),
+                source: None,
+            });
+            continue;
+        }
         let input = AppInput {
             name: row.name.clone(),
             kind: row.kind,
@@ -213,6 +242,7 @@ pub fn parse(input: impl Read) -> Result<Vec<ParsedRow>> {
                     .collect::<Vec<_>>()
                     .join("; ")
             }),
+            source,
         });
     }
     Ok(out)
@@ -310,6 +340,18 @@ pub async fn run<R: Resolve>(
             None => apps::insert_verifying(&mut tx, &app, true, None, now())
                 .await
                 .map(|(_, slug)| (true, slug)),
+        };
+        // 0.3.2: where the row came from (a re-verified row keeps an earlier source).
+        let written = match (written, &p.source) {
+            (Ok((true, slug)), Some(source)) => sqlx::query(
+                "UPDATE apps SET import_source = COALESCE(import_source, ?) WHERE slug = ?",
+            )
+            .bind(source)
+            .bind(&slug)
+            .execute(&mut *tx)
+            .await
+            .map(|_| (true, slug)),
+            (w, _) => w,
         };
         match written {
             Ok((true, slug)) => {

@@ -496,3 +496,87 @@ async fn terminal_notes_column_is_optional_and_imported() {
         .unwrap();
     assert_eq!(r.count(Outcome::Created), 1, "{}", r.render());
 }
+
+#[tokio::test]
+async fn source_column_is_optional_validated_and_stored() {
+    let (_dir, path) = fresh_db().await;
+    let pool = db::open(&path, OpenMode::Existing).await.unwrap();
+    let file = format!(
+        "{HEADER},terminal_notes,source
+Aardwolf,mud,telnet,aardmud.org,23,open,,,,yes,TLS on port 4443,muindex
+Achaea,mud,telnet,achaea.com,23,open,,,,yes,,lociterm;muindex
+Discworld,mud,telnet,discworld.starturtle.net,4242,open,,,,yes,,
+Bad,mud,telnet,batmud.bat.org,23,open,,,,yes,,MUIndex!
+"
+    );
+    let report = import::run(&pool, &guard(), file.as_bytes(), false)
+        .await
+        .unwrap();
+    let outcomes: Vec<Outcome> = report.rows.iter().map(|r| r.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [
+            Outcome::Created,
+            Outcome::Created,
+            Outcome::Created,
+            Outcome::Invalid
+        ]
+    );
+    assert!(
+        report.rows[3].detail.contains("source"),
+        "{}",
+        report.rows[3].detail
+    );
+    let stored: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT host, import_source, terminal_notes FROM apps ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        stored,
+        [
+            (
+                "aardmud.org".into(),
+                Some("muindex".into()),
+                Some("TLS on port 4443".into())
+            ),
+            ("achaea.com".into(), Some("lociterm;muindex".into()), None),
+            ("discworld.starturtle.net".into(), None, None),
+        ]
+    );
+    // Ten- and eleven-column files still import; a wrong header still fails.
+    assert!(
+        import::parse(format!("{HEADER}\nX,mud,telnet,x.example,23,open,,,,\n").as_bytes()).is_ok()
+    );
+    assert!(
+        import::parse(
+            format!("{HEADER},terminal_notes\nX,mud,telnet,x.example,23,open,,,,,\n").as_bytes()
+        )
+        .is_ok()
+    );
+    assert!(
+        import::parse(
+            format!("{HEADER},source\nX,mud,telnet,x.example,23,open,,,,,m\n").as_bytes()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn the_sources_seed_parses_cleanly() {
+    // seed/muindex-lociterm.csv (0.3.2): every row valid, every row with a source.
+    let text = std::fs::read_to_string("seed/muindex-lociterm.csv").unwrap();
+    let rows = import::parse(text.as_bytes()).unwrap();
+    assert!(rows.len() > 900, "{}", rows.len());
+    let bad: Vec<String> = rows
+        .iter()
+        .filter_map(|r| {
+            r.app
+                .as_ref()
+                .err()
+                .map(|e| format!("line {}: {} ({e})", r.line, r.name))
+        })
+        .collect();
+    assert!(bad.is_empty(), "invalid rows:\n{}", bad.join("\n"));
+    assert!(rows.iter().all(|r| r.source.is_some()));
+}

@@ -1,0 +1,44 @@
+# Seed servers whose only name in mu*index / LociTerm was a hostname or a codebase default
+# ("Mygame"), plus duplicates found by hand. Researched on 2026-12-26: the server's own
+# MSSP, its welcome screen (read from the probe host, nothing sent) and its website. kind
+# "skip" leaves an address out; notes say why. Used by scripts/seed_from_sources.mjs.
+host,port,name,kind,homepage_url,multi_user,notes
+hopto.mud.ren,4000,Break.World,mud,,yes,MSSP NAME
+81.182.85.64,6666,,skip,,,"A.HEGY: 16 changing home IP addresses, 67% reachable; no stable address"
+game.shadow-beach.com,4000,Shadow Beach,mud,https://shadow-beach.com/,yes,welcome screen and website (Evennia; adults 18+)
+lumendark.org,4000,Lumen Dark,mud,https://lumendark.org/,yes,website title (Evennia)
+sdf.org,23,,skip,,,listed already over SSH (SDF Public Access UNIX System)
+nethack.alt.org,23,,skip,,,listed already over SSH (NetHack at nethack.alt.org)
+ff.mud.de,5555,,skip,,,"no welcome screen, no MSSP, no website title: name unconfirmed"
+new-leu.leu.it,7000,,skip,,,connection refused; Lumen et Umbra is listed from mu*index on port 6000
+elaramud.com,4000,Elara,mud,https://elaramud.com/,yes,welcome screen and website (Evennia; beta)
+borobudur.fly.dev,4000,,skip,,,welcome screen shows no clear game name; shared fly.dev domain
+dragon.vk3heg.net,6800,,skip,,,"Amiga telnetd waiting for a free unit; name unconfirmed"
+shangrila.mushpark.com,8888,,skip,,,"no welcome screen; Shangrila is listed from mu*index at other addresses"
+mud.fataldimensions.nl,4000,Fatal Dimensions,mud,,yes,welcome screen; MUD server project on SourceForge
+telnet.wiki.gd,23,Wikipedia Live Telnet,app,https://github.com/ballerburg9005/wikipedia-live-telnet,no,welcome screen (Wikipedia browser over telnet)
+bbs.erb.pw,23,,skip,,,"Mystic BBS; the board's name isn't shown on the welcome screen or website"
+bbs.throwbackbbs.com,23,Throwback BBS,bbs,https://throwbackbbs.com/,yes,website title (Mystic BBS; DoorParty)
+play.usurper-reborn.net,4000,Usurper Reborn,app,https://usurper-reborn.net/,yes,welcome screen and website (remake of the 1993 BBS door game)
+omicronunderlord.com,6669,Omicron Underlord,mud,https://omicronunderlord.com/,yes,welcome screen and website
+dungeon.name,20022,Infinite Cave Adventure,app,https://dungeon.name/,yes,website title
+mud.dion-online.com,4000,Dion,mud,https://dion-online.com/,yes,welcome screen and website
+dragons-exodus.net,1234,,skip,,,Dragon's Exodus is listed from mu*index at dragons-exodus.com:1234
+vintagecomputing.com,1984,,skip,,,"a Macintosh desktop over telnet; no name for the service on the screen or site"
+stellaraeon.com,4000,Stellar Aeon,mud,,yes,welcome screen (space exploration and mining)
+realm.majicrealm.com,28375,The Majic Realm,mud,https://majicrealm.com/,yes,welcome screen and website
+vitalialegado.com,8241,,skip,,,"ASCII-art welcome only, no website title: name unconfirmed"
+mud.paroxysmrpg.com,3000,Paroxysm,mud,https://paroxysmrpg.com/,yes,website (supernatural roleplaying MUD)
+sneezy-mud.com,7900,SneezyMUD,mud,https://sneezy-mud.com/,yes,welcome screen
+game.unwrittenlegends.net,8888,Unwritten Legends,mud,https://unwrittenlegends.net/,yes,website title
+aow.lol,6000,Act of War,mud,https://aow.lol/,yes,website (medieval fantasy MUD)
+www.actofwar.com,4000,,skip,,,"Act of War: its website gives aow.lol port 6000; this older address is a duplicate"
+queer-spark.org,4202,Queer Spark,mud,https://queer-spark.org/,yes,website title
+apocalypse6.com,6000,Apocalypse 6: Reborn,mud,https://apocalypse6.com/,yes,website (Apocalypse 6: Reborn MUD)
+24.138.50.103,5555,,skip,,,"an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen"
+90.129.194.245,5555,,skip,,,"an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen"
+90.129.217.114,5555,,skip,,,"an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen"
+47.55.83.85,5555,,skip,,,"an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen"
+99.88.247.49,5555,,skip,,,"an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen"
+67.58.248.137,5555,,skip,,,"an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen"
+129.21.66.6,5555,,skip,,,"an unconfigured CoffeeMud install (placeholder name, no website) on a home connection; no welcome screen"
