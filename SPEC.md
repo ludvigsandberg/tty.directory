@@ -250,8 +250,9 @@ greeting_versions(id PK, app_id, fingerprint BLOB /* SHA-256, 32 bytes */,
                                                 -- archive; the site shows app_previews)
 
 -- What probes see, kept forever (0.3.0, D48); one row per distinct value
-mssp_snapshots(id PK, app_id, fingerprint BLOB /* SHA-256 without PLAYERS, UPTIME, *PLAYERS*, *TIME* */,
-  data TEXT /* the full set as first seen, JSON */, first_seen, last_seen, UNIQUE(app_id, fingerprint))
+mssp_snapshots(id PK, app_id, fingerprint BLOB /* SHA-256 without PLAYERS, UPTIME, *PLAYERS*, *TIME*
+  and purely numeric values (0.3.1) */, data TEXT /* the full set as first seen, JSON */, first_seen,
+  last_seen, fp_version /* 2 = the 0.3.1 rule */, UNIQUE(app_id, fingerprint))
 app_reboots(app_id, booted_at /* MSSP UPTIME */, first_seen, last_seen, PRIMARY KEY(app_id, booted_at))
   -- a boot time within 2 minutes of the latest is the same boot
 app_identity(id PK, app_id, kind TEXT /* ssh_host_key | ssh_version | telnet_options */, value TEXT,
@@ -336,7 +337,7 @@ All connections go through `net_guard` (§7). Overall timeout of 5s per probe.
 - All MSSP values are untrusted: sanitize (§14.1) and cap each at 200 chars.
 - `PLAYERS` outside 0–100,000 is ignored (not stored, not sampled) and logged as a warning with the app's slug, so one broken or hostile server can't inflate the online total.
 - The plain-text `MSSP-REQUEST` login command some MUDs support is not used in v1; such MUDs simply show no player count.
-- 0.3.0 (D48): every reading also goes to `mssp_snapshots` (deduplicated on everything but `PLAYERS`, `UPTIME` and any name containing `PLAYERS` or `TIME`; a repeat only updates `last_seen`), and a plausible `UPTIME` boot time (2000-01-01 … now + 5 min) to `app_reboots`. Every telnet session of the meta job records the options the server offered (`WILL` or `DO`, by name: GMCP, MSDP, MCCP2, MXP, MSSP, NAWS…, unknown ones as `OPT-<n>`) in `app_identity`. Offers made after an MSSP reply ends the session aren't seen.
+- 0.3.0 (D48): every reading also goes to `mssp_snapshots` (deduplicated on everything but `PLAYERS`, `UPTIME`, any name containing `PLAYERS` or `TIME`, and, since 0.3.1, any variable whose values are only numbers (live world counters such as ROOMS, MOBILES, OBJECTS, AREAS and game clocks changed on nearly every poll in production); a repeat only updates `last_seen`; 0.3.0 rows are merged once on start, keeping the earliest), and a plausible `UPTIME` boot time (2000-01-01 … now + 5 min) to `app_reboots`. Every telnet session of the meta job records the options the server offered (`WILL` or `DO`, by name: GMCP, MSDP, MCCP2, MXP, MSSP, NAWS…, unknown ones as `OPT-<n>`) in `app_identity`. Offers made after an MSSP reply ends the session aren't seen.
 
 ### 6.4 Crawler etiquette
 - Our probe source IP has reverse DNS `probe.tty.directory` (documented in the README as a deploy step).
@@ -755,7 +756,7 @@ Kept deliberately small:
 ## 18. Observability
 
 - `tracing` spans per request, session and probe; JSON logs in prod.
-- `/healthz` returns 200 with DB connectivity and scheduler heartbeat age.
+- `/healthz` returns 200 with DB connectivity and scheduler heartbeat age. With `TTYD_BACKUP_MAX_AGE_HOURS` (0.3.1) it also reports when the nightly backup job last verified every layer (local snapshot, off-site copy, a Litestream restore from the bucket that is intact and ≤ 1 h behind), and answers 503 once that is older than the setting, so the uptime monitor alerts on a broken backup. `?backup=skip` leaves the backup out; `update.sh` uses it, so a backup problem can't roll back an upgrade.
 - Counters logged every 5 min: probes run/ok/failed by error_kind, active SSH/telnet sessions, submissions, 429s. These replace a per-request access log (D36).
 
 ---

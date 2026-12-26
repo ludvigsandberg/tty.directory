@@ -20,7 +20,8 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | Design tweak (mono font, `--fg-2` contrast, empty likes, Start here grid, 24 h uptime rule) | **Done** (2026-12-06): Geist Mono applied (D39). |
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
-| 0.3.0 — History kept forever, history chart, greeting previews and history (D44–D47) | **Code complete, 2026-12-24; not deployed.** See "0.3.0" below, with deploy steps. |
+| 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
+| 0.3.1 — MSSP snapshot fix, backup failure alert | See "0.3.1" below. |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
 
 ### Launch checklist (open: M9 deploy acceptance, do before launch)
@@ -49,9 +50,9 @@ In order for the **systemd** install (your choice), following only the README.
 - [ ] **7. Caddy** serves valid certificates for `tty.directory` and redirects `www`.
 - [ ] **8. Start here picks**, once the imports are live (M9.5, yours; commands below).
 - [ ] **9. The SSH host key** (`/var/lib/ttyd/ssh_host_ed25519`) is backed up once, encrypted, with the secrets. Note its fingerprint from the start log.
-- [ ] **10. Litestream** replicates to the encrypted bucket (`litestream snapshots -config /etc/ttyd/litestream.yml /var/lib/ttyd/ttyd.sqlite` lists one).
-- [ ] **11. The nightly timer:** `systemctl enable --now ttyd-backup.timer`; `systemctl start ttyd-backup.service` writes a snapshot and copies it off-site.
-- [ ] **12. The restore drill** from the README passes on the VPS (restore to a scratch dir, `ttyd check`, serve, count rows).
+- [x] **10. Litestream** replicates to the encrypted bucket (Cloudflare R2, always encrypted). Checked 2026-12-26: daily snapshots since 2026-12-20, lag under 30 s.
+- [x] **11. The nightly timer** (done 2026-12-26). It had never run: the unit called `/usr/bin/runuser` (it's `/usr/sbin` on Ubuntu; fixed in the repo, commands now without paths) and the `offsite` rclone remote didn't exist (created as an alias for the R2 bucket with `no_head=true`, README "Backups"). A run writes a checked snapshot and copies it to `<bucket>/ttyd-backups/nightly` with no errors; next run 03:15 UTC nightly.
+- [x] **12. The restore drill** passes on the VPS (2026-12-26): from Litestream (27 s behind live, `integrity ok`, same row counts incl. the two user-submitted apps, served by a probes-off `ttyd serve`) and from the off-site nightly copy (`integrity ok`, same counts).
 - [ ] **13. An external uptime monitor** watches `/healthz` (and TCP port 22 if it can).
 - [ ] **14. Reboot the VPS once:** `ttyd`, Caddy and Litestream come back by themselves (`enable`d units), and `/healthz` is `ok` again.
 - [ ] **15. Render time on the VPS:** the README command gives p95 ≤ 20 ms. Optionally Lighthouse against the live site.
@@ -77,6 +78,25 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.1 — MSSP snapshot fix, backup failure alert (2026-12-26)
+
+### Why
+- **MSSP snapshots** grew ~30× faster than estimated after the 0.3.0 deploy: 627 rows in two days (~110 MB a year). Seven MUDs (Aetolia, MUME, Medievia, Materia Magica, StickMUD, Legends of the Jedi, Dark Wizardry) report live world counters and game clocks (AREAS, MOBILES, ROOMS, OBJECTS, HELPFILES, GAME DAY, GAME HOUR) that change nearly every poll; the 0.3.0 name rule (PLAYERS, TIME) missed them.
+- **Backups** (2026-12-26 check): Litestream worked; the nightly layer had never run (unit called `/usr/bin/runuser`, no `offsite` rclone remote, R2 vs old rclone `HEAD ?versionId=` 501). Fixed on the server the same day (README "Backups"); nothing would have told you if a layer broke.
+
+### What exists
+- `db::identity::numeric` and the fingerprint rule `fp_version` 2: variables whose values are only numbers ("101199", "1,284", "2.5", "06:42") never make a new snapshot; text ("ROM 2.4") still does. Migration 0012 adds `fp_version`; `rekey_mssp` merges the 0.3.0 rows once on start (inside `db::migrate_with_backup`, after the pre-migration backup): earliest row kept (data as first seen), latest `last_seen`. A no-op on later starts.
+- `deploy/systemd/ttyd-backup.service`: commands without paths (runuser is in /usr/sbin); after the snapshot and the off-site copy, the latest Litestream replica is restored from the bucket into a temp dir and checked (`ttyd check --max-age 3600`: intact and ≤ 1 h behind), then `backups/verified` is touched. Any failure stops the job before the marker.
+- `/healthz` with `TTYD_BACKUP_MAX_AGE_HOURS` (30 on the server): `; backups verified Nh ago`, or 503 `backups not verified for Nh (allowed 30h)` / `backups never verified`. `?backup=skip` leaves it out; `update.sh` uses that, so a backup problem can't roll back an upgrade (its test's fake curl matches the query).
+- `ttyd check <file> --max-age SECS`. `config.backup_marker` (from `TTYD_DB_PATH`, so web code never touches `config.db_path`: the write lint).
+
+### Verified
+- fmt, clippy, tests: 286 unit, 143 integration. New: live counters and game clocks make no snapshots (text still does); 0.3.0 rows merge once (earliest kept, latest last_seen, other apps untouched, a second run is a no-op); numeric values; `/healthz` with no setting, never verified, `?backup=skip`, fresh, 29 h, 31 h, and a bad setting; `ttyd check --max-age` on a stale copy.
+
+### Assumptions
+- A purely numeric variable that changes rarely (PORT, CREATED, MINIMUM AGE) no longer starts a snapshot either; its value stays as first seen in the snapshot's data. Acceptable: the listing's endpoint is tracked anyway.
+- 30 h: the job runs 03:15 UTC (+ up to 15 min); one missed night alerts by ~09:30 UTC the next day.
 
 ## 0.3.0 — History kept forever, history chart, greetings (2026-12-24)
 
