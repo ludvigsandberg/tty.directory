@@ -332,7 +332,11 @@ pub async fn run<R: Resolve>(
             continue;
         }
 
-        let mut tx = pool.begin().await?;
+        // IMMEDIATE takes the write lock up front. A plain (deferred) transaction reads (the
+        // slug check) and then writes; if the running server commits in between, SQLite
+        // can't upgrade it and fails at once with "database is locked" instead of waiting
+        // out the busy timeout (seen in production, 0.3.2, with probes writing).
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         let written = match reverify {
             Some(m) => apps::reverify(&mut tx, m.id, now())
                 .await

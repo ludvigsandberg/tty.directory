@@ -80,6 +80,13 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
 
+## 0.3.3 — Import while the server runs (2026-12-26)
+
+- The first production import (0.3.2) stopped after 11 rows: `database is locked` (SQLITE_BUSY / BUSY_SNAPSHOT, 517). Each row's transaction read (slug check) and then wrote; when the running server committed a probe result in between, SQLite couldn't upgrade the read transaction and failed at once instead of waiting out the 5 s busy timeout. The import's transaction now starts with `BEGIN IMMEDIATE` (takes the write lock first, so it waits). The 11 rows committed before the error stayed (verifying); the rerun reports them as duplicates.
+- Test `import_runs_while_the_server_writes`: 40 rows imported while another connection writes continuously. Without the fix it fails 3/3 with the production error.
+- fmt, clippy, tests: 286 unit, 148 integration. `web::flow_tests::closed_port_is_rejected_with_a_readable_reason` (a real-network test, ~6 s) failed once in a full parallel run and passed 3/3 alone and on the rerun: timing-sensitive under load, unrelated to this change; noted, not changed.
+- Known gap: 25 other read-then-write transactions in the server (claims, admin, apps, submit, probe, users, identity, preview) are still deferred. Inside one process they could hit the same conflict; production has never logged it since launch (journal checked 2026-12-26). Worth `BEGIN IMMEDIATE` there too in a later release.
+
 ## 0.3.2 — Seed from mu*index and LociTerm (2026-12-26)
 
 Both creators gave you permission; mu*index's catalogue is CC BY 4.0 (attribution "MUIndex"). Your decisions: import adult-flagged games too, import everything (verification filters), credit on /about, the export and llms.txt; remove duplicates from both lists; research hostname-only entries by hand before including them; call it "mu*index" (D49).

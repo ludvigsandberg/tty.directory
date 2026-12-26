@@ -580,3 +580,50 @@ fn the_sources_seed_parses_cleanly() {
     assert!(bad.is_empty(), "invalid rows:\n{}", bad.join("\n"));
     assert!(rows.iter().all(|r| r.source.is_some()));
 }
+
+#[tokio::test]
+async fn import_runs_while_the_server_writes() {
+    // 0.3.2 in production: the import stopped with "database is locked" after 11 rows while
+    // probes were writing. Another connection now writes continuously during an import.
+    let (_dir, path) = fresh_db().await;
+    let pool = db::open(&path, OpenMode::Existing).await.unwrap();
+    let writer = db::open(&path, OpenMode::Existing).await.unwrap();
+    sqlx::query(
+        "INSERT INTO apps (slug, name, kind, access, protocol, host, port, state, multi_user, created_at, updated_at)
+         VALUES ('busy', 'Busy', 'mud', 'open', 'telnet', 'aardmud.org', 4000, 'live', 1, 0, 0)",
+    )
+    .execute(&writer)
+    .await
+    .unwrap();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let s = stop.clone();
+    let probes = tokio::spawn(async move {
+        let mut n = 0i64;
+        while !s.load(std::sync::atomic::Ordering::Relaxed) {
+            let mut tx = writer.begin().await.unwrap();
+            sqlx::query("INSERT INTO checks (app_id, checked_at, ok) VALUES (1, ?, 1)")
+                .bind(n)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            n += 1;
+            tokio::task::yield_now().await;
+        }
+        n
+    });
+    let mut file = format!("{HEADER}\n");
+    for i in 0..40 {
+        file.push_str(&format!(
+            "Game {i},mud,telnet,aardmud.org,{},open,,,,yes\n",
+            5000 + i
+        ));
+    }
+    let report = import::run(&pool, &guard(), file.as_bytes(), false)
+        .await
+        .unwrap();
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let writes = probes.await.unwrap();
+    assert_eq!(report.count(Outcome::Created), 40, "{}", report.render());
+    assert!(writes > 0, "the other writer really ran");
+}
