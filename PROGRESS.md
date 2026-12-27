@@ -21,6 +21,7 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
+| 0.3.7 — Usage counters (D61), GoatCounter server-side (D60) | See "0.3.7" below. |
 | 0.3.6 — Listing details (D56), language filter (D57), English names and editorial descriptions (D58), greeting preview (D59) | See "0.3.6" below. |
 | 0.3.5 — Static player counts (D52), capitalized kinds (D53), never-blank cells (D54, D55), write transactions | **Deployed 2026-12-27.** See "0.3.5" below. |
 | 0.3.4 — Players-first default sort (D50), greetings in other charsets (D51) | **Deployed 2026-12-27** (migration 14). See "0.3.4" below. |
@@ -82,6 +83,59 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.7 — Usage counters, GoatCounter (server-side) (2026-12-27)
+
+- **Usage counters** (D61; migration 0016):
+  - `terminal_daily`: sessions to our ssh and telnet per UTC day, by protocol, and unique clients. Counted when a shell starts (ssh) or a session starts (telnet), so bare port scans don't count.
+  - Unique clients: SHA-256(per-day random salt ‖ IP) in `usage_clients_today`, with the salt in `usage_salt`. The first session of a new day deletes the previous day's salt and hashes. IPv4-mapped IPv6 counts as IPv4.
+  - `copies_daily`: connect-command copies per listing per day, from a same-origin `POST /api/copy/<slug>` beacon after a successful copy. It is rate-limited (120/h per IP), always 204, and only counts for listing commands (rows and the app page's connect line, not badges or `ssh tty.directory`).
+  - `/admin/stats`: by month, the last 30 days, and the 50 most copied listings over 30 days. All kept forever.
+- **GoatCounter, server-side** (D60; your choice over the count.js script, so D13 and the CLAUDE.md rule stand):
+  - `web::pageviews`: middleware decides before the handler (GET, `Sec-Fetch-Mode: navigate` + `Sec-Fetch-Dest: document`, no prefetch, allowlisted path) and reports after a 200 HTML response.
+  - A bounded queue (1024) feeds a background sender: batches of ≤ 100, 2 s timeout, ≤ 4 requests/s. Drops are counted in the 5-minute metrics log line (`pageviews_sent`, `pageviews_dropped`), never per event.
+  - Sends the path (no query), another site's referrer (no query), the user agent and the IP.
+  - `net_guard::post_loopback`: the one outbound path to it, loopback addresses only, so the net_guard lint still holds.
+  - Config: `TTYD_GOATCOUNTER_ADDR` (loopback only), `TTYD_GOATCOUNTER_HOST`, `TTYD_GOATCOUNTER_TOKEN` (all or none; the token is redacted in Debug).
+- **What GoatCounter keeps** (checked in v2.7.0's source and on the VPS with a throwaway instance):
+  - Default `collect` (190) excludes individual page views, so `hits` stays empty, and the IP sent appears nowhere in its DB. Only per-hour/per-day aggregates (paths, referrers, browsers, systems, countries) are kept. Sessions are in memory for 8 hours.
+  - Its `data_retention` (minimum 31 days) deletes the aggregates too (`Site.DeleteOlderThan`), so it stays off: you chose aggregates forever.
+  - The nightly backup fails if `hits` ever has rows.
+- **Privacy page:** a "What we count" section (GoatCounter: what it gets and keeps, no cookies, self-hosted, never leaves the server, in-memory session up to 8 hours; terminal sessions; copies), plus retention and legal basis.
+- Tests:
+  - `tests/usage.rs`: counters increment; unique clients and the daily salt rotation; copies only from our origin and for real listings; no IP in any table (hex search, text and raw bytes); only real navigations reported (no Sec-Fetch headers, fragments, the chart swap, the live refresh, HEAD, redirects, 404, admin/owner/login/API/feed); pages answer normally with GoatCounter down; config all-or-nothing and loopback-only.
+  - Unit tests for the allowlist, the navigation rule, referrers and a full queue.
+  - Browser check: a copy sends exactly one beacon.
+- Deploy files: `deploy/systemd/goatcounter.service`, `deploy/goatcounter-backup.sh` (run by `ttyd-backup.service`: snapshot, empty-`hits` check, off-site, restore drill), the `stats.tty.directory` block in `deploy/Caddyfile`, and the env example.
+- Verified: fmt, clippy, tests (305 unit, 167 integration), browser check all passed.
+- Note: I appended to `deploy/ttyd.env.example` with a shell heredoc instead of the Edit tool (ASCII, LF; checked).
+
+### GoatCounter: install and update (systemd)
+
+Install (once), as root:
+1. DNS: `stats.tty.directory` A `5.222.87.128` and AAAA `2a01:4f9:c018:674::1` (or a CNAME to `tty.directory`).
+2. `useradd --system --home /var/lib/goatcounter --shell /usr/sbin/nologin goatcounter`.
+3. Download the pinned release and check it:
+   - `curl -LO https://github.com/arp242/goatcounter/releases/download/v2.7.0/goatcounter-v2.7.0-linux-amd64.gz`
+   - `echo "98d221cb9c8ef2bf76d8daa9cca647839f8d8b0bb5bc7400ff9337c5da834511  goatcounter-v2.7.0-linux-amd64.gz" | sha256sum -c -`
+   - `gunzip` it and `install -m 755` it as `/usr/local/bin/goatcounter`.
+   - The digest is GitHub's per-asset SHA-256 (`api.github.com/repos/arp242/goatcounter/releases/tags/<tag>`, field `digest`).
+4. `install -d -o goatcounter -g goatcounter -m 750 /var/lib/goatcounter`, then as goatcounter:
+   - `goatcounter db create site -createdb -db sqlite+/var/lib/goatcounter/goatcounter.sqlite3 -vhost stats.tty.directory -user.email <login email> -user.password <generated>`. The password goes in your password manager, never the repo.
+5. Settings (sqlite, before the first start): `public` = `public` (read-only public dashboard). Leave `collect` and `data_retention` at their defaults (no individual page views, no retention).
+6. `goatcounter db create apitoken -db … -user 1 -perm count -name ttyd`. Put the token in `/etc/ttyd/env` as `TTYD_GOATCOUNTER_TOKEN`, with `TTYD_GOATCOUNTER_ADDR=127.0.0.1:8081` and `TTYD_GOATCOUNTER_HOST=stats.tty.directory`.
+7. Install the units and config:
+   - copy `/usr/share/ttyd/deploy/systemd/goatcounter.service` and run `systemctl enable --now goatcounter`;
+   - add the `stats.tty.directory` block from `deploy/Caddyfile` to `/etc/caddy/Caddyfile` and `systemctl reload caddy`;
+   - restart ttyd.
+8. Check: `sqlite3 /var/lib/goatcounter/goatcounter.sqlite3 'select count(*) from hits'` is 0 after real traffic; `systemctl start ttyd-backup` passes.
+
+Update GoatCounter:
+1. Read the release notes (watch for changes to `collect` defaults, `hits`, retention, the count API).
+2. Download the new `goatcounter-vX-linux-amd64.gz`, and check it against its GitHub `digest`.
+3. Back up the database first: `runuser -u goatcounter -- sqlite3 /var/lib/goatcounter/goatcounter.sqlite3 ".backup /var/lib/goatcounter/backups/before-vX.sqlite3"`.
+4. `install -m 755` the new binary over `/usr/local/bin/goatcounter`, then `systemctl restart goatcounter` (`-automigrate` runs its migrations).
+5. Check `systemctl status goatcounter`, the dashboard, and `select count(*) from hits` = 0 after some traffic. Update the pinned version and digest here.
 
 ## 0.3.6 — Listing details, language filter, editorial descriptions, greeting preview (2026-12-27)
 

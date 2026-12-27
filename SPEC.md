@@ -498,6 +498,8 @@ For apps with `uses_key_identity = 1`, private connect leaves the command unchan
 | `/submissions/<id>` (+ `/status`) | Verification progress |
 | `/me` | My submissions, owned apps, pending transfers, likes; delete account |
 | `/admin` | Admin tools (§16) |
+| `/admin/stats` | Admin only (D61): sessions, unique clients and copies per day and month; most copied listings |
+| `POST /api/copy/<slug>` | A connect-command copy (D61): same-origin, rate-limited, always 204 |
 | `/random` | Redirect to a random up app |
 | `/feed.atom` | Feed |
 | `/privacy` | What is stored, why, how long (incl. backups), how to delete it (§15) |
@@ -724,7 +726,8 @@ Client IP: the TCP peer address, unless the peer is listed in `TTYD_TRUSTED_PROX
 - Store only what's needed: GitHub id, login and account creation date; likes; submissions; claims. (`users.avatar_url` stays in the schema but is never filled, D33.)
 - IP addresses: never stored raw. Rate limiting uses in-memory buckets keyed by `HMAC(daily_rotating_salt, ip)`. There is no per-request access log at all (D36), and Caddy's is off; application logs contain no IPs, tokens or credentials (enforced by a lint test) and are kept at most 14 days by the log driver.
 - Backups (D36): no copy is kept longer than 30 days (Litestream 7 days, nightly snapshots 14 locally and 30 days off-site), so a deleted account disappears from every backup within 30 days. `/privacy` says so.
-- Only strictly necessary cookies (session, CSRF). Private connect uses `localStorage`, set only by the user. No third-party scripts, analytics, fonts or CDNs, so no cookie banner is needed.
+- Only strictly necessary cookies (session, CSRF). Private connect uses `localStorage`, set only by the user. No third-party scripts, analytics services, fonts or CDNs, so no cookie banner is needed.
+- **Counting** (0.3.7): page views go to a self-hosted GoatCounter on the same server, reported server-side with no script in any page (D60); sessions to our own ssh/telnet and connect copies are counted in our database as daily totals (D61). `/privacy` says exactly what is counted.
 - `/privacy`: a short, plain page covering what is stored, why, how long, and how to delete it.
 - `/me` → **Delete account**: deletes the user, their likes and claims; anonymizes `submitted_by` on their submissions (the listings stay); releases ownership of apps they own.
 - The probe crawler stores only what operators publish via MSSP and what their servers show anyone who connects: for telnet and tcp apps the first screen (§6.5) and the telnet options offered, for SSH apps the version line and host key (§6.6), documented on `/about/crawler`.
@@ -886,7 +889,7 @@ Rendered in mono in the expanded row, the app page and the terminal details view
 | D10 | Player counts come only from MSSP | Use an existing standard; never ask operators to implement anything custom |
 | D11 | Imported apps excluded from New/feed | Otherwise launch day floods "new" |
 | D12 | Never proxy user sessions | Trust, privacy, liability |
-| D13 | No third-party assets or analytics | Privacy, speed, no cookie banner |
+| D13 | No third-party assets or analytics (0.3.7: page view totals only from a self-hosted GoatCounter fed server-side, D60) | Privacy, speed, no cookie banner |
 | D14 | `net_guard` is split: validation in M1, connect in M3 | The importer must classify blocked rows in M1 |
 | D15 | Partial unique index on (protocol, host, port) `WHERE state <> 'rejected'`; rejected rows never block | Keeps dedupe and the DB constraint in agreement; no time-based rule to maintain |
 | D16 | Verification passes with ≥ 2 of 3 checks (all submissions); re-import re-verifies rejected imported rows; no other retries | One transient failure shouldn't drop a good app; imports have no submitter to resubmit |
@@ -934,6 +937,8 @@ Rendered in mono in the expanded row, the app page and the terminal details view
 | D57 | A Language filter (0.3.6): MSSP LANGUAGE normalized to names ("en", "english" → English; "中文" → Chinese) in `app_meta.language`; `?language=english`; options are what live listings report, so client and server agree | You asked for one; about a third of servers report a language |
 | D58 | English names and editorial descriptions (0.3.6): `apps.name_en` (after the name in the row, taking the tagline's place there; under the heading on the app page; searchable); descriptions written by tty.directory from sources (`ttyd editorial`, `description_source = 'editorial'`, sources admin-only in `description_refs`). A description written through the form is the owner's; the import never overwrites it | Seeded listings had no descriptions; we may not relicense the servers' own text under CC BY, so we write our own from facts, keep the sources, and let owners replace them |
 | D59 | The greeting preview is the screen alone (0.3.6): no card, 1ch inner padding, one caption below on the app page and expanded row, nothing else in the popup. Line height is Geist Mono's cell (1.3 em, measured from the font, rounded down to whole pixels); box drawing comes from Geist Mono itself (a 4 KB subset loaded only for U+2500–259F) | Courier New, the old fallback for box drawing, lacks rounded and heavy lines and sits on a different baseline, so lines didn't join; Geist's own glyphs fill its cell exactly on every system |
+| D60 | Page views (0.3.7) go to a self-hosted GoatCounter (pinned release, own user, own SQLite DB, localhost only, public read-only dashboard at stats.tty.directory), reported **server-side**: no script, no cookies, no CSP change. Counted: GET 200 HTML with `Sec-Fetch-Mode: navigate` and `Sec-Fetch-Dest: document`, not prefetches, to allowlisted public pages; sent: path without query, other-site referrer without query, user agent, IP. A bounded queue, a 2 s timeout, drops counted. GoatCounter keeps no individual page views (`hits` stays empty, checked nightly) and no IPs; its own retention is off because it would delete the aggregates too | You wanted page view totals to show sponsors; server-side keeps D13's promise of no third-party scripts and can't slow a page |
+| D61 | Usage counters (0.3.7): sessions to our ssh/telnet per day with unique clients (SHA-256 of a per-day random salt and the IP; salt and hashes deleted when the day ends), and connect-command copies per listing per day (a same-origin beacon, rate-limited). Totals kept forever; an admin-only page at `/admin/stats` | How much the terminals and listings are used, without storing anything about anyone |
 
 ---
 
