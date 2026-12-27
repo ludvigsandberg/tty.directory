@@ -1,0 +1,15 @@
+slug,name_en,description,sources
+aardwolf,,"Free fantasy MUD online since 1996, with an embedded Lua interpreter for building areas.",https://www.aardwolf.com/about-muds.html https://www.aardwolf.com
+achaea,,"Fantasy MUD and Iron Realms Entertainment's founding game, running on its Rapture engine.",https://www.aetolia.com/about/ https://www.achaea.com https://tty.directory/a/achaea
+sdf-public-access-unix-system,,"Public-access Unix system established in 1987, offering shell accounts and a community run as a non-profit club.",https://sdf.org/
+tilde-town,,"Small Linux server shared by a community making art, socializing and learning together; accounts by signup.",https://tilde.town/
+nethack-nethack-alt-org,,"The public NetHack server at alt.org (NAO): play NetHack 5.0.1, 5.0.0 or 3.6.7, and watch any game live.",https://alt.org/nethack/
+telehack,,"A simulation of the ARPANET and Usenet as they were around 1985 to 1990, launched in 2010, with thousands of simulated hosts to explore.",https://en.wikipedia.org/wiki/Telehack https://telehack.com/telehack.html
+blinkenlights-ascii-star-wars,,"Star Wars: Episode IV played as an ASCII animation over telnet: Simon Jansen's Asciimation, put online by Sten Spans.",https://tty.directory/a/blinkenlights-ascii-star-wars
+ssh-chat,,"Chat over SSH: a custom SSH server written in Go that gives you a chat prompt instead of a shell.",https://github.com/shazow/ssh-chat
+devzat,,"Chat over SSH: a custom SSH server made by Ishan Goel that gives you a chat room instead of a shell, with built-in tic-tac-toe and hangman.",https://github.com/quackduck/devzat
+black-flag,,"Underground ACiD art show board since 1995 and a hub for BBS modding groups, running Mystic BBS.",https://www.telnetbbsguide.com/?p=2791
+electronic-chicken,,"Synchronet BBS with message networks, ANSI and text-file libraries and interBBS games.",https://www.telnetbbsguide.com/bbs/alpha/e/connection/telnet https://tty.directory/a/electronic-chicken
+retro-campus,,"BBS of RetroCampus, an Italian retrocomputing association founded in 2014, with connections for PETSCII, Apple II, CP437, Minitel and Prestel terminals.",https://retrocampus.com/presentazione/ https://tty.directory/a/retro-campus
+level-29,,"Retro bulletin board system at bbs.fozztexx.com.",https://tty.directory/a/level-29
+distortion,,"Mystic BBS focused on BBS modding and coding and the ANSI and ASCII art scene, home of the Zer0net message network.",https://www.telnetbbsguide.com/?p=2872
