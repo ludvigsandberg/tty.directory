@@ -30,6 +30,9 @@ ExecStart=runuser -u ttyd -- /usr/local/bin/ttyd backup /var/lib/ttyd/backups --
 ExecStart=rclone copy /var/lib/ttyd/backups offsite:ttyd-backups/nightly --exclude verified
 ExecStart=rclone delete --min-age 30d offsite:ttyd-backups/nightly
 ExecStart=/bin/sh -c 'set -e; d=$$(mktemp -d); trap "rm -rf $$d" EXIT; litestream restore -config /etc/ttyd/litestream.yml -o "$$d/restore.sqlite" /var/lib/ttyd/ttyd.sqlite; /usr/local/bin/ttyd check "$$d/restore.sqlite" --max-age 3600'
+# 0.3.7 (D60): GoatCounter's database too (snapshot, empty-hits check, off-site, restore
+# drill); skipped when GoatCounter isn't installed.
+ExecStart=/bin/sh /usr/share/ttyd/deploy/goatcounter-backup.sh
 ExecStart=runuser -u ttyd -- touch /var/lib/ttyd/backups/verified
 EnvironmentFile=/etc/ttyd/env
 EnvironmentFile=/etc/ttyd/litestream.env

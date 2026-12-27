@@ -1,0 +1,39 @@
+# /etc/systemd/system/goatcounter.service: the self-hosted GoatCounter (D60), behind Caddy at
+# stats.tty.directory. Its own user and SQLite database, listening on localhost only; ttyd
+# reports page views to it server-side (no script in our pages). PROGRESS "GoatCounter".
+#
+# Binary: /usr/local/bin/goatcounter, a pinned release with a verified SHA-256 (PROGRESS).
+[Unit]
+Description=GoatCounter (tty.directory page view totals)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=goatcounter
+Group=goatcounter
+WorkingDirectory=/var/lib/goatcounter
+ExecStart=/usr/local/bin/goatcounter serve -listen 127.0.0.1:8081 -tls http -automigrate -db sqlite+/var/lib/goatcounter/goatcounter.sqlite3
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=20s
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/goatcounter
+StateDirectory=goatcounter
+StateDirectoryMode=0750
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

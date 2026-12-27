@@ -11,3 +11,13 @@ tty.directory {
 www.tty.directory {
 	redir https://tty.directory{uri} permanent
 }
+
+# 0.3.7 (D60): the self-hosted GoatCounter's public dashboard (read-only for visitors; the
+# admin login is GoatCounter's own). Access logs off, as above.
+stats.tty.directory {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8081
+	log {
+		output discard
+	}
+}
