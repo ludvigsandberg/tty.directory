@@ -130,6 +130,10 @@ Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2
   - "Negotiated" means offered by the server in our session: we still refuse every option but MSSP (as /about says), so nothing more is negotiated.
   - Bold box glyphs are synthesized from weight 500.
   - The descriptions themselves are added after deploy, in batches (`seed/editorial-*.csv`).
+- **Deployed 2026-12-27** (backup `/root/ttyd-backups/ttyd-before-0.3.6-20261227T132613Z.sqlite`; migration 15; 340 MSSP languages normalized on start).
+- **Editorial batches 01–06 applied in production:** 64 descriptions (the top 50 by players, plus Aardwolf, Achaea, SDF, tilde.town, NetHack (alt.org), Telehack, Blinkenlights, ssh-chat, Devzat and the five BBSes with the best uptime) and 24 English names; both owner-written descriptions kept.
+  - Sources: the servers' own sites, MSSP and greetings (our app page records them), Wikipedia (Telehack), telnetbbsguide (Black Flag, Electronic Chicken, Distortion), mudstats (Penultimate Destination).
+  - Listings with only greeting/MSSP facts are listed in the session report for checking by hand.
 
 ## 0.3.5 — Static counts, capitalized kinds, never-blank cells, write transactions (2026-12-27)
 
