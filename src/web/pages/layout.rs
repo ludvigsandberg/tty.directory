@@ -102,13 +102,16 @@ pub fn page(site: Site<'_>, head: Head<'_>, body: Markup) -> Markup {
                             @match site.viewer {
                                 // No avatars (D33): the login as text.
                                 Some(u) => {
-                                    a.me href="/me" title={ "@" (u.login) } { "@" (u.login) }
-                                    // On phones Log out lives on /me (no room in the header).
-                                    span.sep.out aria-hidden="true" { "·" }
-                                    form.inline.out method="post" action="/logout" {
+                                    // > 600 px: the login and Log out. Up to 600: one short
+                                    // "Account" link to /me (login, listings, Log out), so
+                                    // the header stays one row and Log out stays reachable.
+                                    a.me.wide href="/me" title={ "@" (u.login) } { "@" (u.login) }
+                                    span.sep.wide aria-hidden="true" { "·" }
+                                    form.inline.wide method="post" action="/logout" {
                                         (csrf_field(u))
                                         button.linkbtn type="submit" { "Log out" }
                                     }
+                                    a.acct href="/me" { "Account" }
                                 }
                                 None => {
                                     a href=(login_href(head.path)) { "Log in" }

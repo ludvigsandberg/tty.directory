@@ -21,7 +21,8 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
-| 0.3.8 — `/previews.json` cached (pre-launch load fix) | See "0.3.8" below. |
+| 0.3.9 — One-row mobile header, "Account" link at ≤ 600 px | See "0.3.9" below. |
+| 0.3.8 — `/previews.json` cached (pre-launch load fix) | **Deployed 2026-12-27.** See "0.3.8" below. |
 | 0.3.7 — Usage counters (D61), GoatCounter server-side (D60) | **Deployed 2026-12-27**; stats.tty.directory live. See "0.3.7" below. |
 | 0.3.6 — Listing details (D56), language filter (D57), English names and editorial descriptions (D58), greeting preview (D59) | See "0.3.6" below. |
 | 0.3.5 — Static player counts (D52), capitalized kinds (D53), never-blank cells (D54, D55), write transactions | **Deployed 2026-12-27.** See "0.3.5" below. |
@@ -84,6 +85,18 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.9 — One-row mobile header, "Account" link (2026-12-27)
+
+- Bug (your report): logged in at 375 px, the header wrapped. The wordmark sat alone on a line with a gap below, "@login" was truncated, and "Log out" was pushed off-screen.
+- Now at ≤ 600 px, logged in, the nav is "Random Submit Account". Account goes to `/me`, which already shows the login, the listings and a Log out button. Above 600 px the full nav (`@login · Log out`) is unchanged.
+- The header never wraps (`flex-wrap: nowrap` on the header and the nav; the wordmark doesn't shrink). Below 400 px the gaps get smaller; below 360 px the nav text is 13 px, so the longest case (logged in, admin, 39-character login) fits at 320 px.
+- Assumption: "below ~600 px" includes 600 itself (your "above 600 px keep the full nav").
+- Browser check: at 320, 375, 414, 600 and 1280 px logged out, and at 320, 375, 414, 600, 601, 768 and 1280 px logged in as an admin with a 39-character login, in light and dark, it checks:
+  - the header is one row, inside the viewport, with no clipping, no horizontal scroll and a height of at most 64 px;
+  - the nav text is right for the width;
+  - at ≤ 600 px the `/me` Log out button is on screen.
+- Flow test: the header has both the wide and the Account links, and `/me` has the logout form. fmt, clippy, tests (305 unit, 167 integration) and the browser check (982 ok) all passed.
 
 ## 0.3.8 — `/previews.json` built once a minute (2026-12-27)
 

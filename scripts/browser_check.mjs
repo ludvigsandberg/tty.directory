@@ -123,6 +123,33 @@ async function load(url, { width, height = 900, scheme = 'light', js = true }) {
 const failures = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
 
+// 0.3.9: the header is one row at every width, logged in or out: wordmark left, nav right,
+// nothing wrapped, clipped or off screen, and every visible nav item fully inside.
+const headerExpr = `(() => {
+  const top = document.querySelector('header.top'), wm = top.querySelector('.wordmark'), nav = top.querySelector('.nav');
+  const vw = document.documentElement.clientWidth;
+  const r = (e) => e.getBoundingClientRect();
+  const items = [...nav.children].filter((e) => getComputedStyle(e).display !== 'none' && r(e).width > 0 && !e.classList.contains('sep'));
+  const mid = (e) => (r(e).top + r(e).bottom) / 2;
+  const clipped = items.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.classList.contains('me'));
+  return {
+    vw, height: Math.round(r(top).height),
+    oneRow: items.every((e) => Math.abs(mid(e) - mid(wm)) < 6),
+    inside: r(wm).left >= 0 && items.every((e) => r(e).right <= vw + 0.5),
+    wmLeft: r(wm).right <= r(nav).left + 0.5,
+    clipped: clipped.map((e) => e.textContent),
+    items: items.map((e) => e.textContent.trim()),
+    hscroll: document.documentElement.scrollWidth > vw,
+  };
+})()`;
+const checkHeader = async (tag, want) => {
+  const h = await evaluate(headerExpr);
+  check(h.oneRow && h.inside && h.wmLeft && h.clipped.length === 0 && !h.hscroll && h.height <= 64,
+    `${tag}: header is one row, nothing clipped or off screen (${JSON.stringify(h)})`);
+  if (want) check(want(h.items), `${tag}: header items (${h.items.join(' | ')})`);
+  return h;
+};
+
 // ---- Small phones (320 / 360 px): no overflow, nothing clipped, nothing overlapping ----
 // Returns horizontal overflow, elements cut by the viewport edge (not by an ancestor that
 // clips on purpose, e.g. ellipsis), and pairs of visible interactive elements whose boxes
@@ -701,6 +728,14 @@ await evaluate(`(() => { document.querySelector('.ft-label').click(); const s = 
 check(await evaluate(`document.getElementById('aardwolf').hidden`), 'next filter action uses the refreshed status');
 check(errors.length === 0, `refresh run: no console errors ${errors.join(' | ')}`);
 
+// ---- 0.3.9: the header is one row, logged out (logged in: see the DB-backed block) ----
+for (const scheme of ['light', 'dark']) {
+  for (const width of [320, 375, 414, 600, 1280]) {
+    await load(BASE + '/about', { width, height: 800, scheme });
+    await checkHeader(`${width} ${scheme} logged out`, (items) => items.join(' ') === 'Random Submit Log in');
+  }
+}
+
 // ---- JS disabled ----
 errors = [];
 await load(BASE + '/?kind=bbs', { width: 1280, height: 1000, js: false });
@@ -965,6 +1000,25 @@ if (DB && SESSION) {
   await load(DB + '/submit', { width: 1280 });
   const nav = await evaluate(`(() => ({ me: document.querySelector('.nav a[href="/me"]')?.textContent, out: !!document.querySelector('.nav form[action="/logout"] button') }))()`);
   check(nav.me?.startsWith('@') && nav.out, `header: @login and Log out (${JSON.stringify(nav)})`);
+  // 0.3.9: logged in, the header is one row at every width (use a long admin login for
+  // the longest case: `ttyd dev-login <39-character name> --admin`). Up to 600 px it says
+  // Account, which leads to /me, where Log out is.
+  for (const scheme of ['light', 'dark']) {
+    for (const width of [320, 375, 414, 600, 601, 768, 1280]) {
+      await load(DB + '/', { width, height: 800, scheme });
+      const h = await checkHeader(`${width} ${scheme} logged in`, (items) =>
+        width <= 600 ? items.join(' ') === 'Random Submit Account' : items[2]?.startsWith('@') && items[3] === 'Log out');
+      if (width === 375) writeFileSync(join(OUT, `375-${scheme}-header-logged-in.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      if (width <= 600) {
+        await load(DB + '/me', { width, height: 800, scheme });
+        const out = await evaluate(`(() => { const b = [...document.querySelectorAll('main form[action="/logout"] button')][0]; if (!b) return null;
+          const r = b.getBoundingClientRect(); return { w: r.width, inside: r.left >= 0 && r.right <= document.documentElement.clientWidth }; })()`);
+        check(out && out.w > 0 && out.inside, `${width} ${scheme}: Log out is reachable on /me (${JSON.stringify(out)}; header ${h.items.join(' | ')})`);
+        await checkHeader(`${width} ${scheme} /me`, null);
+      }
+    }
+  }
+  await load(DB + '/submit', { width: 1280 });
   // Form helpers: port per protocol, key-identity box for ssh only, multi-user preset.
   const setSel = (n, v) => evaluate(`(() => { const e = document.querySelector('form.appform').elements['${n}']; e.value = '${v}'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const formState = () => evaluate(`(() => { const f = document.querySelector('form.appform'); return { port: f.elements.port.value, kid: document.getElementById('f-kid').hidden,

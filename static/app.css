@@ -199,11 +199,13 @@ kbd {
 
 .top {
   display: flex;
+  flex-wrap: nowrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--s-16);
+  gap: 0 var(--s-16);
   padding: var(--s-16) 0 var(--s-8);
 }
+.wordmark { flex: none; white-space: nowrap; }
 
 .wordmark {
   font-family: var(--font-mono);
@@ -213,7 +215,7 @@ kbd {
   font-variant-ligatures: none;
 }
 
-.nav { display: flex; gap: var(--s-8); color: var(--fg-2); }
+.nav { display: flex; flex-wrap: nowrap; white-space: nowrap; gap: 0 var(--s-8); color: var(--fg-2); }
 .nav a:hover { color: var(--fg); }
 
 .lede { margin: 0; color: var(--fg-2); }
@@ -752,11 +754,17 @@ kbd {
 form.inline { display: inline; margin: 0; }
 /* Long logins (up to 39 characters) are cut, never pushing the header off screen. */
 .nav .me { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 0.3.9: up to 600 px the login and Log out give way to one "Account" link (/me has the
+   login, the listings and Log out), so the header is always one row. */
+.nav .acct { display: none; }
 @media (max-width: 719px) {
   /* inline-block (not the phones' inline-flex for nav links), or the ellipsis never shows;
      44 px tall all the same. */
-  .nav .me { display: inline-block; max-width: 10ch; min-height: 0; line-height: 44px; }
-  .nav .out { display: none; }
+  .nav .me { display: inline-block; min-height: 0; line-height: 44px; }
+}
+@media (max-width: 600px) {
+  .nav .wide { display: none; }
+  .nav .acct { display: inline-flex; }
 }
 .linkbtn {
   padding: 0; border: 0; background: none; color: inherit; cursor: pointer;
@@ -991,19 +999,26 @@ input.short { width: 9rem; max-width: 40vw; }
 }
 
 /* < 400 px (small phones): nothing may clip or overlap.
-   Header: no "·" separators, and the nav wraps below the wordmark when both don't fit
-   on one line (logged in, or at 320–360 px); it is never clipped.
+   Header: one row (0.3.9): no "·" separators and tighter gaps, so the wordmark and
+   Random · Submit · Account / Log in fit side by side down to 320 px.
    Terminal line: "How to connect" never wraps; when it doesn't fit beside the command
    and Copy (below ~370 px) it moves to its own line, left-aligned (space-between with
    one item). At 375 it still fits on one line, which keeps 4 rows at 375×667 (§12.4). */
 @media (max-width: 399px) {
-  .top { flex-wrap: wrap; column-gap: var(--s-16); }
-  .nav { flex-wrap: wrap; column-gap: var(--s-16); }
+  .top { column-gap: var(--s-12); }
+  .nav { column-gap: var(--s-12); }
   .nav .sep { display: none; }
   .term { flex-wrap: wrap; justify-content: space-between; row-gap: 0; }
   .term-cmds { flex: none; flex-wrap: nowrap; }
   .term-cmds .cmd { white-space: nowrap; }
   .howto { flex: none; margin-left: 0; white-space: nowrap; }
+}
+/* < 360 px: the header's nav a size smaller and closer, so wordmark + Random · Submit ·
+   Account (logged in, the widest) fit 280 px of content at 320 (0.3.9). Touch targets
+   stay 44 px tall. */
+@media (max-width: 359px) {
+  .top { column-gap: var(--s-8); }
+  .nav { column-gap: 6px; font-size: var(--t-13); }
 }
 
 /* < 360 px, home page only: no "Also in your terminal" line (the footer still shows

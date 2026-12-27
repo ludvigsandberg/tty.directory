@@ -359,9 +359,22 @@ async fn login_creates_a_session_and_logout_ends_it() {
     let home = send(&h, "GET", "/", Some(&s.cookie), None, &[]).await;
     assert!(
         home.body
-            .contains("<a class=\"me\" href=\"/me\" title=\"@octo\">@octo</a>"),
+            .contains("<a class=\"me wide\" href=\"/me\" title=\"@octo\">@octo</a>"),
         "header shows @login, no avatar"
     );
+    // 0.3.9: up to 600 px the header says Account instead (CSS picks one), and /me, where
+    // it leads, has Log out, so Log out is reachable at every width.
+    assert!(
+        home.body
+            .contains("<a class=\"acct\" href=\"/me\">Account</a>")
+    );
+    assert!(
+        home.body
+            .contains("<form class=\"inline wide\" method=\"post\" action=\"/logout\">")
+    );
+    let me = send(&h, "GET", "/me", Some(&s.cookie), None, &[]).await;
+    let main = &me.body[me.body.find("<main").expect("main")..];
+    assert!(main.contains("action=\"/logout\"") && main.contains(">Log out</button>"));
     assert!(!home.body.contains("<img"), "no avatars (D33)");
     assert_eq!(home.headers[header::CACHE_CONTROL], "private, no-cache");
     assert_eq!(home.headers[header::VARY], "Cookie");
