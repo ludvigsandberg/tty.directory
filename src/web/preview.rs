@@ -37,11 +37,32 @@ pub fn screen(s: &Shown) -> Markup {
     s.preview.html()
 }
 
+/// How long a built `/previews.json` is served before it is rebuilt (0.3.8). Greetings
+/// change at most daily; an admin hide or an owner's opt-out clears it at once
+/// ([`AppState::clear_previews`]).
+pub const BUNDLE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A built `/previews.json`: the JSON and its gzip, and when it was built.
+pub struct Bundle {
+    built: std::time::Instant,
+    json: axum::body::Bytes,
+    gzip: axum::body::Bytes,
+}
+
 /// `/previews.json`: `{slug: html}` for every public listing with a shown preview, so the
 /// list's hover popup can show one the moment the pointer enters a row (one request per
 /// page, after it loads; desktop only). The same for everyone: cached publicly for
 /// 5 minutes. Rate-limited per IP.
-pub async fn bundle(State(state): State<AppState>, auth::ClientIp(ip): auth::ClientIp) -> Response {
+///
+/// 0.3.8: built at most once per [`BUNDLE_TTL`] and served as stored bytes (gzip when
+/// accepted). Building it takes ~100 ms of CPU with ~900 greetings, so building it per
+/// request would let a burst of visitors take the whole (single) core. Concurrent requests
+/// during a rebuild wait for that one build.
+pub async fn bundle(
+    State(state): State<AppState>,
+    auth::ClientIp(ip): auth::ClientIp,
+    headers: axum::http::HeaderMap,
+) -> Response {
     if let Err(r) = state
         .limiter
         .check(rate_limit::Action::Preview, ip, state.rate_now())
@@ -53,38 +74,77 @@ pub async fn bundle(State(state): State<AppState>, auth::ClientIp(ip): auth::Cli
         )
             .into_response();
     }
-    let now = now();
-    let rows = match state.listing(now).await {
-        Ok(rows) => rows,
-        Err(e) => return server_error("loading listing for previews", e),
+    let b = {
+        let mut cached = state.previews.lock().await;
+        match cached.as_ref() {
+            Some(b) if b.built.elapsed() < BUNDLE_TTL => b.clone(),
+            _ => match build(&state).await {
+                Ok(b) => {
+                    let b = std::sync::Arc::new(b);
+                    *cached = Some(b.clone());
+                    b
+                }
+                Err(e) => return server_error("loading previews", e),
+            },
+        }
     };
+    let gzip_ok = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(',').any(|t| {
+                let mut parts = t.trim().split(';');
+                parts
+                    .next()
+                    .is_some_and(|e| e.trim().eq_ignore_ascii_case("gzip"))
+                    && !parts.any(|q| q.trim().replace(' ', "") == "q=0")
+            })
+        });
+    let base = [
+        (header::CONTENT_TYPE, "application/json"),
+        (header::CACHE_CONTROL, "public, max-age=300"),
+        (header::VARY, "Accept-Encoding"),
+    ];
+    if gzip_ok {
+        let mut r = (base, b.gzip.clone()).into_response();
+        r.headers_mut().insert(
+            header::CONTENT_ENCODING,
+            axum::http::HeaderValue::from_static("gzip"),
+        );
+        r
+    } else {
+        (base, b.json.clone()).into_response()
+    }
+}
+
+async fn build(state: &AppState) -> anyhow::Result<Bundle> {
+    let now = now();
+    let rows = state.listing(now).await?;
     let public: std::collections::HashSet<&str> = rows.iter().map(|r| r.slug.as_str()).collect();
     let all = if state.config.dev_fake_data.is_some() {
-        Ok(rows
-            .iter()
+        rows.iter()
             .filter_map(|r| crate::dev_fixture::preview(&r.slug, now).map(|s| (r.slug.clone(), s)))
-            .collect())
+            .collect()
     } else {
-        crate::db::preview::all_shown(&state.pool).await
+        crate::db::preview::all_shown(&state.pool).await?
     };
-    match all {
-        Ok(all) => {
-            let map: serde_json::Map<String, serde_json::Value> = all
-                .into_iter()
-                .filter(|(slug, _)| public.contains(slug.as_str()))
-                .map(|(slug, s)| (slug, screen(&s).into_string().into()))
-                .collect();
-            (
-                [
-                    (header::CONTENT_TYPE, "application/json"),
-                    (header::CACHE_CONTROL, "public, max-age=300"),
-                ],
-                serde_json::Value::Object(map).to_string(),
-            )
-                .into_response()
-        }
-        Err(e) => server_error("loading previews", e.into()),
-    }
+    let map: serde_json::Map<String, serde_json::Value> = all
+        .into_iter()
+        .filter(|(slug, _)| public.contains(slug.as_str()))
+        .map(|(slug, s)| (slug, screen(&s).into_string().into()))
+        .collect();
+    let json = serde_json::Value::Object(map).to_string();
+    let gzip = {
+        use std::io::Write;
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let _ = enc.write_all(json.as_bytes());
+        enc.finish().unwrap_or_default()
+    };
+    Ok(Bundle {
+        built: std::time::Instant::now(),
+        json: json.into(),
+        gzip: gzip.into(),
+    })
 }
 
 #[cfg(test)]

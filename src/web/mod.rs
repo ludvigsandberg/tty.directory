@@ -109,6 +109,8 @@ pub struct AppState {
     clock: Clock,
     /// Page views for the self-hosted GoatCounter (D60). `None` without its config.
     pub pageviews: Option<Arc<pageviews::Reporter>>,
+    /// The built `/previews.json` (0.3.8, `preview::BUNDLE_TTL`).
+    previews: Arc<Mutex<Option<Arc<preview::Bundle>>>>,
 }
 
 /// A source of "now" in unix seconds.
@@ -131,6 +133,7 @@ impl AppState {
         let pageviews = config.goatcounter.clone().map(pageviews::Reporter::spawn);
         AppState {
             pageviews,
+            previews: Arc::new(Mutex::new(None)),
             pool,
             config,
             assets,
@@ -156,6 +159,12 @@ impl AppState {
     /// "Now" for the rate limiter.
     pub fn rate_now(&self) -> f64 {
         (self.clock)() as f64
+    }
+
+    /// Drops the built `/previews.json`, so a greeting hidden by an admin or turned off by
+    /// its owner leaves the hover popup at once.
+    pub async fn clear_previews(&self) {
+        *self.previews.lock().await = None;
     }
 
     /// Replaces where page views go (tests: a queue to read them from).

@@ -430,6 +430,20 @@ async fn previews_are_prefetched_once_never_in_the_list() {
         let (_, body) = get(&app, path, &[]).await;
         assert!(!body.contains("HELLO"), "{path}");
     }
+
+    // 0.3.8: built once and served as stored bytes for a minute (a new capture shows up
+    // with the next build), gzipped when the client takes it.
+    let b = insert(&pool, "late", "telnet", "live").await;
+    capture(&pool, b.id, NOW, "LATE GREETING").await;
+    let (_, again) = get(&app, "/previews.json", &[]).await;
+    assert_eq!(again, body, "the same bytes within the minute");
+    let (resp, gz) = get_bytes(&app, "/previews.json", &[("accept-encoding", "gzip")]).await;
+    assert_eq!(resp.headers()[header::CONTENT_ENCODING], "gzip");
+    assert_eq!(resp.headers()[header::VARY], "Accept-Encoding");
+    let mut plain = String::new();
+    std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(gz.as_slice()), &mut plain)
+        .unwrap();
+    assert_eq!(plain, body);
 }
 
 #[tokio::test]

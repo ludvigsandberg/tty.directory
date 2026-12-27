@@ -214,6 +214,7 @@ pub async fn app_action(
             {
                 Ok(Ok(())) => {
                     state.invalidate_listing().await;
+                    state.clear_previews().await;
                     if !hide {
                         state.wake_scheduler();
                     }
@@ -292,7 +293,10 @@ pub async fn app_action(
             )
             .await
             {
-                Ok(_) => redirect(&back),
+                Ok(_) => {
+                    state.clear_previews().await;
+                    redirect(&back)
+                }
                 Err(e) => super::server_error("hide/show greeting", e.into()),
             }
         }

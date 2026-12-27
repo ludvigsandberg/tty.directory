@@ -479,6 +479,8 @@ pub async fn owner_action(
     match result {
         Ok(_) => {
             state.invalidate_listing().await;
+            // A greeting turned off leaves the hover popup at once (0.3.8).
+            state.clear_previews().await;
             if form.action == "dormant" || form.action == "live" {
                 state.wake_scheduler();
             }
