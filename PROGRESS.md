@@ -21,7 +21,8 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
-| 0.3.7 — Usage counters (D61), GoatCounter server-side (D60) | See "0.3.7" below. |
+| 0.3.8 — `/previews.json` cached (pre-launch load fix) | See "0.3.8" below. |
+| 0.3.7 — Usage counters (D61), GoatCounter server-side (D60) | **Deployed 2026-12-27**; stats.tty.directory live. See "0.3.7" below. |
 | 0.3.6 — Listing details (D56), language filter (D57), English names and editorial descriptions (D58), greeting preview (D59) | See "0.3.6" below. |
 | 0.3.5 — Static player counts (D52), capitalized kinds (D53), never-blank cells (D54, D55), write transactions | **Deployed 2026-12-27.** See "0.3.5" below. |
 | 0.3.4 — Players-first default sort (D50), greetings in other charsets (D51) | **Deployed 2026-12-27** (migration 14). See "0.3.4" below. |
@@ -83,6 +84,13 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.8 — `/previews.json` built once a minute (2026-12-27)
+
+- Found in the pre-launch check (Hacker News): `/previews.json` was rebuilt for every request. It took ~95 ms of CPU with ~900 greetings, 364 KB gzipped; 20 concurrent requests took 2 s on the VPS's single core. Every desktop visitor fetches it once per page load.
+- Now `web::preview::bundle` builds it at most once per `BUNDLE_TTL` (60 s), under an async mutex so a burst waits for one build. It serves the stored JSON or its stored gzip (`Vary: Accept-Encoding`).
+- An admin's greeting hide, a listing hide and an owner's capture opt-out clear it at once (`AppState::clear_previews`).
+- Test: the same bytes within the minute even after a new capture; gzip decodes to the same JSON. fmt, clippy, tests (305 unit, 167 integration), browser check all passed.
 
 ## 0.3.7 — Usage counters, GoatCounter (server-side) (2026-12-27)
 
