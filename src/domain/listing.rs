@@ -133,9 +133,11 @@ impl ListingRow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sort {
-    /// Default (D25): likes desc, ties interleaved by kind.
-    #[default]
+    /// Likes desc, ties interleaved by kind (D25; the default until 0.3.4).
     Popular,
+    /// The default since 0.3.4 (D50): players online desc, then likes. Few listings have
+    /// likes yet, while ~1,000 MUDs report players.
+    #[default]
     Players,
     Newest,
     Uptime,
@@ -143,7 +145,7 @@ pub enum Sort {
 
 impl Sort {
     /// The default sort comes first: app.js treats `data-sorts`' first entry as the default.
-    pub const ALL: [Sort; 4] = [Sort::Popular, Sort::Players, Sort::Newest, Sort::Uptime];
+    pub const ALL: [Sort; 4] = [Sort::Players, Sort::Popular, Sort::Newest, Sort::Uptime];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -649,7 +651,7 @@ pub(crate) mod tests {
         ]);
         assert_eq!(
             (q.kind, q.protocol, q.sort, q.dormant),
-            (None, Some(Protocol::TelnetTls), Sort::Popular, false)
+            (None, Some(Protocol::TelnetTls), Sort::Players, false) // junk sort → the default
         );
         let q = Query::from_pairs([("q", "  Dark\u{202E}  MUD \u{1B}[31m ")]);
         assert_eq!(q.q, "Dark MUD"); // the whole CSI sequence is stripped, not just ESC
@@ -807,17 +809,19 @@ pub(crate) mod tests {
         let mut rows = vec![row("a"), row("b"), row("c")];
         rows[2].likes = 5;
         let r = ranks(&rows);
-        assert_eq!(Sort::ALL[0], Sort::Popular);
-        assert_eq!(r[0], vec![1, 2, 0]); // Popular: c, a, b
+        assert_eq!(Sort::ALL[0], Sort::Players);
+        // Players (the default, D50): nobody reports players, so likes decide: c, a, b.
+        assert_eq!(r[0], vec![1, 2, 0]);
     }
 
     #[test]
-    fn popular_is_the_default() {
-        assert_eq!(Sort::default(), Sort::Popular);
-        assert_eq!(Query::default().with_sort(Sort::Popular).href(), "/");
+    fn players_is_the_default() {
+        // D50 (0.3.4): players online first; popular (likes) stays one click away.
+        assert_eq!(Sort::default(), Sort::Players);
+        assert_eq!(Query::default().with_sort(Sort::Players).href(), "/");
         assert_eq!(
-            Query::default().with_sort(Sort::Players).href(),
-            "/?sort=players"
+            Query::default().with_sort(Sort::Popular).href(),
+            "/?sort=popular"
         );
     }
 

@@ -67,8 +67,12 @@ async fn server_side_filters_and_sorts() {
     let (_, body) = get(&app, "/?q=fyrtorn", &[]).await;
     assert_eq!(visible(&body), ["kolmardens-fyrtorn"]);
 
-    // Default sort (D25): popular = likes desc.
+    // Default sort (D50, 0.3.4): players online desc.
     let (_, body) = get(&app, "/", &[]).await;
+    let v = visible(&body);
+    assert_eq!(&v[..3], ["glasswater-shores", "aardwolf", "achaea"]);
+    // Popular (D25, likes desc) is still one link away.
+    let (_, body) = get(&app, "/?sort=popular", &[]).await;
     let v = visible(&body);
     assert_eq!(
         &v[..3],
@@ -209,11 +213,12 @@ async fn one_live_count_tabs_and_sort_headers() {
     assert!(body.contains("href=\"/?dormant=1\" data-kind=\"\">All"));
     // Sort headers: links, the active one aria-current (M9: the list isn't an ARIA table,
     // so aria-sort, which ARIA allows only on column headers, was invalid).
-    assert!(body.contains("<a class=\"sort\" href=\"/bbs?dormant=1&amp;sort=players\" data-sort=\"players\"><span class=\"sr\">Sort by </span>Online"));
-    assert!(body.contains("<a class=\"sort\" href=\"/bbs?dormant=1\" data-sort=\"popular\" aria-current=\"true\"><span class=\"sr\">Sort by </span>Likes"));
+    // Players is the default (D50), so Online needs no parameter and Likes does.
+    assert!(body.contains("<a class=\"sort\" href=\"/bbs?dormant=1\" data-sort=\"players\" aria-current=\"true\"><span class=\"sr\">Sort by </span>Online"));
+    assert!(body.contains("<a class=\"sort\" href=\"/bbs?dormant=1&amp;sort=popular\" data-sort=\"popular\"><span class=\"sr\">Sort by </span>Likes"));
     assert!(!body.contains("role=\"table\"") && !body.contains("role=\"row\""));
     // The default sort is first in data-sorts (app.js relies on that).
-    assert!(body.contains("data-sorts=\"popular players newest uptime\""));
+    assert!(body.contains("data-sorts=\"players popular newest uptime\""));
     // The Filters disclosure shows how many hidden filters are active.
     let fcount = body.split("id=\"fcount\"").nth(1).unwrap();
     assert!(fcount.starts_with("> · 1</span>"), "{}", &fcount[..40]);
