@@ -63,6 +63,18 @@ function domainWord(h) {
   return baseDomain(h).split('.')[0];
 }
 
+/** mu*index's charset field as `apps.charset` (the same names as `preview::Charset`);
+ * UTF-8, ASCII and unknown names are null: nothing to record. */
+function charsetName(v) {
+  const n = String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (['gbk', 'gb2312', 'gb18030', 'cp936', 'euccn', '936'].includes(n)) return 'gbk';
+  if (['big5', 'big5hkscs', 'cp950', '950'].includes(n)) return 'big5';
+  if (['euckr', 'ksc5601', 'cp949', 'uhc', '949'].includes(n)) return 'euc-kr';
+  if (['iso88591', 'latin1', 'l1', 'windows1252', 'cp1252', 'iso885915', 'latin9'].includes(n)) return 'latin1';
+  if (['cp437', 'ibm437', '437', 'pc8'].includes(n)) return 'cp437';
+  return null;
+}
+
 // A real web address: a host after the scheme (CoffeeMud's unconfigured "http:///" and
 // "http://:27744/" aren't).
 const okUrl = (u) =>
@@ -99,6 +111,7 @@ for (const g of mu) {
     name: g.fields?.name?.value || g.name,
     eps,
     homepage: okUrl(website) ? website.trim() : '',
+    charset: charsetName(g.fields?.charset?.value),
     ref: `mu*index ${g.slug}`,
   });
 }
@@ -158,6 +171,7 @@ for (const c of candidates) {
   // A real name beats a hostname; mu*index facts beat LociTerm's.
   if (looksLikeHostname(g.name) && !looksLikeHostname(c.name)) g.name = c.name;
   if (!g.homepage && c.homepage) g.homepage = c.homepage;
+  if (!g.charset && c.charset) g.charset = c.charset;
 }
 
 // ---- drop what we list already --------------------------------------------------------
@@ -231,6 +245,7 @@ for (const g of fresh) {
     multi_user: multi,
     terminal_notes: notes.slice(0, 120),
     source: [...g.sources].sort().join(';'),
+    charset: g.charset ?? null,
   });
 }
 rows.sort((a, b) => a.name.localeCompare(b.name));
@@ -246,3 +261,17 @@ console.log(`hostname-only, not yet researched: ${needResearch.length}`);
 console.log(`rows written: ${rows.length}  kinds ${JSON.stringify(by('kind'))}  protocols ${JSON.stringify(by('protocol'))}  sources ${JSON.stringify(by('source'))}`);
 writeFileSync(`${OUT}.report.txt`, ['# merged', ...merged, '', '# skipped', ...skipped, '', '# hostname-only, needs research', ...needResearch, ''].join('\n'));
 console.log(`report: ${OUT}.report.txt`);
+
+// 0.3.4: mu*index's charset for rows already imported (the import CSV has no charset column):
+// `sqlite3 ttyd.sqlite < OUT.charsets.sql`. Values are from a fixed list; hosts are quoted.
+const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+const withCharset = rows.filter((r) => r.charset);
+const sql = [
+  '-- mu*index charsets for the seeded listings (scripts/seed_from_sources.mjs).',
+  'BEGIN;',
+  ...withCharset.map((r) => `UPDATE apps SET charset = ${q(r.charset)} WHERE host = ${q(r.host)} AND port = ${r.port} AND charset IS NULL;`),
+  'COMMIT;',
+  '',
+];
+writeFileSync(`${OUT}.charsets.sql`, sql.join('\n'));
+console.log(`charsets: ${withCharset.length} rows ${JSON.stringify(by('charset'))} → ${OUT}.charsets.sql`);

@@ -328,6 +328,17 @@ pub fn preview(slug: &str, now: i64) -> Option<crate::db::preview::Shown> {
             s.push_str("\r\n  \x1b[38;5;45m56 crew awake\x1b[0m · next shift in 1h 18m\r\n  > ");
             s.into_bytes()
         }
+        // 0.3.4: a Chinese greeting (two-column characters; the box drawing is two columns
+        // too on a CJK screen), as a GBK MUD's looks once decoded.
+        "red-dust" => {
+            let rule = "─".repeat(39);
+            format!(
+                "\x1b[36m{rule}\x1b[0m\r\n\r\n      \x1b[1;33m红尘客栈\x1b[0m   游戏地址 〖 reddust.example 992 〗\r\n\r\n  \
+                 红尘客栈已经运行了三十二天六小时。\r\n  目前共有 \x1b[1;32m5\x1b[0m 位玩家在线上。\r\n\r\n\
+                 \x1b[36m{rule}\x1b[0m\r\n  『您的名字』（新玩家请键入 new 注册）"
+            )
+            .into_bytes()
+        }
         _ => return None,
     };
     Some(crate::db::preview::Shown {

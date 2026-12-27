@@ -6,7 +6,7 @@
 use sqlx::SqlitePool;
 
 use super::apps::App;
-use crate::preview::Preview;
+use crate::preview::{Charset, Preview};
 
 /// How long between capture attempts.
 pub const CAPTURE_EVERY_SECS: i64 = 86400;
@@ -36,17 +36,51 @@ pub enum Capture {
 }
 
 impl Capture {
-    /// From what the probe read: `None` when no connection was made.
-    pub fn from_read(bytes: Option<&[u8]>) -> Capture {
+    /// From what the probe read: `None` when no connection was made. `charset`: what the
+    /// server uses when it isn't UTF-8 ([`charset_for`]).
+    pub fn from_read(bytes: Option<&[u8]>, charset: Option<Charset>) -> Capture {
         match bytes {
             None => Capture::Failed,
             Some(b) if b.len() >= crate::probe::mssp::CAPTURE_MAX => Capture::Failed,
-            Some(b) => match Preview::from_bytes(b) {
+            Some(b) => match Preview::from_bytes_as(b, charset) {
                 Some(p) => Capture::Screen(p),
                 None => Capture::Empty,
             },
         }
     }
+}
+
+/// The charset to read an app's greeting in when it isn't UTF-8 (0.3.4): what the server
+/// declares in MSSP `CHARSET` (this probe's, else the last one stored), else what a
+/// directory recorded (`apps.charset`). A declared UTF-8 or ASCII doesn't count (valid UTF-8
+/// is read as UTF-8 anyway, so the next source decides for bytes that aren't).
+pub async fn charset_for(
+    pool: &SqlitePool,
+    app_id: i64,
+    mssp: Option<&std::collections::BTreeMap<String, Vec<String>>>,
+) -> sqlx::Result<Option<Charset>> {
+    let first = |raw: &std::collections::BTreeMap<String, Vec<String>>| {
+        raw.get("CHARSET")
+            .into_iter()
+            .flatten()
+            .find_map(|v| Charset::parse(v))
+    };
+    if let Some(c) = mssp.and_then(first) {
+        return Ok(Some(c));
+    }
+    let (stored, recorded): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT m.raw_json, a.charset FROM apps a LEFT JOIN app_meta m ON m.app_id = a.id WHERE a.id = ?",
+    )
+    .bind(app_id)
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or((None, None));
+    let stored = stored
+        .and_then(|j| {
+            serde_json::from_str::<std::collections::BTreeMap<String, Vec<String>>>(&j).ok()
+        })
+        .and_then(|raw| first(&raw));
+    Ok(stored.or_else(|| recorded.as_deref().and_then(Charset::parse)))
 }
 
 /// The captured preview, unless the owner opted out or an admin hid it.

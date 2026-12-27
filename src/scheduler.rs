@@ -470,7 +470,16 @@ async fn run_meta<R: Resolve>(
         }
     }
     if capture {
-        let result = crate::db::preview::Capture::from_read(screen.as_deref());
+        // 0.3.4: read the screen in the server's charset when it isn't UTF-8 (this probe's
+        // MSSP CHARSET, the last one stored, or the directory's record).
+        let mssp_vars = match &outcome {
+            MetaOutcome::Mssp(m) => Some(&m.raw),
+            _ => None,
+        };
+        let charset = crate::db::preview::charset_for(pool, target.id, mssp_vars)
+            .await
+            .unwrap_or(None);
+        let result = crate::db::preview::Capture::from_read(screen.as_deref(), charset);
         if let Err(e) = crate::db::preview::record_capture(pool, target.id, now(), &result).await {
             tracing::error!(app = %target.slug, error = %e, "recording screen capture");
         }

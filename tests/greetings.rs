@@ -125,11 +125,11 @@ async fn latest_capture_failed_empty_and_truncated() {
         .unwrap();
     let flood = vec![b'x'; ttyd::probe::mssp::CAPTURE_MAX];
     assert_eq!(
-        Capture::from_read(Some(&flood)),
+        Capture::from_read(Some(&flood), None),
         Capture::Failed,
         "truncated"
     );
-    assert_eq!(Capture::from_read(None), Capture::Failed);
+    assert_eq!(Capture::from_read(None, None), Capture::Failed);
     assert_eq!(shown().await.as_deref(), Some("HELLO"));
     assert_eq!(
         versions(&pool, a.id).await,
@@ -137,7 +137,10 @@ async fn latest_capture_failed_empty_and_truncated() {
         "failed captures store nothing"
     );
     // Nothing visible: ignored like a failed capture; the last screen stays shown.
-    assert_eq!(Capture::from_read(Some(b"\x1b[2J   ")), Capture::Empty);
+    assert_eq!(
+        Capture::from_read(Some(b"\x1b[2J   "), None),
+        Capture::Empty
+    );
     preview::record_capture(&pool, a.id, NOW + 2 * DAY, &Capture::Empty)
         .await
         .unwrap();
@@ -420,4 +423,77 @@ async fn previews_are_prefetched_once_never_in_the_list() {
         let (_, body) = get(&app, path, &[]).await;
         assert!(!body.contains("HELLO"), "{path}");
     }
+}
+
+#[tokio::test]
+async fn the_greeting_charset_comes_from_the_server_then_the_directory() {
+    use std::collections::BTreeMap;
+    use ttyd::preview::Charset;
+    let (_app, pool) = setup().await;
+    let a = insert(&pool, "chinese-mud", "telnet", "live").await;
+    let vars = |cs: &str| -> BTreeMap<String, Vec<String>> {
+        [("CHARSET".to_string(), vec![cs.to_string()])]
+            .into_iter()
+            .collect()
+    };
+    // Nothing known: CP437 later (None here).
+    assert_eq!(preview::charset_for(&pool, a.id, None).await.unwrap(), None);
+    // The directory's record (mu*index's charset field, via apps.charset).
+    sqlx::query("UPDATE apps SET charset = 'big5' WHERE id = ?")
+        .bind(a.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        preview::charset_for(&pool, a.id, None).await.unwrap(),
+        Some(Charset::Big5)
+    );
+    // The server's own MSSP CHARSET comes first; a declared UTF-8 doesn't decide.
+    let gbk = vars("GBK");
+    assert_eq!(
+        preview::charset_for(&pool, a.id, Some(&gbk)).await.unwrap(),
+        Some(Charset::Gbk)
+    );
+    let utf8 = vars("UTF-8");
+    assert_eq!(
+        preview::charset_for(&pool, a.id, Some(&utf8))
+            .await
+            .unwrap(),
+        Some(Charset::Big5)
+    );
+    // The last MSSP stored counts when this probe had none.
+    ttyd::db::probe::record_meta(
+        &pool,
+        a.id,
+        NOW,
+        &ttyd::probe::mssp::Meta::from_vars(vars("euc-kr")),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        preview::charset_for(&pool, a.id, None).await.unwrap(),
+        Some(Charset::EucKr)
+    );
+    // The database only takes known names.
+    assert!(
+        sqlx::query("UPDATE apps SET charset = 'klingon' WHERE id = ?")
+            .bind(a.id)
+            .execute(&pool)
+            .await
+            .is_err()
+    );
+    // End to end: GBK bytes become Chinese with the charset, CP437 without.
+    let bytes = encoding_rs_gbk("欢迎光临");
+    match Capture::from_read(Some(&bytes), Some(Charset::Gbk)) {
+        Capture::Screen(p) => assert_eq!(p.plain(), "欢迎光临"),
+        other => panic!("{other:?}"),
+    }
+    match Capture::from_read(Some(&bytes), None) {
+        Capture::Screen(p) => assert_ne!(p.plain(), "欢迎光临"),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn encoding_rs_gbk(s: &str) -> Vec<u8> {
+    encoding_rs::GBK.encode(s).0.into_owned()
 }

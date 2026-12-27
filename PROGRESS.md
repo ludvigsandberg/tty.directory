@@ -21,7 +21,8 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
-| 0.3.2 — Seed from mu*index and LociTerm (D49), page cache | See "0.3.2" below. |
+| 0.3.4 — Players-first default sort (D50), greetings in other charsets (D51) | See "0.3.4" below. |
+| 0.3.2–0.3.3 — Seed from mu*index and LociTerm (D49), page cache, import fix | **Deployed and imported 2026-12-26**: 958 new listings, 968 live after verification. |
 | 0.3.1 — MSSP snapshot fix, backup failure alert | **Deployed 2026-12-26.** Migration 12; 633 snapshots merged into 38. Nightly job verified every layer; `TTYD_BACKUP_MAX_AGE_HOURS=30` set and the 503 tested. See "0.3.1" below. |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
 
@@ -79,6 +80,21 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.4 — Players-first sort, greetings in other charsets (2026-12-27)
+
+Your report: some listings show no uptime; Chinese greetings render as garbage; the default sort should be players for now.
+
+- **Missing uptime: not a bug.** Uptime shows once an app's first check is 24 h old (design tweak, `UPTIME_MIN_HISTORY_SECS`); before that the row is empty and the page says "Collecting data". 854 of 968 live listings were imported 2026-12-26 20:36–20:40 UTC and get their uptime from ~20:40 UTC on the 27th.
+- **Default sort: players online** (D50). `Sort::Players` is the default and first in `Sort::ALL` (app.js takes the first as the default); `?sort=popular` (the Likes header) keeps D25's order. The terminal list is unchanged (popular). Tests that asserted the old default now assert the new one (unit, route and browser checks).
+- **Greeting charsets** (D51, migration 0014 `apps.charset`):
+  - `preview::Charset` (GBK as GB18030, Big5, EUC-KR, Latin-1 as Windows-1252, CP437) via `encoding_rs`; `decode_as`: UTF-8 when valid, else the charset, else CP437.
+  - `db::preview::charset_for`: this probe's MSSP `CHARSET`, else the last stored, else `apps.charset` (a declared UTF-8 doesn't decide).
+  - Wide characters take two columns in the 80×25 grid (`Cell.cont`); on a CJK screen every non-ASCII character does. `from_body` budgets 80 columns by width. The HTML puts each in `span.w` (`display: inline-block; width: 2ch`), and doubles `─ ━ ═` in it so rules stay lines.
+  - `scripts/seed_from_sources.mjs` also writes `OUT.charsets.sql`: mu*index's charset for 110 seeded rows (45 latin1, 20 big5, 20 euc-kr, 19 gbk, 6 cp437).
+  - Fixture: Red Dust has a Chinese greeting; the browser check measures every `span.w` as two columns at 375 and 1280.
+- Verified: fmt, clippy, tests (290 unit, 149 integration), browser check 629 passed. Seen: `1280-cjk-greeting.png`.
+- Assumptions: byte patterns can't tell GBK from Big5 from CP437 art, so only a declared or recorded charset changes decoding (no guessing). Greeting versions archived before 0.3.4 for those apps were decoded as CP437 and are deleted on deploy; they're recaptured within the meta interval.
 
 ## 0.3.3 — Import while the server runs (2026-12-26)
 
@@ -1578,6 +1594,7 @@ Simplest-option choices made under CLAUDE.md rule 4:
 | `hmac` 0.13 | `HMAC(daily salt, ip)` for rate-limit keys, so raw IPs are never kept (§15). Already in the build. |
 | `russh` 0.65 (`ring` only; default features off) | The SSH server the spec names (§3.2). Leaving defaults off means no aws-lc-rs (CMake/NASM on Windows), no zlib, and no `rsa` crate, which has an open timing-attack advisory and isn't needed with an Ed25519 host key. Its client half is used in tests. |
 
+| `encoding_rs` 0.8 | 0.3.4: decodes greetings in GBK/GB18030, Big5, EUC-KR and Windows-1252 (D51). Mozilla's implementation of the WHATWG Encoding Standard (Firefox uses it); no dependencies of note. |
 | `flate2` 1.1 | 0.3.2: gzips the cached logged-out directory pages once instead of per request. Already in the build (tower-http's compression uses it). |
 | `zstd` 0.14 (default features off) | 0.3.0: compresses stored greeting versions (D47), about 2–4× smaller than raw ANSI. The standard binding to the reference C library, widely used. |
 

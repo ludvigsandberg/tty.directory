@@ -455,14 +455,16 @@ await key('Escape', 'Escape', 27);
 v = await visibleSlugs();
 check(await evaluate(`document.getElementById('q').value`) === '' && v.length > 30, 'Esc clears search');
 
-// Default is popular (D25); sort by clicking the Online header.
+// Default is players online (D50, 0.3.4); sort by clicking the Likes header (popular, D25).
 v = await visibleSlugs();
-check(v[0] === 'glasswater-shores' && v[1] === 'pixelwar', `default sort is popular (${v.slice(0, 3)})`);
-await evaluate(`document.querySelector('.head .sort[data-sort=players]').click()`);
+check(v[0] === 'glasswater-shores' && v[1] === 'aardwolf', `default sort is players (${v.slice(0, 3)})`);
+const sortState0 = await evaluate(`[...document.querySelectorAll('.head .sort')].map(a => (a.getAttribute('aria-current') === 'true' ? 'current' : 'none') + ':' + a.textContent.replace('Sort by ', '').trim())`);
+check(sortState0.join(' ') === 'current:Online↓ none:Uptime none:Likes', `Online is marked as the default (${sortState0.join(' ')})`);
+await evaluate(`document.querySelector('.head .sort[data-sort=popular]').click()`);
 v = await visibleSlugs();
-check(v[0] === 'glasswater-shores' && v[1] === 'aardwolf' && (await evaluate('location.search')) === '?sort=players', `Online header sorts (${v.slice(0, 3)})`);
+check(v[0] === 'glasswater-shores' && v[1] === 'pixelwar' && (await evaluate('location.search')) === '?sort=popular', `Likes header sorts (${v.slice(0, 3)})`);
 const sortState = await evaluate(`[...document.querySelectorAll('.head .sort')].map(a => (a.getAttribute('aria-current') === 'true' ? 'current' : 'none') + ':' + a.textContent.replace('Sort by ', '').trim())`);
-check(sortState.join(' ') === 'current:Online↓ none:Uptime none:Likes', `aria-current and indicator follow (${sortState.join(' ')})`);
+check(sortState.join(' ') === 'none:Online none:Uptime current:Likes↓', `aria-current and indicator follow (${sortState.join(' ')})`);
 // Kind by clicking a tab.
 await evaluate(`document.querySelector('.tab[data-kind=pubnix]').click()`);
 v = await visibleSlugs();
@@ -481,13 +483,13 @@ const shotFilters = await send('Page.captureScreenshot', { format: 'png' });
 writeFileSync(join(OUT, '1280-filters-open.png'), Buffer.from(shotFilters.data, 'base64'));
 const after = (await visibleSlugs()).length;
 check(after > before && (await evaluate(`[...document.querySelectorAll('#list > li.row:not([hidden])')].some(e => e.dataset.dormant === '1')`)), `Include dormant shows dormant rows (${before} -> ${after})`);
-check((await evaluate('location.search')) === '?dormant=1&sort=players', `URL reflects state (${await evaluate('location.search')})`);
+check((await evaluate('location.search')) === '?dormant=1&sort=popular', `URL reflects state (${await evaluate('location.search')})`);
 // ---- M6.5 (D32): Multi-user only ----
 check(!(await evaluate(`document.getElementById('haiku').hidden`)), 'single-user apps are listed by default');
 await evaluate(`document.querySelector('input[name=multi]').click()`);
 check(await evaluate(`document.getElementById('haiku').hidden`), 'Multi-user only hides single-user apps');
 check((await evaluate(`document.getElementById('fcount').textContent`)) === ' · 2', 'Filters count includes Multi-user only');
-check((await evaluate('location.search')) === '?multi=1&dormant=1&sort=players', `URL reflects Multi-user only (${await evaluate('location.search')})`);
+check((await evaluate('location.search')) === '?multi=1&dormant=1&sort=popular', `URL reflects Multi-user only (${await evaluate('location.search')})`);
 writeFileSync(join(OUT, '1280-filters-multi-user.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 await evaluate(`document.querySelector('input[name=multi]').click()`);
 check(!(await evaluate(`document.getElementById('haiku').hidden`)), 'turning it off shows them again');
@@ -1084,6 +1086,23 @@ for (const w of [375, 1280]) {
   if (w === 1280) writeFileSync(join(OUT, '1280-greeting-dormant.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   // The dormant app's chart shows it down (fixture follows the status).
   check(await evaluate(`[...document.querySelectorAll('.chart.range rect')].some((r) => r.getAttribute('class') === 'u-zero')`), `${w} dormant: the chart shows the outage`);
+}
+// 0.3.4: a Chinese greeting keeps its columns: every wide character (span.w) is exactly two
+// mono columns, whatever font draws it.
+for (const w of [375, 1280]) {
+  await load(BASE + '/a/red-dust', { width: w, height: 1400, js: false });
+  const m = await evaluate(`(() => {
+    const tp = document.querySelector('.tp');
+    if (!tp) return null;
+    const probe = document.createElement('span'); probe.textContent = '0000000000'; tp.appendChild(probe);
+    const ch = probe.getBoundingClientRect().width / 10; probe.remove();
+    const ws = [...tp.querySelectorAll('.w')].map((s) => s.getBoundingClientRect().width);
+    return { n: ws.length, ch, min: Math.min(...ws), max: Math.max(...ws), rows: tp.textContent.split('\\n').length };
+  })()`);
+  check(m && m.n > 40, `${w} CJK greeting: wide characters marked (${m && m.n})`);
+  check(m && Math.abs(m.min - 2 * m.ch) < 0.5 && Math.abs(m.max - 2 * m.ch) < 0.5, `${w} CJK greeting: each wide character is two columns (${m && [m.min, m.max, 2 * m.ch].map((x) => x.toFixed(2))})`);
+  check(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), `${w} CJK greeting: no horizontal overflow`);
+  if (w === 1280) writeFileSync(join(OUT, '1280-cjk-greeting.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 }
 // D48: a changed SSH host key shows in the listing's meta list, plain.
 for (const w of [375, 1280]) {

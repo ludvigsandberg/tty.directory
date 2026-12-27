@@ -662,6 +662,9 @@ kbd {
   font-variant-ligatures: none;
 }
 .tp .b { font-weight: 700; }
+/* A wide (CJK) character: exactly two columns, whatever width the fallback font draws it at
+   (0.3.4); without this, a Chinese or Korean screen's columns drift apart. */
+.tp .w { display: inline-block; width: 2ch; height: 1lh; overflow: hidden; vertical-align: top; text-align: center; }
 /* The hover popup beside a list row: fixed, so nothing moves, and the shortcut list's own
    surface (.keys: the same border, background and padding). It never takes the pointer. */
 .tp-pop {

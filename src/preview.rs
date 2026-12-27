@@ -34,29 +34,112 @@ const MAX_SEQ: usize = 256;
 /// CP437 bytes 0x80–0xFF.
 const CP437_HIGH: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{A0}";
 
+/// A greeting's character set when it isn't UTF-8 (0.3.4): what the server declares (MSSP
+/// `CHARSET`) or what a directory recorded (`apps.charset`). Without one, CP437.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Charset {
+    /// The DOS code page of BBS and MUD art.
+    Cp437,
+    /// ISO-8859-1 / Windows-1252: accented Western European text.
+    Latin1,
+    /// Simplified Chinese (decoded as GB18030, its superset).
+    Gbk,
+    /// Traditional Chinese.
+    Big5,
+    /// Korean.
+    EucKr,
+}
+
+impl Charset {
+    /// From a name as servers and directories write it ("GBK", "big5", "ISO-8859-1",
+    /// "windows-1252", "EUC-KR", "IBM437"…). UTF-8 and ASCII are `None`: nothing to do.
+    pub fn parse(name: &str) -> Option<Charset> {
+        let n: String = name
+            .trim()
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect();
+        Some(match n.as_str() {
+            "gbk" | "gb2312" | "gb18030" | "cp936" | "euccn" | "936" => Charset::Gbk,
+            "big5" | "big5hkscs" | "cp950" | "950" => Charset::Big5,
+            "euckr" | "ksc5601" | "cp949" | "uhc" | "949" => Charset::EucKr,
+            "iso88591" | "latin1" | "l1" | "windows1252" | "cp1252" | "iso885915" | "latin9" => {
+                Charset::Latin1
+            }
+            "cp437" | "ibm437" | "437" | "pc8" => Charset::Cp437,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Charset::Cp437 => "cp437",
+            Charset::Latin1 => "latin1",
+            Charset::Gbk => "gbk",
+            Charset::Big5 => "big5",
+            Charset::EucKr => "euc-kr",
+        }
+    }
+}
+
 /// UTF-8 when the bytes are valid UTF-8, otherwise CP437 (the DOS code page of BBS and MUD
 /// art) for bytes 0x80–0xFF.
 pub fn decode(bytes: &[u8]) -> String {
+    decode_as(bytes, None)
+}
+
+/// UTF-8 when the bytes are valid UTF-8 (whatever the server declares), otherwise
+/// `charset`, otherwise CP437.
+pub fn decode_as(bytes: &[u8], charset: Option<Charset>) -> String {
     let bytes = &bytes[..bytes.len().min(MAX_INPUT)];
+    let legacy =
+        |enc: &'static encoding_rs::Encoding| enc.decode_without_bom_handling(bytes).0.into_owned();
     match std::str::from_utf8(bytes) {
         Ok(s) => s.to_string(),
         // A capture can be cut in the middle of a UTF-8 character: still UTF-8.
         Err(e) if e.error_len().is_none() => {
             String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned()
         }
-        Err(_) => {
-            let high: Vec<char> = CP437_HIGH.chars().collect();
-            bytes
-                .iter()
-                .map(|&b| {
-                    if b < 0x80 {
-                        b as char
-                    } else {
-                        high[(b - 0x80) as usize]
-                    }
-                })
-                .collect()
-        }
+        Err(_) => match charset {
+            Some(Charset::Gbk) => legacy(encoding_rs::GB18030),
+            Some(Charset::Big5) => legacy(encoding_rs::BIG5),
+            Some(Charset::EucKr) => legacy(encoding_rs::EUC_KR),
+            Some(Charset::Latin1) => legacy(encoding_rs::WINDOWS_1252),
+            Some(Charset::Cp437) | None => {
+                let high: Vec<char> = CP437_HIGH.chars().collect();
+                bytes
+                    .iter()
+                    .map(|&b| {
+                        if b < 0x80 {
+                            b as char
+                        } else {
+                            high[(b - 0x80) as usize]
+                        }
+                    })
+                    .collect()
+            }
+        },
+    }
+}
+
+/// East Asian wide and fullwidth characters: two columns in a terminal (Han, Hangul, Kana,
+/// fullwidth forms, CJK punctuation).
+fn is_wide(c: char) -> bool {
+    matches!(c as u32,
+        0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0x33FF | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF | 0xA000..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF
+        | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6 | 0x20000..=0x3FFFD)
+}
+
+/// How many columns `c` takes. On a screen with CJK text (`cjk`), every non-ASCII
+/// character does, as CJK terminals draw them: box drawing and the like are double-byte
+/// characters in GBK, Big5 and EUC-KR, and the screens are laid out that way.
+fn width(c: char, cjk: bool) -> usize {
+    if is_wide(c) || (cjk && !c.is_ascii()) {
+        2
+    } else {
+        1
     }
 }
 
@@ -119,6 +202,8 @@ struct Cell {
     fg: Option<u8>,
     bg: Option<u8>,
     bold: bool,
+    /// The right half of a wide character to its left (0.3.4): not a character itself.
+    cont: bool,
 }
 
 impl Cell {
@@ -128,6 +213,7 @@ impl Cell {
             fg: None,
             bg,
             bold: false,
+            cont: false,
         }
     }
 }
@@ -157,10 +243,12 @@ struct Screen {
     attr: Attr,
     saved: (usize, usize),
     state: State,
+    /// The text has CJK characters: every non-ASCII character is two columns ([`width`]).
+    cjk: bool,
 }
 
 impl Screen {
-    fn new() -> Screen {
+    fn new(cjk: bool) -> Screen {
         Screen {
             cells: vec![[Cell::blank(None); COLS]; ROWS],
             x: 0,
@@ -169,6 +257,7 @@ impl Screen {
             attr: Attr::default(),
             saved: (0, 0),
             state: State::Ground,
+            cjk,
         }
     }
 
@@ -187,17 +276,33 @@ impl Screen {
             self.line_feed();
             self.wrap = false;
         }
+        let w = width(c, self.cjk);
+        // A wide character doesn't fit in the last column: it starts the next line.
+        if w == 2 && self.x + 1 >= COLS {
+            self.x = 0;
+            self.line_feed();
+        }
         let (fg, bg, bold) = self.attr.cell();
-        self.cells[self.y][self.x] = Cell {
+        let cell = Cell {
             ch: c,
             fg,
             bg,
             bold,
+            cont: false,
         };
-        if self.x + 1 >= COLS {
+        self.cells[self.y][self.x] = cell;
+        if w == 2 {
+            self.cells[self.y][self.x + 1] = Cell {
+                ch: ' ',
+                cont: true,
+                ..cell
+            };
+        }
+        if self.x + w >= COLS {
+            self.x = COLS - 1;
             self.wrap = true;
         } else {
-            self.x += 1;
+            self.x += w;
         }
     }
 
@@ -309,7 +414,7 @@ impl Screen {
                 self.line_feed();
             }
             'M' => self.y = self.y.saturating_sub(1),
-            'c' => *self = Screen::new(),
+            'c' => *self = Screen::new(self.cjk),
             _ => {}
         }
     }
@@ -441,8 +546,14 @@ impl Preview {
         Preview::from_text(&decode(bytes))
     }
 
+    /// [`Preview::from_bytes`] for a server that declared (or is known to use) `charset`
+    /// (0.3.4); valid UTF-8 is still read as UTF-8.
+    pub fn from_bytes_as(bytes: &[u8], charset: Option<Charset>) -> Option<Preview> {
+        Preview::from_text(&decode_as(bytes, charset))
+    }
+
     pub fn from_text(text: &str) -> Option<Preview> {
-        let mut s = Screen::new();
+        let mut s = Screen::new(text.chars().take(MAX_INPUT).any(is_wide));
         for c in text.chars().take(MAX_INPUT) {
             s.feed(c);
         }
@@ -457,7 +568,8 @@ impl Preview {
                     .map(|i| i + 1)
                     .unwrap_or(0);
                 let mut spans: Vec<Span> = Vec::new();
-                for c in &row[..end] {
+                // The right halves of wide characters aren't characters.
+                for c in row[..end].iter().filter(|c| !c.cont) {
                     let (fg, bg, fl) = (color(c.fg), color(c.bg), u8::from(c.bold));
                     // A space shows only its background: merge it into a neighbour that
                     // has the same background.
@@ -547,14 +659,24 @@ impl Preview {
     pub fn from_body(body: &str) -> Option<Preview> {
         let mut p: Preview = serde_json::from_str(body).ok()?;
         p.rows.truncate(ROWS);
+        let cjk = p.cjk();
         for row in &mut p.rows {
+            // 80 columns: a wide character takes two (0.3.4).
             let mut left = COLS;
             row.retain_mut(|s| {
                 s.0 = s.0.clamp(-1, 255);
                 s.1 = s.1.clamp(-1, 255);
                 s.2 &= 1;
-                s.3 = s.3.chars().filter_map(screen_char).take(left).collect();
-                left -= s.3.chars().count();
+                let mut kept = String::new();
+                for c in s.3.chars().filter_map(screen_char) {
+                    let w = width(c, cjk);
+                    if w > left {
+                        break;
+                    }
+                    left -= w;
+                    kept.push(c);
+                }
+                s.3 = kept;
                 !s.3.is_empty()
             });
         }
@@ -601,20 +723,55 @@ impl Preview {
     /// terminal palette in the stylesheet (`f<n>` foreground, `g<n>` background, `b` bold).
     /// No colour values or styles in the markup (CSP).
     pub fn html(&self) -> Markup {
+        let cjk = self.cjk();
         html! {
             pre.tp {
                 @for (i, row) in self.rows.iter().enumerate() {
                     @if i > 0 { "\n" }
                     @for (fg, bg, fl, text) in row {
                         @if *fg < 0 && *bg < 0 && *fl == 0 {
-                            (text)
+                            (cells(text, cjk))
                         } @else {
-                            span class=(classes(*fg, *bg, *fl)) { (text) }
+                            span class=(classes(*fg, *bg, *fl)) { (cells(text, cjk)) }
                         }
                     }
                 }
             }
         }
+    }
+
+    /// The screen has CJK text (0.3.4): see [`width`].
+    fn cjk(&self) -> bool {
+        self.rows.iter().flatten().any(|s| s.3.chars().any(is_wide))
+    }
+}
+
+/// A span's text with each two-column character in a `span.w`, two columns wide in the
+/// stylesheet: CJK glyphs come from a fallback font whose width isn't the mono font's, so
+/// without it the columns of a Chinese, Japanese or Korean screen drift apart.
+fn cells(text: &str, cjk: bool) -> Markup {
+    // (wide, text): runs of one-column characters, and each wide character on its own.
+    let mut parts: Vec<(bool, String)> = Vec::new();
+    for c in text.chars() {
+        let wide = width(c, cjk) == 2;
+        match parts.last_mut() {
+            Some((false, run)) if !wide => run.push(c),
+            _ => parts.push((wide, c.to_string())),
+        }
+    }
+    html! {
+        @for (wide, t) in &parts {
+            @if *wide { span.w { (doubled_rule(t)) } } @else { (t) }
+        }
+    }
+}
+
+/// A horizontal rule character in a two-column cell is drawn twice, so a CJK screen's
+/// `──────` stays one line instead of dashes (the mono font draws it one column wide).
+fn doubled_rule(t: &str) -> String {
+    match t {
+        "─" | "━" | "═" => t.repeat(2),
+        _ => t.to_string(),
     }
 }
 
@@ -867,6 +1024,104 @@ mod tests {
             fp("v menu"),
             "a digit run is still a placeholder, not nothing"
         );
+    }
+
+    fn encoded(enc: &'static encoding_rs::Encoding, s: &str) -> Vec<u8> {
+        enc.encode(s).0.into_owned()
+    }
+
+    #[test]
+    fn charset_names() {
+        for (name, want) in [
+            ("GBK", Some(Charset::Gbk)),
+            ("gb2312", Some(Charset::Gbk)),
+            ("Big5", Some(Charset::Big5)),
+            ("EUC-KR", Some(Charset::EucKr)),
+            ("iso-8859-1", Some(Charset::Latin1)),
+            ("windows-1252", Some(Charset::Latin1)),
+            ("IBM437", Some(Charset::Cp437)),
+            ("UTF-8", None),
+            ("ASCII", None),
+            ("klingon", None),
+        ] {
+            assert_eq!(Charset::parse(name), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn legacy_charsets_decode_when_the_bytes_arent_utf8() {
+        // A GBK greeting like 妖神之争's (0.3.4): CP437 without a charset, Chinese with one.
+        let gbk = encoded(encoding_rs::GBK, "妖神之争 欢迎");
+        assert_eq!(decode_as(&gbk, Some(Charset::Gbk)), "妖神之争 欢迎");
+        assert_ne!(decode(&gbk), "妖神之争 欢迎");
+        assert_eq!(
+            decode_as(&encoded(encoding_rs::BIG5, "歡迎光臨"), Some(Charset::Big5)),
+            "歡迎光臨"
+        );
+        assert_eq!(
+            decode_as(
+                &encoded(encoding_rs::EUC_KR, "환영합니다"),
+                Some(Charset::EucKr)
+            ),
+            "환영합니다"
+        );
+        assert_eq!(
+            decode_as(b"Caf\xe9 \xe0 la carte", Some(Charset::Latin1)),
+            "Café à la carte"
+        );
+        // Valid UTF-8 is UTF-8, whatever is declared.
+        assert_eq!(decode_as("妖神".as_bytes(), Some(Charset::Big5)), "妖神");
+    }
+
+    #[test]
+    fn wide_characters_take_two_columns() {
+        // ESC[1;6H puts Z in the 6th column: after "ab" (2) and 妖 (2), one blank.
+        let p = Preview::from_text("ab妖\x1b[1;6HZ").unwrap();
+        assert_eq!(p.plain(), "ab妖 Z");
+        // On a CJK screen box drawing is two columns too (GBK's double-byte ─).
+        let p = Preview::from_text("──A\r\n妖").unwrap();
+        assert_eq!(p.plain(), "──A\n妖");
+        let p = Preview::from_text("──\x1b[1;5HA\r\n妖").unwrap();
+        assert_eq!(
+            p.plain(),
+            "──A\n妖",
+            "A lands right after two double-width rules"
+        );
+        // Without CJK text it stays one column (CP437 art).
+        let p = Preview::from_text("──\x1b[1;3HA").unwrap();
+        assert_eq!(p.plain(), "──A");
+        // A wide character that doesn't fit in the last column starts the next line.
+        let p = Preview::from_text(&format!("{}妖", "x".repeat(79))).unwrap();
+        assert_eq!(p.plain(), format!("{}\n妖", "x".repeat(79)));
+        // 40 wide characters fill a row of 80 columns.
+        let p = Preview::from_text(&"妖".repeat(41)).unwrap();
+        assert_eq!(p.plain(), format!("{}\n妖", "妖".repeat(40)));
+    }
+
+    #[test]
+    fn wide_characters_render_two_columns_wide_and_survive_storage() {
+        let p = Preview::from_text("\x1b[33m妖神\x1b[0m ok").unwrap();
+        let html = p.html().into_string();
+        assert!(
+            html.contains("<span class=\"w\">妖</span><span class=\"w\">神</span>"),
+            "{html}"
+        );
+        // ASCII stays plain text (the space joins the coloured run before it, as always).
+        assert!(
+            html.contains("</span>ok") && !html.contains(">o<"),
+            "{html}"
+        );
+        let back = Preview::from_body(&p.body()).unwrap();
+        assert_eq!(back, p);
+        // The stored form keeps at most 80 columns: 40 wide characters, not 80.
+        let wide_row = Preview {
+            rows: vec![vec![(-1, -1, 0, "妖".repeat(50))]],
+        };
+        let kept = Preview::from_body(&wide_row.body()).unwrap();
+        assert_eq!(kept.rows[0][0].3.chars().count(), 40);
+        // The archive's ANSI round-trips to the same screen.
+        let q = Preview::from_text("── 妖神之争 ──\r\n\x1b[1;36m386\x1b[0m 位玩家").unwrap();
+        assert_eq!(Preview::from_bytes(q.to_ansi().as_bytes()), Some(q));
     }
 
     #[test]
