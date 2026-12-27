@@ -27,6 +27,11 @@ TLS       Use a MUD client with TLS (e.g. Mudlet, TinTin++). Note: certificate
 Website   twilight-realms.example
 Codebase  Custom
 Genre     Fantasy
+Language  English
+Charset   UTF-8
+Colour    256 colours
+Protocols GMCP, MCCP, MXP (reported by the server)
+Online    since 2000
 Tags      fantasy, game, newbie-friendly, roleplay
 Added     3 days ago
 Web       https://tty.directory/a/the-long-and-winding-realms-of-eternal-twilight

@@ -35,7 +35,7 @@ function options(name) {
 const kinds = [...html.matchAll(/<a class="tab"[^>]*data-kind="([^"]*)"/g)].map((m) => decode(m[1])).filter(Boolean);
 if (kinds.length < 4) throw new Error('kind tabs not found');
 const sorts = html.match(/data-sorts="([^"]*)"/)[1].split(' ');
-const allowed = { kind: kinds, protocol: options('protocol'), access: options('access'), status: options('status'), sort: sorts };
+const allowed = { kind: kinds, protocol: options('protocol'), access: options('access'), status: options('status'), language: options('language'), sort: sorts };
 
 // Category pages (D40) come from the tab links' paths, like in the browser.
 const paths = {};

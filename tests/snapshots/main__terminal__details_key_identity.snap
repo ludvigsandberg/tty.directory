@@ -16,6 +16,8 @@ Protocol  ssh
 Users     Multi-user
 Access    Open: just connect
 Identity  This app uses your SSH key as your identity.
+Host key  SHA256:00000000000000000000000000000002075dfixture
+Key type  ED25519
 Tags      chat
 Added     400 days ago
 Web       https://tty.directory/a/ssh-chat

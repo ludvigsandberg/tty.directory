@@ -5,6 +5,7 @@ use maud::{Markup, html};
 
 use crate::db::detail::Detail;
 use crate::domain::connect::{self, KEY_IDENTITY_NOTE, TLS_HINT};
+use crate::domain::facts::{Claim, Facts, REPORTED};
 use crate::domain::labels::{access_label, safe_url, short_url, tls_note_label, users_label};
 use crate::domain::listing::STATIC_HINT;
 use crate::domain::text::{ago, rfc3339, span, thousands, utc_stamp, ymd};
@@ -177,15 +178,25 @@ pub fn expanded(d: &Detail, now: i64, like: &LikeBox, chart: &Markup) -> Markup 
                 @if r.uses_key_identity && r.protocol == Protocol::Ssh {
                     dt { "Identity" } dd { (KEY_IDENTITY_NOTE) "." }
                 }
-                // D48: shown for 30 days after the server's SSH host key changed.
-                @if let Some(at) = d.host_key_changed {
-                    dt { "Host key" } dd { "Changed " (time(at, ymd(at))) }
+                // D56: the key as `ssh` shows it; D48: "changed" for 30 days after a change.
+                @if d.facts.host_key.is_some() || d.host_key_changed.is_some() {
+                    dt { "Host key" }
+                    dd {
+                        @if let Some(k) = &d.facts.host_key {
+                            (k.kind) " " code.fp { (k.fingerprint) }
+                        }
+                        @if let Some(at) = d.host_key_changed {
+                            @if d.facts.host_key.is_some() { " · changed " } @else { "Changed " }
+                            (time(at, ymd(at)))
+                        }
+                    }
                 }
                 @if let Some(w) = &website { dt { "Website" } dd { (ext_link(w)) } }
                 @if let Some(s) = &d.source_url { dt { "Source" } dd { (ext_link(s)) } }
                 @if let Some(t) = &d.terminal_notes { dt { "Terminal" } dd { (t) } }
                 @if let Some(c) = &codebase { dt { "Codebase" } dd { (c) } }
                 @if let Some(g) = &genre { dt { "Genre" } dd { (g) } }
+                (facts_rows(&d.facts))
                 @if !r.tags.is_empty() { dt { "Tags" } dd { (r.tags.join(", ")) } }
                 dt { "Added" } dd { (time(added, ago(added, now))) }
                 // No avatars (D33).
@@ -201,6 +212,36 @@ pub fn expanded(d: &Detail, now: i64, like: &LikeBox, chart: &Markup) -> Markup 
                 a href={ "/a/" (r.slug) "/claim" } { "Claim this listing" }
             }
         }
+    }
+}
+
+/// One value; when only the server's MSSP says so, with "reported by the server" (D56).
+fn claim(c: &Claim) -> Markup {
+    html! {
+        @if c.reported {
+            span.rp title=(REPORTED) { (c.text) } span.sr { " (" (REPORTED) ")" }
+        } @else {
+            (c.text)
+        }
+    }
+}
+
+/// Language, Charset, Colour, Protocols and Online since (D56), each only when known.
+fn facts_rows(f: &Facts) -> Markup {
+    html! {
+        @if !f.languages.is_empty() { dt { "Language" } dd { (f.languages.join(", ")) } }
+        @if let Some(c) = &f.charset { dt { "Charset" } dd { (claim(c)) } }
+        @if let Some(c) = &f.colour { dt { "Colour" } dd { (claim(c)) } }
+        @if !f.protocols.is_empty() {
+            dt { "Protocols" }
+            dd {
+                @for (i, p) in f.protocols.iter().enumerate() {
+                    @if i > 0 { " · " }
+                    (claim(p))
+                }
+            }
+        }
+        @if let Some(y) = f.online_since { dt { "Online since" } dd { (y) } }
     }
 }
 
@@ -350,6 +391,8 @@ pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox, chart: &Ma
         main.app {
             p.crumb { a href={ "/#" (r.slug) } { "← tty.directory" } }
             h1 { (r.name) }
+            // D58: the English name under a non-English one.
+            @if let Some(en) = &r.name_en { p.name-en lang="en" { (en) } }
             @if let Some(t) = &r.tagline { p.tagline { (t) } }
             // D40: a factual first sentence from structured data.
             (first_sentence(d))

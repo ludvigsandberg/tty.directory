@@ -1,6 +1,7 @@
 //! Core types and pure logic. No I/O here.
 
 pub mod connect;
+pub mod facts;
 pub mod host;
 pub mod labels;
 pub mod listing;

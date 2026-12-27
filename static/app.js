@@ -22,6 +22,8 @@
       status: d.status,
       dormant: d.dormant === '1',
       multi: d.m !== '0',
+      // D57: the row's languages, lowercase ("english chinese").
+      lang: String(d.lang || '').split(' ').filter(Boolean),
       o: String(d.o || '').split(' ').map(Number)
     };
   }
@@ -53,12 +55,16 @@
     });
     var s = last('sort');
     p.sort = allowed.sort.indexOf(s) >= 0 ? s : allowed.sort[0];
+    // D57: lowercase, like the server; only languages the Language filter offers.
+    var l = last('language').toLowerCase();
+    p.language = (allowed.language || []).indexOf(l) >= 0 ? l : '';
     return p;
   }
 
   function matches(r, p, tokens) {
     if (r.dormant && !p.dormant) return false;
     if (p.multi && !r.multi) return false;
+    if (p.language && (r.lang || []).indexOf(p.language) < 0) return false;
     for (var i = 0; i < FIELDS.length; i++) {
       var f = FIELDS[i];
       if (p[f] && r[f] !== p[f]) return false;
@@ -84,6 +90,7 @@
     var sp = new URLSearchParams();
     if (p.q) sp.append('q', p.q);
     FIELDS.forEach(function (f) { if (p[f]) sp.append(f, p[f]); });
+    if (p.language) sp.append('language', p.language);
     if (p.multi) sp.append('multi', '1');
     if (p.dormant) sp.append('dormant', '1');
     if (p.sort !== defaultSort) sp.append('sort', p.sort);
@@ -405,6 +412,11 @@
       .call(form.elements[f].options, function (o) { return o.value; })
       .filter(Boolean);
   });
+  // The Language filter (D57) is there only when some listing reports a language.
+  var langSel = form.elements.language;
+  allowed.language = langSel
+    ? Array.prototype.map.call(langSel.options, function (o) { return o.value; }).filter(Boolean)
+    : [];
 
   // Category pages (D40) come from the server-rendered tab links, never a list in JS.
   var paths = {};
@@ -433,6 +445,7 @@
       sort: form.elements.sort.value
     };
     FIELDS.forEach(function (f) { p[f] = form.elements[f].value; });
+    p.language = langSel ? langSel.value : '';
     return p;
   }
 
@@ -482,7 +495,8 @@
       a.querySelector('.ind').textContent = active ? '↓' : '';
       a.setAttribute('href', withOverride(p, 'sort', s));
     });
-    var n = (p.protocol ? 1 : 0) + (p.access ? 1 : 0) + (p.status ? 1 : 0) + (p.multi ? 1 : 0) + (p.dormant ? 1 : 0);
+    var n = (p.protocol ? 1 : 0) + (p.access ? 1 : 0) + (p.status ? 1 : 0) + (p.language ? 1 : 0) +
+      (p.multi ? 1 : 0) + (p.dormant ? 1 : 0);
     fcount.textContent = n ? ' · ' + n : '';
   }
 
@@ -523,6 +537,7 @@
     var p = paramsFor(location.pathname, location.search, allowed, paths);
     search.value = p.q;
     FIELDS.forEach(function (f) { form.elements[f].value = p[f]; });
+    if (langSel) langSel.value = p.language;
     form.elements.multi.checked = p.multi;
     form.elements.dormant.checked = p.dormant;
     form.elements.sort.value = p.sort;
@@ -760,8 +775,9 @@
       var r = row.getBoundingClientRect();
       var listBox = list.getBoundingClientRect();
       var vw = document.documentElement.clientWidth;
-      // 80 columns at 11 px, or smaller when the window can't fit them.
-      var size = Math.max(6, Math.min(11, (Math.min(vw - 32, listBox.width) - 58) / 48.2));
+      // 80 columns plus a cell of padding each side (82 × 0.6 em) at 11 px, or smaller when
+      // the window can't fit them.
+      var size = Math.max(6, Math.min(11, Math.min(vw - 32, listBox.width) / 49.2));
       pop.style.setProperty('--tp-size', size + 'px');
       pop.style.left = '0px';
       pop.style.top = '0px';

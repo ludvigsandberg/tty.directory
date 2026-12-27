@@ -98,7 +98,38 @@ pub fn search_placeholder(rows: &[ListingRow], c: Option<&category::Category>) -
     }
 }
 
-fn controls(q: &Query, placeholder: &str) -> Markup {
+/// The languages live listings report (D57), most listings first, then by name. Ones that
+/// only a single listing reports still count: the filter is how people find them.
+pub fn languages(rows: &[ListingRow]) -> Vec<String> {
+    let mut n: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for r in rows.iter().filter(|r| r.state == State::Live) {
+        for l in &r.languages {
+            *n.entry(l.as_str()).or_default() += 1;
+        }
+    }
+    let mut v: Vec<(&str, usize)> = n.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    v.into_iter().map(|(l, _)| l.to_string()).collect()
+}
+
+/// The Language filter (D57): `?language=english`, values from [`languages`].
+fn language_select(q: &Query, langs: &[String]) -> Markup {
+    let current = q.language.as_deref();
+    html! {
+        label.sel {
+            span.lbl { "Language" }
+            select name="language" {
+                option value="" selected[current.is_none()] { "Any" }
+                @for l in langs {
+                    @let key = listing::language_key(l);
+                    option value=(key) selected[current == Some(key.as_str())] { (l) }
+                }
+            }
+        }
+    }
+}
+
+fn controls(q: &Query, placeholder: &str, langs: &[String]) -> Markup {
     let active = q.hidden_filter_count();
     html! {
         form #controls.controls method="get" action="/" role="search" {
@@ -134,6 +165,7 @@ fn controls(q: &Query, placeholder: &str) -> Markup {
                 (select("protocol", "Protocol", "Any", Protocol::ALL, q.protocol, Protocol::as_str, Protocol::label))
                 (select("access", "Access", "Any", Access::ALL, q.access, Access::as_str, Access::label))
                 (select("status", "Status", "Any", Status::ALL, q.status, Status::as_str, Status::label))
+                @if !langs.is_empty() { (language_select(q, langs)) }
                 label.check {
                     input type="checkbox" name="multi" value="1" checked[q.multi];
                     " Multi-user only"
@@ -223,6 +255,7 @@ fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
             data-protocol=(r.protocol.as_str()) data-access=(r.access.as_str())
             data-status=(r.status.as_str()) data-dormant=(if r.state == State::Dormant { "1" } else { "0" })
             data-m=(if r.multi_user { "1" } else { "0" })
+            data-lang=(r.languages.iter().map(|l| listing::language_key(l)).collect::<Vec<_>>().join(" "))
             data-o=(o)
         {
             span.c-st { span.st.{"st-" (r.status.as_str())} role="img" aria-label=(status) title=(title) {} }
@@ -231,7 +264,13 @@ fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
                     (r.name)
                     @if r.state == State::Dormant { " " span.dm { "dormant" } }
                 }
-                @if let Some(t) = &r.tagline { " " span.tg { (t) } }
+                // D58: an English name takes the tagline's place in the row (the tagline
+                // stays on the app page), so rows don't get too long.
+                @if let Some(en) = &r.name_en {
+                    " " span.tg.en lang="en" { (en) }
+                } @else if let Some(t) = &r.tagline {
+                    " " span.tg { (t) }
+                }
             }
             span.kd { (r.kind.label()) }
             (players_cell(r))
@@ -307,6 +346,17 @@ fn new_this_week(rows: &[ListingRow], now: i64, on_category: bool) -> Markup {
 }
 
 pub fn render(site: Site<'_>, rows: &[ListingRow], q: &Query, now: i64) -> Markup {
+    // D57: a language no listing reports is ignored, as app.js does (its values come from
+    // the filter's options).
+    let langs = languages(rows);
+    let known = Query {
+        language: q
+            .language
+            .clone()
+            .filter(|l| langs.iter().any(|x| listing::language_key(x) == *l)),
+        ..q.clone()
+    };
+    let q = &known;
     let totals = listing::totals(rows);
     let ranks_by_sort = listing::ranks(rows);
     let tokens = q.tokens();
@@ -368,7 +418,7 @@ pub fn render(site: Site<'_>, rows: &[ListingRow], q: &Query, now: i64) -> Marku
             }
             a.howto href="/about/connect" { span.howto-pre { "New here? " } "How to connect" }
         }
-        (controls(q, &search_placeholder(rows, active)))
+        (controls(q, &search_placeholder(rows, active), &langs))
         (start_here(rows, q.kind.filter(|_| active.is_some())))
         (new_this_week(rows, now, active.is_some()))
         main.dir aria-label="Apps" {

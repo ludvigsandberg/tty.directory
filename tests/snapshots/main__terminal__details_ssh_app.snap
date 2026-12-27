@@ -22,6 +22,8 @@ Users     Multi-user
 Access    Open: just connect
 Website   pixelwar.example
 Source    git.example/pixelwar
+Host key  SHA256:000000000000000000000000000000090b07fixture
+Key type  ED25519
 Tags      art, social
 Added     2 days ago
 Owner     Verified owner

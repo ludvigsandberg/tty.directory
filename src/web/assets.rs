@@ -26,6 +26,9 @@ macro_rules! embed {
 pub const MANIFEST: &[Entry] = embed! {
     "fonts/IBMPlexSans.woff2" => "font/woff2",
     "fonts/GeistMono.woff2" => "font/woff2",
+    // 0.3.6: Geist Mono's box-drawing and block glyphs (U+2500–259F), loaded only when a
+    // greeting uses them (unicode-range).
+    "fonts/GeistMonoBox.woff2" => "font/woff2",
     "favicon.svg" => "image/svg+xml",
     "og.png" => "image/png",
     "app.css" => "text/css; charset=utf-8",

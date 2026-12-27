@@ -1,8 +1,11 @@
 //! Everything the expanded row / app page shows (SPEC §12.6), for one public app.
 
+use std::collections::BTreeMap;
+
 use sqlx::{FromRow, SqlitePool};
 
 use crate::domain::TlsNote;
+use crate::domain::facts::Facts;
 use crate::domain::listing::ListingRow;
 use crate::domain::text::ymd;
 
@@ -52,6 +55,65 @@ pub struct Detail {
     pub preview: Option<super::preview::Shown>,
     /// SSH apps (D48): when the host key changed, if that was in the last 30 days.
     pub host_key_changed: Option<i64>,
+    /// Charset, protocols, colour, language, year online, host key (0.3.6, D56).
+    pub facts: Facts,
+}
+
+/// The details facts (D56) from the latest MSSP, the options offered in our latest telnet
+/// session, the latest greeting (only when it's shown) and the latest SSH host key.
+async fn facts(
+    pool: &SqlitePool,
+    app_id: i64,
+    row: &ListingRow,
+    preview: Option<&super::preview::Shown>,
+    now: i64,
+) -> sqlx::Result<Facts> {
+    use crate::domain::facts::{Inputs, facts};
+    let raw: Option<String> = sqlx::query_scalar(
+        "SELECT raw_json FROM app_meta WHERE app_id = ? AND raw_json IS NOT NULL",
+    )
+    .bind(app_id)
+    .fetch_optional(pool)
+    .await?;
+    let mssp: Option<BTreeMap<String, Vec<String>>> =
+        raw.and_then(|j| serde_json::from_str(&j).ok());
+    let latest = |kind: &'static str| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT value FROM app_identity WHERE app_id = ? AND kind = ?
+             ORDER BY last_seen DESC, id DESC LIMIT 1",
+        )
+        .bind(app_id)
+        .bind(kind)
+        .fetch_optional(pool)
+    };
+    let offered = latest("telnet_options").await?;
+    let host_key = if row.protocol == crate::domain::Protocol::Ssh {
+        latest("ssh_host_key").await?
+    } else {
+        None
+    };
+    let observed: Option<String> = match preview {
+        Some(_) => sqlx::query_scalar("SELECT charset FROM app_previews WHERE app_id = ?")
+            .bind(app_id)
+            .fetch_optional(pool)
+            .await?
+            .flatten(),
+        None => None,
+    };
+    let greeting = preview.map(|p| p.preview.plain());
+    let year: i32 = crate::domain::text::ymd(now)[..4].parse().unwrap_or(2026);
+    Ok(facts(&Inputs {
+        protocol: Some(row.protocol),
+        mssp: mssp.as_ref(),
+        offered: offered.as_deref(),
+        greeting: greeting.as_deref(),
+        greeting_colour: preview.and_then(|p| p.preview.colour()),
+        observed_charset: observed
+            .as_deref()
+            .and_then(crate::preview::Observed::parse),
+        host_key: host_key.as_deref(),
+        year,
+    }))
 }
 
 /// The 30 UTC days ending today, oldest first.
@@ -146,10 +208,12 @@ pub async fn load(
     } else {
         None
     };
+    let facts = facts(pool, x.id, &row, preview.as_ref(), now).await?;
 
     Ok(Some(Detail {
         preview,
         host_key_changed,
+        facts,
         row,
         description: x.description,
         homepage_url: x.homepage_url,

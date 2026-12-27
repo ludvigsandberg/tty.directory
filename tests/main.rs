@@ -8,6 +8,7 @@ mod app_pages;
 mod badges;
 mod categories;
 mod client_parity;
+mod details;
 mod findability;
 mod greetings;
 mod history;

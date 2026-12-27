@@ -319,7 +319,12 @@ async fn a_changed_ssh_host_key_shows_on_the_listing_for_30_days() {
         .await
         .unwrap();
     let (_, page) = get(&app, "/a/shell", &[]).await;
-    assert!(!page.contains("Host key"), "one key: nothing to say");
+    // 0.3.6 (D56): the key is always shown, as `ssh` shows it; one key is no change.
+    assert!(
+        page.contains("<dt>Host key</dt><dd>ED25519 <code class=\"fp\">SHA256:AAAA</code></dd>"),
+        "one key: the fingerprint, nothing changed"
+    );
+    assert!(!page.contains("hanged <time"));
     // A server that only adds a key type isn't a change either.
     identity::record(
         &pool,
@@ -340,7 +345,10 @@ async fn a_changed_ssh_host_key_shows_on_the_listing_for_30_days() {
     for path in ["/a/shell", "/a/shell/fragment"] {
         let (_, page) = get(&app, path, &[]).await;
         assert!(page.contains("<dt>Host key</dt>"), "{path}");
-        assert!(page.contains("Changed <time datetime="), "{path}");
+        assert!(
+            page.contains("SHA256:BBBB</code> · changed <time datetime="),
+            "{path}"
+        );
         assert!(page.contains(&format!(">{day}</time>")), "{path}");
     }
     // 30 days later it's no longer news.

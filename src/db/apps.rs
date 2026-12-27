@@ -134,8 +134,9 @@ pub async fn insert_verifying(
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO apps (slug, name, tagline, description, kind, access, protocol, host, port, ssh_user,
                            homepage_url, source_url, terminal_notes, state, imported, submitted_by,
-                           created_at, updated_at, verify_started_at, multi_user, uses_key_identity)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verifying', ?, ?, ?, ?, ?, ?, ?)
+                           created_at, updated_at, verify_started_at, multi_user, uses_key_identity,
+                           description_source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verifying', ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING id",
     )
     .bind(&slug)
@@ -158,6 +159,12 @@ pub async fn insert_verifying(
     .bind(now)
     .bind(app.multi_user)
     .bind(app.uses_key_identity)
+    // D58: a submitter writes their own description; an import's is the directory's.
+    .bind(
+        app.description
+            .as_ref()
+            .map(|_| if imported { "editorial" } else { "owner" }),
+    )
     .fetch_one(&mut *conn)
     .await?;
     for tag in &app.tags {
@@ -187,6 +194,7 @@ pub async fn update_fields(
             .bind(id)
             .fetch_one(&mut *conn)
             .await?;
+    let description_changed = old.4 != app.description;
     let new = (
         app.name.clone(),
         app.host.as_string(),
@@ -216,6 +224,15 @@ pub async fn update_fields(
             .execute(&mut *conn)
             .await?;
         }
+    }
+    // D58: a description written or changed through the form is the owner's from then on
+    // (the editorial import never touches it again); an unchanged one keeps its source.
+    if description_changed {
+        sqlx::query("UPDATE apps SET description_source = ?, description_refs = NULL WHERE id = ?")
+            .bind(app.description.as_ref().map(|_| "owner"))
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
     }
     sqlx::query(
         "UPDATE apps SET name = ?, tagline = ?, description = ?, kind = ?, access = ?, protocol = ?,

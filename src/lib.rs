@@ -6,6 +6,7 @@ pub mod config;
 pub mod db;
 pub mod dev_fixture;
 pub mod domain;
+pub mod editorial;
 pub mod import;
 pub mod indexnow;
 pub mod metrics;

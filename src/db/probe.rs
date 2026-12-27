@@ -200,13 +200,14 @@ pub async fn record(
 pub async fn record_meta(pool: &SqlitePool, app_id: i64, now: i64, m: &Meta) -> sqlx::Result<()> {
     let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query(
-        "INSERT INTO app_meta (app_id, players, reported_name, reported_uptime, codebase, genre, website, raw_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO app_meta (app_id, players, reported_name, reported_uptime, codebase, genre, website, raw_json, updated_at, language)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(app_id) DO UPDATE SET
            players = excluded.players, reported_name = excluded.reported_name,
            reported_uptime = excluded.reported_uptime, codebase = excluded.codebase,
            genre = excluded.genre, website = excluded.website,
-           raw_json = excluded.raw_json, updated_at = excluded.updated_at",
+           raw_json = excluded.raw_json, updated_at = excluded.updated_at,
+           language = excluded.language",
     )
     .bind(app_id)
     .bind(m.players)
@@ -217,6 +218,8 @@ pub async fn record_meta(pool: &SqlitePool, app_id: i64, now: i64, m: &Meta) -> 
     .bind(&m.website)
     .bind(m.raw_json())
     .bind(now)
+    // D57: normalized for the language filter.
+    .bind(crate::domain::facts::language_column(&m.raw))
     .execute(&mut *tx)
     .await?;
     if let Some(p) = m.players {

@@ -107,12 +107,26 @@ pub async fn app(
         .fetch_one(&state.pool)
         .await
         .unwrap_or(None);
+    // D58: who wrote the description, and an editorial one's sources (admin only).
+    let (description_source, refs): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT description_source, description_refs FROM apps WHERE id = ?")
+            .bind(app.id)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap_or((None, None));
+    let refs: Vec<String> = refs
+        .unwrap_or_default()
+        .lines()
+        .filter_map(crate::domain::labels::safe_url)
+        .collect();
     let details = pages::AppDetails {
         owner: owner.as_deref(),
         submitter: submitter.as_deref(),
         note: note.as_deref(),
         changes: &changes,
         source: source.as_deref(),
+        description_source: description_source.as_deref(),
+        description_refs: &refs,
     };
     pages::app_page(state.site_for(Some(&user)), &app, details, None)
 }

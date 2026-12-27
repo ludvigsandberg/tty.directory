@@ -38,6 +38,14 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Apply English names and editorial descriptions from a CSV file (slug, name_en,
+    /// description, sources). Never overwrites a description an owner wrote (D58).
+    Editorial {
+        file: PathBuf,
+        /// Check every row and report what would change, but write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Put an app in "Start here" at a rank (1 = first), or take it out with `none`.
     /// Audit-logged.
     Feature {
@@ -160,6 +168,19 @@ async fn run() -> Result<ExitCode> {
             let reader = std::fs::File::open(&file)
                 .with_context(|| format!("opening {}", file.display()))?;
             let report = import::run(&pool, &guard, reader, dry_run).await?;
+            print!("{}", report.render());
+        }
+        Command::Editorial { file, dry_run } => {
+            let mode = if dry_run {
+                OpenMode::ReadOnly
+            } else {
+                OpenMode::Existing
+            };
+            let pool = db::open(&config.db_path, mode).await?;
+            db::ensure_migrated(&pool).await?;
+            let reader = std::fs::File::open(&file)
+                .with_context(|| format!("opening {}", file.display()))?;
+            let report = ttyd::editorial::run(&pool, reader, dry_run, ttyd::domain::now()).await?;
             print!("{}", report.render());
         }
         Command::Feature { slug, rank, note } => {

@@ -214,6 +214,10 @@ pub struct AppDetails<'a> {
     pub changes: &'a [Change],
     /// Where an imported listing came from (0.3.2).
     pub source: Option<&'a str>,
+    /// Who wrote the description (D58): "owner" or "editorial".
+    pub description_source: Option<&'a str>,
+    /// An editorial description's sources, safe http(s) URLs.
+    pub description_refs: &'a [String],
 }
 
 /// One app's admin page: state, owner, Start here, hide/unhide, the change log (0.3.0),
@@ -230,6 +234,8 @@ pub fn app_page(
         note,
         changes,
         source,
+        description_source,
+        description_refs,
     } = details;
     let now = crate::domain::now();
     let csrf = site.viewer.map(csrf_field).unwrap_or_default();
@@ -259,6 +265,16 @@ pub fn app_page(
                 // 0.3.2: where an imported listing came from.
                 @if let Some(s) = source {
                     dt { "Imported from" } dd { (source_label(s)) }
+                }
+                // D58: an owner's description wins; an editorial one lists its sources.
+                @if let Some(s) = description_source {
+                    dt { "Description" } dd {
+                        @if s == "owner" { "Written by the owner or submitter" } @else { "Editorial (tty.directory)" }
+                        @for (i, u) in description_refs.iter().enumerate() {
+                            @if i == 0 { " · sources: " } @else { ", " }
+                            a href=(u) rel="nofollow noopener" { (crate::domain::labels::short_url(u)) }
+                        }
+                    }
                 }
                 dt { "Owner" } dd {
                     @match owner { Some(o) => { "@" (o) @if let Some(m) = &app.owner_method { " (" (m) ")" } }, None => { "-" } }

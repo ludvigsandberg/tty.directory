@@ -197,6 +197,16 @@ pub fn rows(now: i64, count: usize) -> Vec<ListingRow> {
                 multi_user: fx.multi,
                 // One app whose MSSP count never moves, so the dimmed count shows.
                 players_static: round == 0 && fx.name == "Bramblewood MUCK",
+                // D57: MSSP apps report a language; D58: one English name for a Swedish one.
+                languages: match fx.players {
+                    P::No => vec![],
+                    _ if fx.name.starts_with("Kolmårdens") => vec!["Swedish".to_string()],
+                    _ => vec!["English".to_string()],
+                },
+                name_en: fx
+                    .name
+                    .starts_with("Kolmårdens")
+                    .then(|| "Kolmården Lighthouse".to_string()),
                 // Genre comes from MSSP, so only apps that report players have one.
                 genre: match fx.players {
                     P::No => None,
@@ -336,8 +346,20 @@ pub fn preview(slug: &str, now: i64) -> Option<crate::db::preview::Shown> {
         // too on a CJK screen), as a GBK MUD's looks once decoded.
         "red-dust" => {
             let rule = "─".repeat(39);
+            // 0.3.6: a box-drawn logo, every piece two columns wide, to check that corners
+            // meet their lines and vertical strokes join row to row.
+            // Inside the boxes, ideographic spaces (U+3000): two columns, as on a CJK screen.
+            let logo = "      ▁▂▃▄▅▆▇█  红  尘  █▇▆▅▄▃▂▁\r\n\
+                        \x1b[1;31m  ┌──────╮╭────╮╭──────╮\r\n\
+                        \x20 │\u{3000}┌──╮\u{3000}││\u{3000}╭╮\u{3000}││\u{3000}┌──╮\u{3000}│\r\n\
+                        \x20 │\u{3000}│\u{3000}\u{3000}│\u{3000}││\u{3000}││\u{3000}││\u{3000}│\u{3000}\u{3000}│\u{3000}│\r\n\
+                        \x20 │\u{3000}└──╯\u{3000}││\u{3000}╰╯\u{3000}││\u{3000}└──╯\u{3000}│\r\n\
+                        \x20 └──────╯╰────╯╰──────╯\x1b[0m\r\n\
+                        \x20 ╔══╦══╗  ┏━━┳━━┓\r\n\
+                        \x20 ║火星║殖民║  ┃红尘┃客栈┃\r\n\
+                        \x20 ╚══╩══╝  ┗━━┻━━┛\r\n";
             format!(
-                "\x1b[36m{rule}\x1b[0m\r\n\r\n      \x1b[1;33m红尘客栈\x1b[0m   游戏地址 〖 reddust.example 992 〗\r\n\r\n  \
+                "{logo}\x1b[36m{rule}\x1b[0m\r\n\r\n      \x1b[1;33m红尘客栈\x1b[0m   游戏地址 〖 reddust.example 992 〗\r\n\r\n  \
                  红尘客栈已经运行了三十二天六小时。\r\n  目前共有 \x1b[1;32m5\x1b[0m 位玩家在线上。\r\n\r\n\
                  \x1b[36m{rule}\x1b[0m\r\n  『您的名字』（新玩家请键入 new 注册）"
             )
@@ -561,6 +583,7 @@ pub fn detail(slug: &str, now: i64, count: usize) -> Option<Detail> {
         samples,
         // D48: one SSH app whose host key changed recently.
         host_key_changed: (slug == "chess-at-midnight").then_some(now - 3 * 86400),
+        facts: fixture_facts(&row, seed),
         preview: if row.state == State::Dormant {
             last_seen_greeting(slug, now)
         } else {
@@ -568,6 +591,45 @@ pub fn detail(slug: &str, now: i64, count: usize) -> Option<Detail> {
         },
         row,
     })
+}
+
+/// Fake details facts (D56) for layout work: MSSP apps get protocols (one only reported),
+/// colours, a language and a year; SSH apps a host key.
+fn fixture_facts(row: &ListingRow, seed: i64) -> crate::domain::facts::Facts {
+    use crate::domain::facts::{Facts, HostKey};
+    let claim = |text: &str, reported: bool| crate::domain::facts::Claim {
+        text: text.into(),
+        reported,
+    };
+    match (row.protocol, row.players.is_some()) {
+        (Ssh, _) => Facts {
+            host_key: Some(HostKey {
+                kind: "ED25519".into(),
+                fingerprint: format!("SHA256:{:0>43}", format!("{seed:x}fixture")),
+            }),
+            ..Facts::default()
+        },
+        (_, true) => Facts {
+            charset: Some(claim(
+                if row.name.contains("Red Dust") {
+                    "GBK"
+                } else {
+                    "UTF-8"
+                },
+                false,
+            )),
+            protocols: vec![
+                claim("GMCP", false),
+                claim("MCCP", false),
+                claim("MXP", seed % 2 == 0),
+            ],
+            colour: Some(claim("256 colours", false)),
+            languages: row.languages.clone(),
+            online_since: Some(1990 + (seed % 30) as i32),
+            host_key: None,
+        },
+        _ => Facts::default(),
+    }
 }
 
 #[cfg(test)]

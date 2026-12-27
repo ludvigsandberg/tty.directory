@@ -6,7 +6,7 @@
 use sqlx::SqlitePool;
 
 use super::apps::App;
-use crate::preview::{Charset, Preview};
+use crate::preview::{Charset, Observed, Preview};
 
 /// How long between capture attempts.
 pub const CAPTURE_EVERY_SECS: i64 = 86400;
@@ -26,8 +26,8 @@ pub struct Shown {
 pub enum Capture {
     /// Connected and drew something: replaces the stored capture (`app_previews`, the latest
     /// successful capture, kept apart from the capped archive) and is recorded as a
-    /// greeting version.
-    Screen(Preview),
+    /// greeting version. With what the bytes were read as (D56; `None` for plain ASCII).
+    Screen(Preview, Option<Observed>),
     /// Connected, nothing visible: ignored, like a failed capture (the last screen stays).
     Empty,
     /// Couldn't connect or read, or the read hit the byte limit (truncated): nothing
@@ -42,9 +42,9 @@ impl Capture {
         match bytes {
             None => Capture::Failed,
             Some(b) if b.len() >= crate::probe::mssp::CAPTURE_MAX => Capture::Failed,
-            Some(b) => match Preview::from_bytes_as(b, charset) {
-                Some(p) => Capture::Screen(p),
-                None => Capture::Empty,
+            Some(b) => match Preview::read(b, charset) {
+                (Some(p), observed) => Capture::Screen(p, observed),
+                (None, _) => Capture::Empty,
             },
         }
     }
@@ -173,20 +173,22 @@ pub async fn record_capture(
         .await?
         .unwrap_or(true);
     match result {
-        Capture::Screen(p) if !opted_out => {
+        Capture::Screen(p, observed) if !opted_out => {
             sqlx::query(
-                "INSERT INTO app_previews (app_id, body, updated_at) VALUES (?, ?, ?)
-                 ON CONFLICT(app_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at",
+                "INSERT INTO app_previews (app_id, body, updated_at, charset) VALUES (?, ?, ?, ?)
+                 ON CONFLICT(app_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at,
+                   charset = excluded.charset",
             )
             .bind(app_id)
             .bind(p.body())
             .bind(now)
+            .bind(observed.map(Observed::as_str))
             .execute(&mut *tx)
             .await?;
             super::greeting::record(&mut tx, app_id, now, p).await?;
         }
         // Opted out meanwhile: nothing is kept.
-        Capture::Screen(_) => {
+        Capture::Screen(..) => {
             sqlx::query("DELETE FROM app_previews WHERE app_id = ?")
                 .bind(app_id)
                 .execute(&mut *tx)

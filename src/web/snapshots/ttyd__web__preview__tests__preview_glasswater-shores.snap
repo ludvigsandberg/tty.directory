@@ -2,7 +2,7 @@
 source: src/web/preview.rs
 expression: "block(&s, NOW).into_string()"
 ---
-<figure class="tpv"><figcaption class="tp-cap">Greeting · first screen, captured <time datetime="2027-01-15T03:00:00Z" title="2027-01-15 03:00 UTC">5 h ago</time></figcaption><div class="tp-box"><pre class="tp">
+<figure class="tpv"><div class="tp-box"><pre class="tp">
       <span class="f14 b">________                                 __</span>
      <span class="f14 b">/ ____/ /___ ______________      ______ _/ /____  _____</span>
     <span class="f14 b">/ / __/ / __ `/ ___/ ___/ / | /| / / __ `/ __/ _ \/ ___/</span>
@@ -17,4 +17,4 @@ expression: "block(&s, NOW).into_string()"
 
      <span class="f8">Built on GlassMUD 3.2 · est. 1997 · glasswater.example</span>
 
-     What is your name, traveller?</pre></div></figure>
+     What is your name, traveller?</pre></div><figcaption class="tp-cap">Captured <time datetime="2027-01-15T03:00:00Z" title="2027-01-15 03:00 UTC">5 h ago</time></figcaption></figure>

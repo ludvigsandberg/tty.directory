@@ -38,13 +38,15 @@ struct Raw {
     genre: Option<String>,
     multi_user: bool,
     players_static: bool,
+    name_en: Option<String>,
+    language: Option<String>,
 }
 
 const SELECT: &str =
     "SELECT a.slug, a.name, a.tagline, a.kind, a.protocol, a.access, a.host, a.port, a.ssh_user,
         a.uses_key_identity, a.state, s.status, s.status_since, s.last_checked_at,
         m.players, m.updated_at AS meta_at, m.genre, a.live_at, a.imported, a.featured_rank,
-        a.featured_note, a.multi_user,
+        a.featured_note, a.multi_user, a.name_en, m.language,
         (SELECT COUNT(*) FROM likes l JOIN users u ON u.id = l.user_id
           WHERE l.app_id = a.id AND u.is_banned = 0 AND u.github_created_at <= ?1) AS likes,
         -- Uptime (D54): shown once the app has at least 24 hours of checks: its first check
@@ -181,5 +183,13 @@ fn to_row(r: Raw, now: i64) -> ListingRow {
         genre: r.genre,
         multi_user: r.multi_user,
         players_static: r.players_static,
+        languages: r
+            .language
+            .unwrap_or_default()
+            .split(", ")
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect(),
+        name_en: r.name_en,
     }
 }

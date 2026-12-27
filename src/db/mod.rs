@@ -226,7 +226,36 @@ pub async fn migrate_with_backup(
             "MSSP snapshots merged under the new fingerprint"
         );
     }
+    // 0.3.6 (D57): languages for MSSP data stored before the column existed.
+    let filled = backfill_languages(pool)
+        .await
+        .context("normalizing MSSP languages")?;
+    if filled > 0 {
+        tracing::info!(rows = filled, "MSSP languages normalized");
+    }
     Ok(written)
+}
+
+/// Fills `app_meta.language` where it is still NULL (stored before 0.3.6) from the stored
+/// MSSP variables. Idempotent: rows get '' when no language is reported.
+pub async fn backfill_languages(pool: &SqlitePool) -> sqlx::Result<u64> {
+    let rows: Vec<(i64, Option<String>)> =
+        sqlx::query_as("SELECT app_id, raw_json FROM app_meta WHERE language IS NULL")
+            .fetch_all(pool)
+            .await?;
+    let mut n = 0;
+    for (id, raw) in rows {
+        let vars: std::collections::BTreeMap<String, Vec<String>> = raw
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default();
+        n += sqlx::query("UPDATE app_meta SET language = ? WHERE app_id = ? AND language IS NULL")
+            .bind(crate::domain::facts::language_column(&vars))
+            .bind(id)
+            .execute(pool)
+            .await?
+            .rows_affected();
+    }
+    Ok(n)
 }
 
 async fn migrate_with_backup_using(

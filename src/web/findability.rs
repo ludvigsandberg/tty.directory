@@ -106,6 +106,9 @@ fn listing_json(r: &ListingRow, x: Option<&Extra>, base: &str) -> Value {
     json!({
         "slug": r.slug,
         "name": r.name,
+        // D58: an English name for a non-English one.
+        "name_en": r.name_en,
+        "languages": r.languages,
         "url": format!("{base}/a/{}", r.slug),
         "kind": r.kind.as_str(),
         "protocol": r.protocol.as_str(),
@@ -336,6 +339,9 @@ pub fn app_ld(r: &ListingRow, x: Option<&Extra>, base: &str, description: &str) 
     });
     if !description.is_empty() {
         v["description"] = json!(description);
+    }
+    if let Some(en) = &r.name_en {
+        v["alternateName"] = json!(en);
     }
     if let Some(h) = x.and_then(|x| x.homepage_url.clone()) {
         v["sameAs"] = json!(h);

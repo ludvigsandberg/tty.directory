@@ -630,6 +630,12 @@ const blanks = await evaluate(`(() => {
 check(blanks.pl === "pl pn|This server doesn't report a player count (MSSP)|–No player count. This server doesn't report a player count (MSSP)", `no count: dimmed dash with tooltip (${blanks.pl})`);
 check(blanks.ut === 'ut un|Checked for less than a day|new uptime. Checked for less than a day', `no uptime figure: dimmed "new" with tooltip (${blanks.ut})`);
 check(blanks.empty.length === 0, `no row has a blank Online or Uptime cell (${blanks.empty.slice(0, 5)})`);
+// D57: the Language filter, client-side, with the URL; D58: the English name in the row.
+await evaluate(`(() => { document.querySelector('.ft-label').click(); const s = document.querySelector('select[name=language]'); s.value = 'swedish'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+const swedish = await visibleSlugs();
+check(swedish.length === 1 && swedish[0] === 'kolmardens-fyrtorn' && (await evaluate('location.search')) === '?language=swedish', `language filter: Swedish only, in the URL (${swedish}, ${await evaluate('location.search')})`);
+check((await evaluate(`document.querySelector('#kolmardens-fyrtorn .tg').textContent`)) === 'Kolmården Lighthouse', 'the English name takes the tagline\'s place in the row');
+await evaluate(`(() => { const s = document.querySelector('select[name=language]'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
 const order0 = await visibleSlugs();
 check(order0.indexOf('bramblewood-muck') > order0.indexOf('ironhold'), 'static count sorts below lower live counts');
 await load(BASE + '/a/bramblewood-muck', { width: 375, height: 900, scheme: 'dark' });
@@ -1098,17 +1104,21 @@ const popAt = async (id) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x, y: b.y });
 };
 const popState = () => evaluate(`(() => { const p = document.querySelector('.tp-pop'); const r = p.getBoundingClientRect(); const cs = getComputedStyle(p);
-  return { shown: !p.hidden, text: p.textContent.slice(0, 30), border: cs.borderTopWidth + ' ' + cs.borderTopStyle, bg: cs.backgroundColor, inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, opacity: cs.opacity, transition: cs.transitionDuration }; })()`);
+  const tp = p.querySelector('.tp'); const ts = tp && getComputedStyle(tp);
+  return { shown: !p.hidden, only: p.children.length === 1 && !!tp && p.firstElementChild === tp, text: p.textContent.slice(0, 30),
+    border: cs.borderTopWidth + ' ' + cs.borderTopStyle, bg: cs.backgroundColor, pad: cs.paddingTop, tpBg: ts && ts.backgroundColor,
+    inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, opacity: cs.opacity, transition: cs.transitionDuration }; })()`);
 await popAt('glasswater-shores');
 const p1 = await popState();
-check(p1.shown && p1.text.startsWith('Greeting · first screen') && p1.inView && p1.opacity === '1' && p1.transition === '0s',
-  `hover: the popup is there at once, no fade (${JSON.stringify(p1)})`);
+check(p1.shown && p1.only && p1.inView && p1.opacity === '1' && p1.transition === '0s',
+  `hover: the popup is there at once, no fade, the screen alone (${JSON.stringify(p1)})`);
 writeFileSync(join(OUT, '1280-greeting-popup.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-check(p1.border === '1px solid' && p1.bg === (await evaluate(`getComputedStyle(document.body).backgroundColor`)), `the popup uses the shortcut list's plain surface (${p1.border}, ${p1.bg})`);
+check(p1.border === '0px none' && p1.bg === 'rgba(0, 0, 0, 0)' && p1.pad === '0px' && !p1.text.includes('Captured'),
+  `the popup has no card, border, padding or caption (${p1.border}, ${p1.bg}, ${p1.pad})`);
 await popAt('pixelwar');
 check(!(await popState()).shown, 'a row without a greeting shows none');
 await popAt('qsl-board');
-check((await popState()).text.includes('first screen'), 'the next row with a greeting shows at once');
+check((await popState()).only, 'the next row with a greeting shows at once');
 check(requests.length === reqsBefore, `no network request on hover (${requests.slice(reqsBefore).join(', ')})`);
 check(requests.length === 0 || !requests.some((u) => u.includes('/preview')), 'no per-row preview requests at all');
 await key('Escape', 'Escape', 27);
@@ -1126,11 +1136,48 @@ check(!(await evaluate(`document.body.textContent.includes('Greeting history')`)
 for (const w of [375, 1280]) {
   await load(BASE + '/a/old-gods-mush', { width: w, height: 1400, js: false });
   const cap = await evaluate(`(document.querySelector('figure.tpv .tp-cap') || {}).textContent || ''`);
-  check(/^Greeting · last seen \d{4}-\d{2}-\d{2}$/.test(cap), `${w} dormant: the last stored greeting, with the date last seen (${cap})`);
+  check(/^Last seen \d{4}-\d{2}-\d{2}$/.test(cap), `${w} dormant: the last stored greeting, with the date last seen (${cap})`);
   check(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), `${w} dormant: no horizontal overflow`);
   if (w === 1280) writeFileSync(join(OUT, '1280-greeting-dormant.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   // The dormant app's chart shows it down (fixture follows the status).
   check(await evaluate(`[...document.querySelectorAll('.chart.range rect')].some((r) => r.getAttribute('class') === 'u-zero')`), `${w} dormant: the chart shows the outage`);
+}
+// 0.3.6: the screen alone, one cell of padding, the caption below; terminal cell metrics.
+for (const scheme of ['light', 'dark']) {
+  for (const w of [375, 1280]) {
+    await load(BASE + '/a/glasswater-shores', { width: w, height: 1400, scheme });
+    const g = await evaluate(`(async () => {
+      await document.fonts.load('11px "Geist Mono"', 'M│█'); await document.fonts.ready;
+      const fig = document.querySelector('figure.tpv'), tp = fig.querySelector('.tp'), cap = fig.querySelector('.tp-cap'), box = fig.querySelector('.tp-box');
+      const ts = getComputedStyle(tp), bs = getComputedStyle(box), fs = parseFloat(ts.fontSize);
+      const probe = document.createElement('span'); probe.textContent = '0000000000'; tp.appendChild(probe);
+      const ch = probe.getBoundingClientRect().width / 10; probe.remove();
+      const c = document.createElement('canvas').getContext('2d');
+      const ink = (f, s) => { c.font = '100px ' + f; const t = c.measureText(s); return [t.actualBoundingBoxAscent, t.actualBoundingBoxDescent, t.fontBoundingBoxAscent, t.fontBoundingBoxDescent, t.width]; };
+      return { lh: parseFloat(ts.lineHeight) / fs, fs, ls: ts.letterSpacing, pad: [ts.paddingTop, ts.paddingLeft].map(parseFloat), ch,
+        tpBg: ts.backgroundColor, pageBg: getComputedStyle(document.body).backgroundColor, outline: ts.outlineStyle + ' ' + ts.borderTopStyle,
+        boxBg: bs.backgroundColor, boxPad: bs.paddingTop, below: !!cap && (cap.getBoundingClientRect().top >= tp.getBoundingClientRect().bottom), cap: cap && cap.textContent,
+        hasBox: [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Geist Mono' && f.unicodeRange.includes('2500') && f.status === 'loaded'),
+        bar: ink('"Geist Mono"', '│'), full: ink('"Geist Mono"', '█'), mono: ink('"Geist Mono"', 'M'),
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+    })()`);
+    const tag = `${w} ${scheme}`;
+    check(g.boxBg === 'rgba(0, 0, 0, 0)' && g.boxPad === '0px', `${tag}: no card around the screen (${g.boxBg}, ${g.boxPad})`);
+    check(Math.abs(g.pad[0] - g.ch) < 0.3 && Math.abs(g.pad[1] - g.ch) < 0.3, `${tag}: one cell of padding inside the screen (${g.pad.map((x) => x.toFixed(2))} vs ${g.ch.toFixed(2)})`);
+    check(g.below && /^Captured /.test(g.cap), `${tag}: one caption line below the screen (${g.cap})`);
+    // Geist Mono's cell (1.3 em), rounded down to whole pixels (no seams, strokes still join).
+    check(Math.abs(g.lh * g.fs - Math.floor(1.3 * g.fs)) < 0.01 && (g.ls === 'normal' || g.ls === '0px'), `${tag}: line-height is Geist Mono's cell, whole pixels, no letter-spacing (${(g.lh * g.fs).toFixed(2)} px at ${g.fs} px, ${g.ls})`);
+    // Rows tile when each box glyph is at least as tall as a row (Geist's are 1.30 em, sitting
+    // 0.045 em below its ascent line, the same in every row), and they're Geist's own (same
+    // advance as M). Canvas metrics are whole pixels at 100 px.
+    const cell = 130;
+    check(g.hasBox && g.lh <= 1.3 + 1e-6 && g.bar[0] + g.bar[1] >= cell - 1 && g.full[0] + g.full[1] >= cell - 1 && Math.abs(g.bar[4] - g.mono[4]) < 0.5,
+      `${tag}: box glyphs fill the cell, so vertical lines join (cell ${cell}, │ ${g.bar.slice(0, 2)}, █ ${g.full.slice(0, 2)}, widths ${g.bar[4]}/${g.mono[4]})`);
+    if (scheme === 'dark') check(g.tpBg !== g.pageBg, `${tag}: the screen stands out from the page (${g.tpBg} on ${g.pageBg})`);
+    else check(g.outline === 'none none', `${tag}: no edge in light mode (${g.outline})`);
+    check(!g.overflow, `${tag}: no horizontal overflow`);
+    writeFileSync(join(OUT, `${w}-${scheme}-greeting-page.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  }
 }
 // 0.3.4: a Chinese greeting keeps its columns: every wide character (span.w) is exactly two
 // mono columns, whatever font draws it.
@@ -1153,7 +1200,7 @@ for (const w of [375, 1280]) {
 for (const w of [375, 1280]) {
   await load(BASE + '/a/chess-at-midnight', { width: w, height: 1400, js: false });
   const hk = await evaluate(`(() => { const dt = [...document.querySelectorAll('dl.meta dt')].find((d) => d.textContent === 'Host key'); return dt ? dt.nextElementSibling.textContent : ''; })()`);
-  check(/^Changed \d{4}-\d{2}-\d{2}$/.test(hk), `${w}: host key changed, with the date (${hk})`);
+  check(/^ED25519 SHA256:\S+ · changed \d{4}-\d{2}-\d{2}$/.test(hk), `${w}: host key as ssh shows it, changed, with the date (${hk})`);
   check(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), `${w} host key: no horizontal overflow`);
   if (w === 1280) writeFileSync(join(OUT, '1280-host-key.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 }

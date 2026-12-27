@@ -476,6 +476,10 @@ pub fn details(d: &Detail, w: usize, now: i64, base_url: &str) -> View {
     }
 
     lines.push(String::new());
+    // D58: the English name of a non-English one.
+    if let Some(en) = &r.name_en {
+        lines.extend(kv("English", &one_line(en), w));
+    }
     if let Some(tl) = &r.tagline {
         lines.extend(kv("Tagline", &one_line(tl), w));
     }
@@ -515,6 +519,37 @@ pub fn details(d: &Detail, w: usize, now: i64, base_url: &str) -> View {
         if let Some(g) = &m.genre {
             lines.extend(kv("Genre", &one_line(g), w));
         }
+    }
+    // D56: the same facts as the web details, each only when known.
+    let f = &d.facts;
+    let claim = |c: &crate::domain::facts::Claim| {
+        if c.reported {
+            format!("{} ({})", c.text, crate::domain::facts::REPORTED)
+        } else {
+            c.text.clone()
+        }
+    };
+    if !f.languages.is_empty() {
+        lines.extend(kv("Language", &one_line(&f.languages.join(", ")), w));
+    }
+    if let Some(c) = &f.charset {
+        lines.extend(kv("Charset", &claim(c), w));
+    }
+    if let Some(c) = &f.colour {
+        lines.extend(kv("Colour", &claim(c), w));
+    }
+    if !f.protocols.is_empty() {
+        let v: Vec<String> = f.protocols.iter().map(claim).collect();
+        lines.extend(kv("Protocols", &v.join(", "), w));
+    }
+    if let Some(y) = f.online_since {
+        // The label column is 10 wide: "Online since" doesn't fit as a label.
+        lines.extend(kv("Online", &format!("since {y}"), w));
+    }
+    if let Some(k) = &f.host_key {
+        // A fingerprint is copied and compared: never broken across lines.
+        lines.extend(kv_link("Host key", &one_line(&k.fingerprint), w));
+        lines.extend(kv("Key type", &one_line(&k.kind), w));
     }
     if !r.tags.is_empty() {
         lines.extend(kv("Tags", &one_line(&r.tags.join(", ")), w));

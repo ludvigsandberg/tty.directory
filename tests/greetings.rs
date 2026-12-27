@@ -78,7 +78,7 @@ fn screen(text: &str) -> Preview {
 }
 
 async fn capture(pool: &sqlx::SqlitePool, id: i64, at: i64, text: &str) {
-    preview::record_capture(pool, id, at, &Capture::Screen(screen(text)))
+    preview::record_capture(pool, id, at, &Capture::Screen(screen(text), None))
         .await
         .unwrap();
 }
@@ -233,7 +233,7 @@ async fn dead_listing_shows_its_last_stored_greeting() {
         .unwrap();
     let (_, page) = get(&app, "/a/mud", &[]).await;
     assert!(
-        page.contains("first screen, captured") && page.contains("Players: 41"),
+        page.contains("tp-cap\">Captured <time") && page.contains("Players: 41"),
         "live: the latest capture"
     );
     set_state(&pool, a.id, "dormant").await;
@@ -242,7 +242,9 @@ async fn dead_listing_shows_its_last_stored_greeting() {
         let (resp, page) = get(&app, path, &[]).await;
         assert_eq!(resp.status(), StatusCode::OK, "{path}");
         let fig = &page[page.find("<figure class=\"tpv\">").expect(path)..];
-        assert!(fig.contains("Greeting · last seen <time"), "{path}");
+        assert!(fig.contains("tp-cap\">Last seen <time"), "{path}");
+        // 0.3.6: the caption is below the screen.
+        assert!(fig.find("<pre class=\"tp\"").unwrap() < fig.find("tp-cap").unwrap());
         assert!(
             fig.contains(&format!(">{last}</time>")),
             "{path}: the date last seen"
@@ -251,7 +253,7 @@ async fn dead_listing_shows_its_last_stored_greeting() {
             fig.contains("NEW BANNER") && !page.contains("OLD BANNER"),
             "{path}: the most recently seen one"
         );
-        assert!(!fig.contains("captured"));
+        assert!(!fig.contains("Captured"));
     }
     // The admin hide and the owner's opt-out apply to it too.
     assert!(preview::set_hidden(&pool, 2, &a, true, NOW).await.unwrap());
@@ -268,7 +270,7 @@ async fn dead_listing_shows_its_last_stored_greeting() {
     let b = insert(&pool, "back", "telnet", "live").await;
     capture(&pool, b.id, NOW - DAY, "BACK AGAIN").await;
     let (_, page) = get(&app, "/a/back", &[]).await;
-    assert!(page.contains("first screen, captured") && page.contains("BACK AGAIN"));
+    assert!(page.contains("tp-cap\">Captured <time") && page.contains("BACK AGAIN"));
 }
 
 #[tokio::test]
@@ -410,7 +412,12 @@ async fn previews_are_prefetched_once_never_in_the_list() {
     let map = map.as_object().unwrap();
     assert_eq!(map.keys().collect::<Vec<_>>(), ["mud"]);
     let html = map["mud"].as_str().unwrap();
-    assert!(html.starts_with("<figure class=\"tpv\">"), "{html}");
+    // 0.3.6: the popup gets the screen alone, no caption.
+    assert!(html.starts_with("<pre class=\"tp\">"), "{html}");
+    assert!(
+        !html.contains("tp-cap") && !html.contains("Captured"),
+        "{html}"
+    );
     assert!(
         html.contains("<span class=\"f9 b\">HELLO </span>&lt;b&gt;"),
         "{html}"
@@ -428,7 +435,7 @@ async fn previews_are_prefetched_once_never_in_the_list() {
 #[tokio::test]
 async fn the_greeting_charset_comes_from_the_server_then_the_directory() {
     use std::collections::BTreeMap;
-    use ttyd::preview::Charset;
+    use ttyd::preview::{Charset, Observed};
     let (_app, pool) = setup().await;
     let a = insert(&pool, "chinese-mud", "telnet", "live").await;
     let vars = |cs: &str| -> BTreeMap<String, Vec<String>> {
@@ -482,14 +489,30 @@ async fn the_greeting_charset_comes_from_the_server_then_the_directory() {
             .await
             .is_err()
     );
-    // End to end: GBK bytes become Chinese with the charset, CP437 without.
+    // End to end: GBK bytes become Chinese with the charset, and since 0.3.6 (D56) without
+    // one too: the detector reads them as GBK. CP437 art stays CP437.
     let bytes = encoding_rs_gbk("欢迎光临");
     match Capture::from_read(Some(&bytes), Some(Charset::Gbk)) {
-        Capture::Screen(p) => assert_eq!(p.plain(), "欢迎光临"),
+        Capture::Screen(p, o) => {
+            assert_eq!(p.plain(), "欢迎光临");
+            assert_eq!(o, Some(Observed::Legacy(Charset::Gbk)));
+        }
         other => panic!("{other:?}"),
     }
-    match Capture::from_read(Some(&bytes), None) {
-        Capture::Screen(p) => assert_ne!(p.plain(), "欢迎光临"),
+    let greeting = encoding_rs_gbk("北大侠客行\r\n欢迎光临，请输入您的英文名字：");
+    match Capture::from_read(Some(&greeting), None) {
+        Capture::Screen(p, o) => {
+            assert_eq!(p.plain(), "北大侠客行\n欢迎光临，请输入您的英文名字：");
+            assert_eq!(o, Some(Observed::Legacy(Charset::Gbk)));
+        }
+        other => panic!("{other:?}"),
+    }
+    let art: &[u8] = b"\xdb\xdb\xb2\xb1\xb0 \xc9\xcd\xcd\xbb\r\n\xdb\xdb\xb2\xb1\xb0 \xba BBS \xba\r\n\xc8\xcd\xcd\xbc";
+    match Capture::from_read(Some(art), None) {
+        Capture::Screen(p, o) => {
+            assert!(p.plain().starts_with("██▓▒░ ╔══╗"), "{}", p.plain());
+            assert_eq!(o, Some(Observed::Legacy(Charset::Cp437)));
+        }
         other => panic!("{other:?}"),
     }
 }

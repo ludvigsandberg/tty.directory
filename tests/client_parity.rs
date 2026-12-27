@@ -42,6 +42,12 @@ const QUERIES: &[&str] = &[
     "multi=1&q=haiku", // the single-user fixture app: hidden on both sides
     "multi=0&q=haiku",
     "multi=yes", // only "1" turns it on, on both sides
+    // D57: the Language filter.
+    "language=english",
+    "language=Swedish", // lowercased on both sides
+    "language=swedish&q=kolm",
+    "language=english&kind=bbs&sort=uptime",
+    "language=klingon", // no listing reports it: ignored by both
 ];
 
 fn node_available() -> bool {

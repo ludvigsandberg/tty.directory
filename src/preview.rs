@@ -83,43 +83,143 @@ impl Charset {
     }
 }
 
-/// UTF-8 when the bytes are valid UTF-8, otherwise CP437 (the DOS code page of BBS and MUD
-/// art) for bytes 0x80–0xFF.
+impl Charset {
+    /// How the details list writes it (D56).
+    pub fn label(self) -> &'static str {
+        match self {
+            Charset::Cp437 => "CP437",
+            Charset::Latin1 => "Latin-1",
+            Charset::Gbk => "GBK",
+            Charset::Big5 => "Big5",
+            Charset::EucKr => "EUC-KR",
+        }
+    }
+
+    fn encoding(self) -> Option<&'static encoding_rs::Encoding> {
+        match self {
+            Charset::Gbk => Some(encoding_rs::GB18030),
+            Charset::Big5 => Some(encoding_rs::BIG5),
+            Charset::EucKr => Some(encoding_rs::EUC_KR),
+            Charset::Latin1 => Some(encoding_rs::WINDOWS_1252),
+            Charset::Cp437 => None,
+        }
+    }
+}
+
+/// What a greeting's bytes were read as (0.3.6, D56): the Charset line in the details.
+/// A greeting in plain ASCII says nothing, so it has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Observed {
+    Utf8,
+    Legacy(Charset),
+}
+
+impl Observed {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Observed::Utf8 => "utf-8",
+            Observed::Legacy(c) => c.as_str(),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Observed> {
+        if s == "utf-8" {
+            Some(Observed::Utf8)
+        } else {
+            Charset::parse(s).map(Observed::Legacy)
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Observed::Utf8 => "UTF-8",
+            Observed::Legacy(c) => c.label(),
+        }
+    }
+}
+
+/// A CJK charset guessed from bytes that aren't UTF-8 (D56), for a server that declares
+/// none and has none on record. Mozilla's detector (chardetng, as in Firefox) picks the
+/// likeliest legacy encoding; only GBK, Big5 and EUC-KR are taken, and only when the bytes
+/// decode without a single error and most of the non-ASCII text comes out as CJK
+/// characters (Han, Hangul, Kana, CJK punctuation and fullwidth forms, or the box drawing
+/// those charsets carry). CP437 art rarely passes all three, and stays CP437.
+pub fn detect_cjk(bytes: &[u8]) -> Option<Charset> {
+    let bytes = &bytes[..bytes.len().min(MAX_INPUT)];
+    let mut d = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+    d.feed(bytes, true);
+    let enc = d.guess(None, chardetng::Utf8Detection::Deny);
+    let cs = if enc == encoding_rs::GBK || enc == encoding_rs::GB18030 {
+        Charset::Gbk
+    } else if enc == encoding_rs::BIG5 {
+        Charset::Big5
+    } else if enc == encoding_rs::EUC_KR {
+        Charset::EucKr
+    } else {
+        return None;
+    };
+    let (text, errors) = cs.encoding()?.decode_without_bom_handling(bytes);
+    if errors {
+        return None;
+    }
+    let (mut high, mut cjk) = (0usize, 0usize);
+    for c in text.chars().filter(|c| !c.is_ascii()) {
+        high += 1;
+        // Box drawing, block elements and geometric shapes.
+        if is_wide(c) || matches!(c as u32, 0x2500..=0x25FF) {
+            cjk += 1;
+        }
+    }
+    (high >= 4 && cjk * 10 >= high * 8).then_some(cs)
+}
+
+/// UTF-8 when the bytes are valid UTF-8, otherwise a detected CJK charset ([`detect_cjk`]),
+/// otherwise CP437 (the DOS code page of BBS and MUD art) for bytes 0x80–0xFF.
 pub fn decode(bytes: &[u8]) -> String {
     decode_as(bytes, None)
 }
 
 /// UTF-8 when the bytes are valid UTF-8 (whatever the server declares), otherwise
-/// `charset`, otherwise CP437.
+/// `charset`, otherwise a detected CJK charset, otherwise CP437.
 pub fn decode_as(bytes: &[u8], charset: Option<Charset>) -> String {
+    decode_observed(bytes, charset).0
+}
+
+/// [`decode_as`], and what the bytes were read as (`None` for plain ASCII).
+pub fn decode_observed(bytes: &[u8], charset: Option<Charset>) -> (String, Option<Observed>) {
     let bytes = &bytes[..bytes.len().min(MAX_INPUT)];
-    let legacy =
-        |enc: &'static encoding_rs::Encoding| enc.decode_without_bom_handling(bytes).0.into_owned();
+    let utf8 = |s: String| {
+        let o = (!s.is_ascii()).then_some(Observed::Utf8);
+        (s, o)
+    };
     match std::str::from_utf8(bytes) {
-        Ok(s) => s.to_string(),
+        Ok(s) => utf8(s.to_string()),
         // A capture can be cut in the middle of a UTF-8 character: still UTF-8.
         Err(e) if e.error_len().is_none() => {
-            String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned()
+            utf8(String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned())
         }
-        Err(_) => match charset {
-            Some(Charset::Gbk) => legacy(encoding_rs::GB18030),
-            Some(Charset::Big5) => legacy(encoding_rs::BIG5),
-            Some(Charset::EucKr) => legacy(encoding_rs::EUC_KR),
-            Some(Charset::Latin1) => legacy(encoding_rs::WINDOWS_1252),
-            Some(Charset::Cp437) | None => {
-                let high: Vec<char> = CP437_HIGH.chars().collect();
-                bytes
-                    .iter()
-                    .map(|&b| {
-                        if b < 0x80 {
-                            b as char
-                        } else {
-                            high[(b - 0x80) as usize]
-                        }
-                    })
-                    .collect()
-            }
-        },
+        Err(_) => {
+            let cs = charset
+                .or_else(|| detect_cjk(bytes))
+                .unwrap_or(Charset::Cp437);
+            let text = match cs.encoding() {
+                Some(enc) => enc.decode_without_bom_handling(bytes).0.into_owned(),
+                None => {
+                    let high: Vec<char> = CP437_HIGH.chars().collect();
+                    bytes
+                        .iter()
+                        .map(|&b| {
+                            if b < 0x80 {
+                                b as char
+                            } else {
+                                high[(b - 0x80) as usize]
+                            }
+                        })
+                        .collect()
+                }
+            };
+            (text, Some(Observed::Legacy(cs)))
+        }
     }
 }
 
@@ -390,6 +490,12 @@ impl Screen {
                 self.x = ((self.x / 8 + 1) * 8).min(COLS - 1);
                 self.wrap = false;
             }
+            // 0.3.6: the ideographic space is two columns wide (CJK screens use it inside box
+            // art); stored as two plain spaces, so the columns after it stay where they are.
+            '\u{3000}' => {
+                self.put(' ');
+                self.put(' ');
+            }
             c => {
                 if let Some(c) = screen_char(c) {
                     self.put(c);
@@ -550,6 +656,30 @@ impl Preview {
     /// (0.3.4); valid UTF-8 is still read as UTF-8.
     pub fn from_bytes_as(bytes: &[u8], charset: Option<Charset>) -> Option<Preview> {
         Preview::from_text(&decode_as(bytes, charset))
+    }
+
+    /// The colours the screen uses (D56): 256 when any cell is beyond the basic 16 (true
+    /// colour is stored as its nearest 256-colour shade), 16 when any is coloured at all.
+    pub fn colour(&self) -> Option<crate::domain::facts::Colour> {
+        use crate::domain::facts::Colour;
+        let mut best = None;
+        for (fg, bg, _, _) in self.rows.iter().flatten() {
+            for c in [*fg, *bg] {
+                if c >= 16 {
+                    return Some(Colour::Xterm256);
+                }
+                if c >= 0 {
+                    best = Some(Colour::Ansi16);
+                }
+            }
+        }
+        best
+    }
+
+    /// [`Preview::from_bytes_as`], and what the bytes were read as (0.3.6, D56).
+    pub fn read(bytes: &[u8], charset: Option<Charset>) -> (Option<Preview>, Option<Observed>) {
+        let (text, observed) = decode_observed(bytes, charset);
+        (Preview::from_text(&text), observed)
     }
 
     pub fn from_text(text: &str) -> Option<Preview> {
@@ -761,17 +891,75 @@ fn cells(text: &str, cjk: bool) -> Markup {
     }
     html! {
         @for (wide, t) in &parts {
-            @if *wide { span.w { (doubled_rule(t)) } } @else { (t) }
+            @if *wide {
+                @let (text, shift) = wide_cell(t);
+                @match shift {
+                    Shift::None => span.w { (text) },
+                    Shift::Left => span.w.wl { (text) },
+                    Shift::Right => span.w.wr { (text) },
+                }
+            } @else { (t) }
         }
     }
 }
 
-/// A horizontal rule character in a two-column cell is drawn twice, so a CJK screen's
-/// `──────` stays one line instead of dashes (the mono font draws it one column wide).
-fn doubled_rule(t: &str) -> String {
-    match t {
-        "─" | "━" | "═" => t.repeat(2),
-        _ => t.to_string(),
+/// Where a wide cell's text starts (0.3.6): `.wl` half a column left, `.wr` half right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shift {
+    None,
+    Left,
+    Right,
+}
+
+/// The horizontal arms of a box-drawing character: (left, right), each the line that
+/// continues it (light, heavy or double), or `None`.
+fn arms(c: char) -> Option<(Option<char>, Option<char>)> {
+    const L: Option<char> = Some('─');
+    const H: Option<char> = Some('━');
+    const D: Option<char> = Some('═');
+    Some(match c {
+        '┌' | '└' | '├' | '╭' | '╰' | '┎' | '┖' | '┞' | '┟' | '┠' => (None, L),
+        '┐' | '┘' | '┤' | '╮' | '╯' | '┒' | '┚' | '┦' | '┧' | '┨' => (L, None),
+        '┬' | '┴' | '┼' | '┰' | '┸' | '╀' | '╁' | '╂' => (L, L),
+        '┏' | '┗' | '┣' | '┍' | '┕' | '┝' | '┡' | '┢' => (None, H),
+        '┓' | '┛' | '┫' | '┑' | '┙' | '┥' | '┩' | '┪' => (H, None),
+        '┳' | '┻' | '╋' | '┯' | '┷' | '┿' | '╇' | '╈' => (H, H),
+        '╔' | '╚' | '╠' | '╒' | '╘' | '╞' => (None, D),
+        '╗' | '╝' | '╣' | '╕' | '╛' | '╡' => (D, None),
+        '╦' | '╩' | '╬' | '╤' | '╧' | '╪' => (D, D),
+        '╓' | '╙' | '╟' => (None, L),
+        '╖' | '╜' | '╢' => (L, None),
+        '╥' | '╨' | '╫' => (L, L),
+        _ => return None,
+    })
+}
+
+/// A wide (two-column) cell's text (0.3.4, 0.3.6). CJK terminals draw a box-drawing
+/// character across both columns; one mono glyph is one column wide, so:
+/// - a horizontal line is drawn twice (`──` stays a line, not dashes);
+/// - a corner, tee or cross keeps its vertical stroke in the middle of the cell (where `│`
+///   is, centred) and its horizontal arms run to the cell's edges: the glyph plus half a
+///   column of its line on each side with an arm, the cell clipping the overhang;
+/// - a block element (`▁`…`█`, shades) fills both columns.
+fn wide_cell(t: &str) -> (String, Shift) {
+    let mut cs = t.chars();
+    let (Some(c), None) = (cs.next(), cs.next()) else {
+        return (t.to_string(), Shift::None);
+    };
+    // ▀ ▁…█ ░▒▓ ▔ (full-width ones; left and right partial blocks stay single).
+    if matches!(c, '─' | '━' | '═' | '\u{2580}'..='\u{2588}' | '\u{2591}'..='\u{2594}') {
+        return (c.to_string().repeat(2), Shift::None);
+    }
+    match arms(c) {
+        // Starts half a column left: the left arm's line fills [0, 0.5), the glyph sits in
+        // [0.5, 1.5), the right arm's line fills [1.5, 2).
+        Some((Some(l), r)) => (
+            format!("{l}{c}{}", r.map(String::from).unwrap_or_default()),
+            Shift::Left,
+        ),
+        // No left arm: the glyph at [0.5, 1.5), then the right arm.
+        Some((None, Some(r))) => (format!("{c}{r}"), Shift::Right),
+        _ => (t.to_string(), Shift::None),
     }
 }
 
@@ -1049,11 +1237,49 @@ mod tests {
     }
 
     #[test]
+    fn cjk_charsets_are_detected_cp437_art_is_not() {
+        // A GBK greeting with no declared charset (D56), like the seeded Chinese MUDs.
+        let text = "\u{1b}[1;33m欢迎来到北大侠客行\u{1b}[0m\r\n\r\n    本游戏始于一九九五年，请输入您的英文名字：";
+        let gbk = encoded(encoding_rs::GBK, text);
+        assert_eq!(detect_cjk(&gbk), Some(Charset::Gbk));
+        let (s, o) = decode_observed(&gbk, None);
+        assert_eq!(s, text);
+        assert_eq!(o, Some(Observed::Legacy(Charset::Gbk)));
+        let big5 = encoded(
+            encoding_rs::BIG5,
+            "歡迎光臨失落的國度，請輸入您的英文名字：",
+        );
+        assert_eq!(detect_cjk(&big5), Some(Charset::Big5));
+        // A declared charset still wins over the guess.
+        assert_eq!(
+            decode_observed(&gbk, Some(Charset::Latin1)).1,
+            Some(Observed::Legacy(Charset::Latin1))
+        );
+        // CP437 BBS art: block shading, double-line box and a name. Stays CP437.
+        let art: &[u8] = b"\xdb\xdb\xdb\xdb\xb2\xb2\xb1\xb1\xb0\xb0 \xc9\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xbb\r\n\
+            \xdb\xdb\xdb\xdb\xb2\xb2\xb1\xb1\xb0\xb0 \xba Vertrauen \xba\r\n\
+            \xdb\xdb\xdb\xdb\xb2\xb2\xb1\xb1\xb0\xb0 \xc8\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xcd\xbc\r\n\
+            Login: ";
+        assert_eq!(detect_cjk(art), None);
+        let (s, o) = decode_observed(art, None);
+        assert!(s.starts_with("████▓▓▒▒░░ ╔"), "{s}");
+        assert_eq!(o, Some(Observed::Legacy(Charset::Cp437)));
+        // Accented Latin-1 isn't taken for CJK either.
+        assert_eq!(detect_cjk(b"Bienvenue \xe0 la Caf\xe9 des R\xeaves"), None);
+        // UTF-8 and plain ASCII.
+        assert_eq!(
+            decode_observed("欢迎".as_bytes(), Some(Charset::Gbk)).1,
+            Some(Observed::Utf8)
+        );
+        assert_eq!(decode_observed(b"Welcome", None).1, None);
+    }
+
+    #[test]
     fn legacy_charsets_decode_when_the_bytes_arent_utf8() {
-        // A GBK greeting like 妖神之争's (0.3.4): CP437 without a charset, Chinese with one.
+        // A GBK greeting like 妖神之争's (0.3.4). Since 0.3.6 (D56) it is also detected
+        // without a declared charset; see `cjk_charsets_are_detected_cp437_art_is_not`.
         let gbk = encoded(encoding_rs::GBK, "妖神之争 欢迎");
         assert_eq!(decode_as(&gbk, Some(Charset::Gbk)), "妖神之争 欢迎");
-        assert_ne!(decode(&gbk), "妖神之争 欢迎");
         assert_eq!(
             decode_as(&encoded(encoding_rs::BIG5, "歡迎光臨"), Some(Charset::Big5)),
             "歡迎光臨"
@@ -1096,6 +1322,44 @@ mod tests {
         // 40 wide characters fill a row of 80 columns.
         let p = Preview::from_text(&"妖".repeat(41)).unwrap();
         assert_eq!(p.plain(), format!("{}\n妖", "妖".repeat(40)));
+    }
+
+    #[test]
+    fn wide_box_drawing_cells_keep_their_strokes_joined() {
+        // Corners keep the stroke centred and run their arm to the cell edge.
+        assert_eq!(wide_cell("┌"), ("┌─".into(), Shift::Right));
+        assert_eq!(wide_cell("╮"), ("─╮".into(), Shift::Left));
+        assert_eq!(wide_cell("┼"), ("─┼─".into(), Shift::Left));
+        assert_eq!(wide_cell("╔"), ("╔═".into(), Shift::Right));
+        assert_eq!(wide_cell("┻"), ("━┻━".into(), Shift::Left));
+        // Lines and full-width blocks fill both columns; strokes and Han stay single.
+        assert_eq!(wide_cell("─"), ("──".into(), Shift::None));
+        assert_eq!(wide_cell("█"), ("██".into(), Shift::None));
+        assert_eq!(wide_cell("▁"), ("▁▁".into(), Shift::None));
+        assert_eq!(wide_cell("▌"), ("▌".into(), Shift::None));
+        assert_eq!(wide_cell("│"), ("│".into(), Shift::None));
+        assert_eq!(wide_cell("红"), ("红".into(), Shift::None));
+        // An ideographic space keeps its two columns: the strokes below stay under the corners.
+        let p = Preview::from_text("红\n┌──╮\n│\u{3000}\u{3000}│").unwrap();
+        let plain = p.plain();
+        let rows: Vec<&str> = plain.lines().map(str::trim_end).collect();
+        assert_eq!(rows[1].chars().count(), 4);
+        let cols = |s: &str| {
+            s.chars()
+                .map(|c| if c == ' ' { 1 } else { 2 })
+                .sum::<usize>()
+        };
+        assert_eq!(cols(rows[1]), cols(rows[2]), "{rows:?}");
+        let html = Preview::from_text("红 ┌─╮\n   │ │")
+            .unwrap()
+            .html()
+            .into_string();
+        assert!(
+            html.contains(
+                "<span class=\"w wr\">┌─</span><span class=\"w\">──</span><span class=\"w wl\">─╮</span>"
+            ),
+            "{html}"
+        );
     }
 
     #[test]

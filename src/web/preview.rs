@@ -13,23 +13,28 @@ use crate::db::preview::Shown;
 use crate::domain::now;
 use crate::domain::text::{ago, rfc3339, utc_stamp, ymd};
 
-/// The preview with a quiet caption: when it was captured, or for a dormant listing the
-/// date its greeting was last seen (D47).
+/// The app page and expanded row (0.3.6): the screen, then one dim caption line below it:
+/// when it was captured, or for a dormant listing the date it was last seen (D47).
 pub fn block(s: &Shown, now: i64) -> Markup {
     html! {
         figure.tpv {
+            div.tp-box { (s.preview.html()) }
             figcaption.tp-cap {
                 @if s.dormant {
-                    "Greeting · last seen "
+                    "Last seen "
                     time datetime=(rfc3339(s.updated_at)) title=(utc_stamp(s.updated_at)) { (ymd(s.updated_at)) }
                 } @else {
-                    "Greeting · first screen, captured "
+                    "Captured "
                     time datetime=(rfc3339(s.updated_at)) title=(utc_stamp(s.updated_at)) { (ago(s.updated_at, now)) }
                 }
             }
-            div.tp-box { (s.preview.html()) }
         }
     }
+}
+
+/// The hover popup (0.3.6): the screen alone.
+pub fn screen(s: &Shown) -> Markup {
+    s.preview.html()
 }
 
 /// `/previews.json`: `{slug: html}` for every public listing with a shown preview, so the
@@ -67,7 +72,7 @@ pub async fn bundle(State(state): State<AppState>, auth::ClientIp(ip): auth::Cli
             let map: serde_json::Map<String, serde_json::Value> = all
                 .into_iter()
                 .filter(|(slug, _)| public.contains(slug.as_str()))
-                .map(|(slug, s)| (slug, block(&s, now).into_string().into()))
+                .map(|(slug, s)| (slug, screen(&s).into_string().into()))
                 .collect();
             (
                 [
@@ -104,8 +109,8 @@ mod tests {
         s.dormant = true;
         s.updated_at = NOW - 19 * 86400;
         let html = block(&s, NOW).into_string();
-        assert!(html.contains("Greeting · last seen <time"), "{html}");
+        assert!(html.contains("tp-cap\">Last seen <time"), "{html}");
         assert!(html.contains(&format!(">{}</time>", ymd(NOW - 19 * 86400))));
-        assert!(!html.contains("captured"));
+        assert!(!html.contains("Captured"));
     }
 }

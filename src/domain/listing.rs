@@ -67,7 +67,11 @@ pub struct ListingRow {
     pub genre: Option<String>,
     /// Shared live with other users (D32).
     pub multi_user: bool,
-    /// 0.3.5: the count hasn't changed in 48 hours (at least 20 samples, above 0) and may
+    /// MSSP LANGUAGE, normalized (D57): "English", "Chinese".
+    pub languages: Vec<String>,
+    /// An English name for a non-English one (D58), shown after the name and searchable.
+    pub name_en: Option<String>,
+    /// 0.3.5: the count hasn't changed in 48 hours (D52: 90+ samples over 47+ hours, above 0) and may
     /// not be live. Still shown (dimmed), but left out of totals, the players sort and
     /// directory-wide figures ([`ListingRow::live_players`]). Clears as soon as it changes.
     pub players_static: bool,
@@ -142,6 +146,7 @@ impl ListingRow {
         let mut s = String::new();
         for part in [
             self.name.as_str(),
+            self.name_en.as_deref().unwrap_or(""),
             self.tagline.as_deref().unwrap_or(""),
             self.host.as_str(),
         ] {
@@ -207,10 +212,17 @@ pub struct Query {
     pub protocol: Option<Protocol>,
     pub access: Option<Access>,
     pub status: Option<Status>,
+    /// MSSP language (D57), lowercase ("english"): `?language=english`.
+    pub language: Option<String>,
     /// "Multi-user only" (D32): `?multi=1`.
     pub multi: bool,
     pub dormant: bool,
     pub sort: Sort,
+}
+
+/// A language as the filter and `?language=` write it (D57): lowercase.
+pub fn language_key(name: &str) -> String {
+    name.to_lowercase()
 }
 
 impl Query {
@@ -225,6 +237,14 @@ impl Query {
                 "protocol" => q.protocol = v.parse().ok(),
                 "access" => q.access = v.parse().ok(),
                 "status" => q.status = v.parse().ok(),
+                // A word of letters; anything else is ignored.
+                "language" => {
+                    let v = v.trim();
+                    q.language = (!v.is_empty()
+                        && v.chars().count() <= 20
+                        && v.chars().all(char::is_alphabetic))
+                    .then(|| language_key(v))
+                }
                 "multi" => q.multi = v == "1",
                 "dormant" => q.dormant = v == "1",
                 "sort" => q.sort = Sort::parse(v).unwrap_or_default(),
@@ -249,6 +269,10 @@ impl Query {
             && self.protocol.is_none_or(|p| row.protocol == p)
             && self.access.is_none_or(|a| row.access == a)
             && self.status.is_none_or(|s| row.status == s)
+            && self
+                .language
+                .as_deref()
+                .is_none_or(|l| row.languages.iter().any(|x| language_key(x) == l))
             && (!self.multi || row.multi_user)
             && tokens.iter().all(|t| haystack.contains(t.as_str()))
     }
@@ -270,6 +294,9 @@ impl Query {
         }
         if let Some(s) = self.status {
             parts.push(("status", s.as_str().into()));
+        }
+        if let Some(l) = &self.language {
+            parts.push(("language", l.clone()));
         }
         if self.multi {
             parts.push(("multi", "1".into()));
@@ -538,6 +565,7 @@ impl Query {
         usize::from(self.protocol.is_some())
             + usize::from(self.access.is_some())
             + usize::from(self.status.is_some())
+            + usize::from(self.language.is_some())
             + usize::from(self.multi)
             + usize::from(self.dormant)
     }
@@ -575,6 +603,8 @@ pub(crate) mod tests {
             genre: None,
             multi_user: true,
             players_static: false,
+            languages: vec![],
+            name_en: None,
         }
     }
 
