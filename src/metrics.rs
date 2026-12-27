@@ -12,6 +12,8 @@ static PROBES_FAILED: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 static SUBMISSIONS: AtomicU64 = AtomicU64::new(0);
 static RATE_LIMITED: AtomicU64 = AtomicU64::new(0);
 static BADGES: AtomicU64 = AtomicU64::new(0);
+static PAGEVIEWS_SENT: AtomicU64 = AtomicU64::new(0);
+static PAGEVIEWS_DROPPED: AtomicU64 = AtomicU64::new(0);
 
 /// How often the counters are logged.
 pub const REPORT_EVERY: Duration = Duration::from_secs(300);
@@ -45,6 +47,16 @@ pub fn badge_served() {
     BADGES.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Page views handed to GoatCounter (D60), and ones dropped (queue full, GoatCounter down or
+/// refusing). Counts only: nothing per event is logged.
+pub fn pageviews_sent(n: u64) {
+    PAGEVIEWS_SENT.fetch_add(n, Ordering::Relaxed);
+}
+
+pub fn pageviews_dropped(n: u64) {
+    PAGEVIEWS_DROPPED.fetch_add(n, Ordering::Relaxed);
+}
+
 /// One report's numbers, reset after reading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
@@ -53,6 +65,8 @@ pub struct Report {
     pub submissions: u64,
     pub rate_limited: u64,
     pub badges: u64,
+    pub pageviews_sent: u64,
+    pub pageviews_dropped: u64,
 }
 
 impl Report {
@@ -73,6 +87,8 @@ pub fn take() -> Report {
         submissions: SUBMISSIONS.swap(0, Ordering::Relaxed),
         rate_limited: RATE_LIMITED.swap(0, Ordering::Relaxed),
         badges: BADGES.swap(0, Ordering::Relaxed),
+        pageviews_sent: PAGEVIEWS_SENT.swap(0, Ordering::Relaxed),
+        pageviews_dropped: PAGEVIEWS_DROPPED.swap(0, Ordering::Relaxed),
     }
 }
 
@@ -99,6 +115,8 @@ pub fn spawn(sessions: impl Fn() -> usize + Send + Sync + 'static) {
                 submissions = r.submissions,
                 rate_limited = r.rate_limited,
                 badges = r.badges,
+                pageviews_sent = r.pageviews_sent,
+                pageviews_dropped = r.pageviews_dropped,
                 "counters (last 5 min)"
             );
         }

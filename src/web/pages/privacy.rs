@@ -28,7 +28,7 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                 h1 { "Privacy" }
                 p {
                     "tty.directory is run from Sweden and stores as little as it can. No ads, no "
-                    "analytics, no third-party scripts, fonts or images, so nobody else learns that you visited."
+                    "cookies for visitors, no third-party scripts, fonts or images, so nobody else learns that you visited."
                 }
 
                 h2 { "If you just browse" }
@@ -38,6 +38,37 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                     "no access logs with addresses. The same goes for "
                     code { "ssh tty.directory" } " and " code { "telnet tty.directory" }
                     ": any user name, password or key you send is ignored and never logged."
+                }
+
+                h2 { "What we count" }
+                p {
+                    "Totals only, to see whether the directory is useful. None of it can be traced back to you."
+                }
+                ul {
+                    li {
+                        "Page views, with our own copy of "
+                        a href="https://www.goatcounter.com" rel="noopener" { "GoatCounter" }
+                        ", running on our server: when your browser opens a public page, our server (not "
+                        "a script in the page) passes the page's path, the other site you came from (if "
+                        "any, without its query), your browser's user agent and your IP address to it. "
+                        "GoatCounter keeps only totals per hour and per day: pages, referring sites, "
+                        "browsers and operating systems, and countries (looked up from the IP). It never "
+                        "writes your IP address, user agent or individual page views to disk. To count "
+                        "unique visitors it keeps a short-lived session identifier in memory only, for up "
+                        "to 8 hours, never written to disk. No cookies. The data never leaves our server; "
+                        "the totals are public at "
+                        a href="https://stats.tty.directory" { "stats.tty.directory" } "."
+                    }
+                    li {
+                        "Sessions to " code { "ssh tty.directory" } " and " code { "telnet tty.directory" }
+                        ": how many per day, and how many different clients, counted through a hash of the "
+                        "IP address with a random salt that is deleted, with the day's hashes, as soon as "
+                        "the day is over. The address itself is never stored."
+                    }
+                    li {
+                        "Connect commands copied on the site: how many times per listing per day. Nothing "
+                        "about who copied."
+                    }
                 }
                 p {
                     "\"Private connect\" is remembered in your own browser (local storage), only "
@@ -92,6 +123,10 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                         "entries stay without your login."
                     }
                     li { "Admin and ownership records: 1 year. They name the login involved, so they stay readable." }
+                    li {
+                        "The counts above (page view, session and copy totals): kept indefinitely. They are "
+                        "totals, with nothing about any one visitor in them."
+                    }
                     li { "Backups: at most " (BACKUP_MAX_DAYS) " days." }
                 }
 
@@ -107,7 +142,7 @@ pub fn privacy(site: Site<'_>, config: &Config) -> Markup {
                 p {
                     "Running the directory you asked to use (your account, likes and listings), and our "
                     "legitimate interest in keeping it free of abuse (rate limits, the account-age rule, "
-                    "the admin records). You can ask what we have about you, or have it corrected or "
+                    "the admin records) and in knowing, in totals, how much it is used (the counts above). You can ask what we have about you, or have it corrected or "
                     "deleted: contact " (contact(config)) ". You can also complain to the Swedish "
                     "data protection authority (IMY)."
                 }

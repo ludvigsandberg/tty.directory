@@ -134,6 +134,8 @@ pub async fn handle(mut sock: TcpStream, ip: IpAddr, ctx: Arc<Ctx>) {
     });
 
     let mut out = TelnetOut { wr: wr.clone() };
+    // 0.3.7: a session to tty.directory itself (aggregate daily counts only).
+    ctx.count_session(ip, "telnet");
     let s = Session::new(0, 0, true);
     let end = session::drive(ctx, s, rx, &mut out, Some(NAWS_WAIT), opened).await;
     tracing::debug!(?end, "telnet session ended");

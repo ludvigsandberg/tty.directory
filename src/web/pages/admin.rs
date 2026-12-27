@@ -68,6 +68,72 @@ fn app_line(a: &Submission, now: i64, with_checks: bool) -> Markup {
     }
 }
 
+/// What `/admin/stats` shows (D61).
+pub struct UsageData {
+    pub days: Vec<crate::db::usage::Day>,
+    pub months: Vec<crate::db::usage::Month>,
+    pub top: Vec<crate::db::usage::Copied>,
+}
+
+/// `/admin/stats`: aggregated usage counters only (D61). Lists, not tables, so nothing
+/// scrolls sideways on a phone.
+pub fn usage_page(site: Site<'_>, d: &UsageData) -> Response {
+    use crate::domain::text::thousands;
+    html_page(
+        site,
+        StatusCode::OK,
+        "Admin: usage",
+        None,
+        html! {
+            p.crumb { a href="/admin" { "← Admin" } }
+            h1 { "Usage" }
+            p.quiet {
+                "Sessions to tty.directory's own ssh and telnet, unique clients per day (a hash "
+                "with a salt that is deleted after the day; no IPs kept), and connect commands "
+                "copied on the site. Page views are on the public GoatCounter dashboard."
+            }
+            section #months {
+                h2 { "By month" }
+                @if d.months.is_empty() { p.quiet { "Nothing counted yet." } }
+                ul.mylist {
+                    @for m in &d.months {
+                        li {
+                            strong { (m.month) } ": "
+                            (thousands(m.sessions)) " sessions · "
+                            (thousands(m.daily_unique_clients)) " daily unique clients (summed) · "
+                            (thousands(m.copies)) " copies"
+                        }
+                    }
+                }
+            }
+            section #days {
+                h2 { "Last 30 days" }
+                @if d.days.is_empty() { p.quiet { "Nothing counted yet." } }
+                ul.mylist {
+                    @for day in &d.days {
+                        li {
+                            strong { (day.day) } ": "
+                            (thousands(day.sessions)) " sessions ("
+                            (thousands(day.ssh)) " ssh, " (thousands(day.telnet)) " telnet) · "
+                            (thousands(day.unique_clients)) " unique clients · "
+                            (thousands(day.copies)) " copies"
+                        }
+                    }
+                }
+            }
+            section #copied {
+                h2 { "Most copied, last 30 days" }
+                @if d.top.is_empty() { p.quiet { "No copies yet." } }
+                ol.mylist {
+                    @for c in &d.top {
+                        li { a href={ "/a/" (c.slug) } { (c.name) } " · " (thousands(c.copies)) }
+                    }
+                }
+            }
+        },
+    )
+}
+
 pub fn admin_page(site: Site<'_>, d: &AdminData, now: i64) -> Response {
     let csrf = site.viewer.map(csrf_field).unwrap_or_default();
     html_page(
@@ -80,6 +146,7 @@ pub fn admin_page(site: Site<'_>, d: &AdminData, now: i64) -> Response {
             p.quiet {
                 a href="#transfers" { "Transfers" } " · " a href="#submissions" { "Submissions" }
                 " · " a href="#users" { "Users" } " · " a href="#audit" { "Audit log" }
+                " · " a href="/admin/stats" { "Usage" }
             }
             section #transfers {
                 h2 { "Pending ownership transfers" }

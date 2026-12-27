@@ -13,6 +13,7 @@ pub mod findability;
 mod flow_tests;
 pub mod github;
 pub mod pages;
+pub mod pageviews;
 pub mod preview;
 pub mod rate_limit;
 
@@ -106,6 +107,8 @@ pub struct AppState {
     /// The time the rate limits use (unix seconds). The wall clock, except in tests, which
     /// inject one so Retry-After values never depend on when a second ticks over.
     clock: Clock,
+    /// Page views for the self-hosted GoatCounter (D60). `None` without its config.
+    pub pageviews: Option<Arc<pageviews::Reporter>>,
 }
 
 /// A source of "now" in unix seconds.
@@ -125,7 +128,9 @@ impl AppState {
             None => auth::random_hex().into_bytes(),
         };
         let limiter = Arc::new(RateLimiter::new(&key, config.limits));
+        let pageviews = config.goatcounter.clone().map(pageviews::Reporter::spawn);
         AppState {
+            pageviews,
             pool,
             config,
             assets,
@@ -151,6 +156,12 @@ impl AppState {
     /// "Now" for the rate limiter.
     pub fn rate_now(&self) -> f64 {
         (self.clock)() as f64
+    }
+
+    /// Replaces where page views go (tests: a queue to read them from).
+    pub fn with_pageviews(mut self, reporter: Arc<pageviews::Reporter>) -> Self {
+        self.pageviews = Some(reporter);
+        self
     }
 
     pub fn with_checker(mut self, checker: Arc<crate::claims::Checker>) -> Self {
@@ -342,6 +353,7 @@ pub fn router(state: AppState) -> Router {
     let routes = Router::new()
         .route("/", get(index))
         .route("/api/status.json", get(status_json))
+        .route("/api/copy/{slug}", post(copy_count))
         .route("/about", get(about_page))
         .route("/about/crawler", get(about_crawler))
         .route("/about/connect", get(about_connect))
@@ -360,6 +372,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/a/{slug}/owner", post(account::owner_action))
         .route("/admin", get(admin::index))
+        .route("/admin/stats", get(admin::stats))
         .route("/admin/a/{slug}", get(admin::app))
         .route("/admin/a/{slug}/{action}", post(admin::app_action))
         .route(
@@ -413,6 +426,11 @@ pub fn router(state: AppState) -> Router {
     };
     let mut app = routes
         .fallback(not_found)
+        // D60: page views for GoatCounter, decided per request, sent in the background.
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            pageviews::count,
+        ))
         .with_state(state)
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY))
         .layer(tower_http::timeout::TimeoutLayer::with_status_code(
@@ -1022,6 +1040,37 @@ struct StatusJson {
     /// "online" or "counts" (D27). The page switches form only on reload, never in place.
     headline: &'static str,
     apps: BTreeMap<String, AppStatusJson>,
+}
+
+/// `POST /api/copy/<slug>` (0.3.7, D61): one connect-command copy, counted per listing per
+/// day. Always 204, so a refused or uncounted copy never shows up as an error. Counted only
+/// when the request comes from our own pages (`Sec-Fetch-Site: same-origin`, or a matching
+/// `Origin`), within the per-IP limit, for a public listing. Nothing per user is kept.
+async fn copy_count(
+    State(state): State<AppState>,
+    auth::ClientIp(ip): auth::ClientIp,
+    Path(slug): Path<String>,
+    headers: HeaderMap,
+) -> StatusCode {
+    let h = |n: &str| headers.get(n).and_then(|v| v.to_str().ok());
+    let ours = match h("sec-fetch-site") {
+        Some(site) => site == "same-origin",
+        None => h("origin").is_some_and(|o| o == state.config.base_url.trim_end_matches('/')),
+    };
+    if !ours || state.config.dev_fake_data.is_some() || slug.len() > 200 {
+        return StatusCode::NO_CONTENT;
+    }
+    if state
+        .limiter
+        .check(rate_limit::Action::Copy, ip, state.rate_now())
+        .is_err()
+    {
+        return StatusCode::NO_CONTENT;
+    }
+    if let Err(e) = crate::db::usage::record_copy(&state.pool, &slug, now()).await {
+        tracing::warn!(error = %e, "counting a copy");
+    }
+    StatusCode::NO_CONTENT
 }
 
 /// `/api/status.json` (§12.8): slug → status, players, 30-day uptime, polled every 60 s.

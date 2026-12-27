@@ -379,8 +379,19 @@ const second = (await visibleSlugs())[1];
 check(await active() === second, `j moves to second row (${await active()})`);
 await key('k', 'KeyK');
 check(await active() === first, 'k moves back');
+// D61: a copy sends one count beacon for the listing (POST, same origin), and nothing else.
+const copyReqs = [];
+const onCopyReq = (m) => {
+  if (m.method === 'Network.requestWillBeSent' && m.params.request.url.includes('/api/copy/')) {
+    copyReqs.push(m.params.request.method + ' ' + new URL(m.params.request.url).pathname);
+  }
+};
+listeners.push(onCopyReq);
+await send('Network.enable');
 await key('c', 'KeyC');
-await sleep(100);
+await sleep(300);
+check(copyReqs.length === 1 && copyReqs[0] === `POST /api/copy/${first}`, `a copy sends one count beacon (${copyReqs.join(', ')})`);
+listeners.splice(listeners.indexOf(onCopyReq), 1);
 const btnText = await evaluate(`document.getElementById(${JSON.stringify(first)}).querySelector('.cp').textContent`);
 check(btnText === 'Copied', `c copies focused row's command (button says ${btnText})`);
 const clip = await evaluate(`navigator.clipboard.readText().catch(e => 'ERR ' + e)`);

@@ -104,6 +104,7 @@ pub async fn handle(sock: TcpStream, ip: IpAddr, ctx: Arc<Ctx>, config: Arc<serv
     };
     let conn = Conn {
         ctx,
+        ip,
         refused,
         _permit: permit,
         channel: None,
@@ -140,6 +141,8 @@ impl Out for SshOut {
 
 struct Conn {
     ctx: Arc<Ctx>,
+    /// The client's address: for the daily unique-client count only (0.3.7), never stored.
+    ip: IpAddr,
     /// Over the session limits: show the reason as the auth banner and refuse all auth.
     refused: Option<Refused>,
     _permit: Option<Permit>,
@@ -270,6 +273,8 @@ impl server::Handler for Conn {
         }
         let opened = Instant::now();
         session.channel_success(channel)?;
+        // 0.3.7: a session to tty.directory itself (aggregate daily counts only).
+        self.ctx.count_session(self.ip, "ssh");
         let (tx, rx) = mpsc::channel::<Input>(64);
         self.tx = Some(tx);
         let handle = session.handle();

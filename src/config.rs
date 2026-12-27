@@ -66,6 +66,18 @@ pub struct Config {
     /// `TTYD_INDEXNOW_KEY` (D40): 8–128 of `[A-Za-z0-9-]`, served at `/<key>.txt`. Pings are
     /// sent only in prod with an https, non-localhost base URL (`crate::indexnow`).
     pub indexnow_key: Option<String>,
+    /// 0.3.7 (D60): the self-hosted GoatCounter page views are reported to, server-side.
+    /// All three of `TTYD_GOATCOUNTER_ADDR` (a loopback address), `TTYD_GOATCOUNTER_HOST` (its
+    /// vhost) and `TTYD_GOATCOUNTER_TOKEN` (a "count" API key) or none.
+    pub goatcounter: Option<GoatCounter>,
+}
+
+/// Where page views go (D60). The token is a secret: kept out of logs and the repo.
+#[derive(Debug, Clone)]
+pub struct GoatCounter {
+    pub addr: SocketAddr,
+    pub host: String,
+    pub token: Secret<String>,
 }
 
 /// IndexNow's key format: 8 to 128 characters of `a-z`, `A-Z`, `0-9` and `-`.
@@ -306,8 +318,44 @@ impl Config {
             None => None,
         };
         let db_path = PathBuf::from(parsed("TTYD_DB_PATH", "./data/ttyd.sqlite")?);
+        let goatcounter = match (
+            var("TTYD_GOATCOUNTER_ADDR"),
+            var("TTYD_GOATCOUNTER_HOST"),
+            var("TTYD_GOATCOUNTER_TOKEN"),
+        ) {
+            (None, None, None) => None,
+            (Some(a), Some(host), Some(token)) => {
+                let addr: SocketAddr = a
+                    .parse()
+                    .with_context(|| format!("TTYD_GOATCOUNTER_ADDR: {a:?} is not ip:port"))?;
+                if !addr.ip().is_loopback() {
+                    bail!(
+                        "TTYD_GOATCOUNTER_ADDR must be a loopback address (GoatCounter runs on this machine)"
+                    );
+                }
+                if host.is_empty()
+                    || !host
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+                {
+                    bail!("TTYD_GOATCOUNTER_HOST must be a hostname");
+                }
+                if token.is_empty() || !token.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                    bail!("TTYD_GOATCOUNTER_TOKEN must be letters and digits");
+                }
+                Some(GoatCounter {
+                    addr,
+                    host,
+                    token: Secret(token),
+                })
+            }
+            _ => bail!(
+                "set all of TTYD_GOATCOUNTER_ADDR, TTYD_GOATCOUNTER_HOST and TTYD_GOATCOUNTER_TOKEN, or none"
+            ),
+        };
 
         Ok(Config {
+            goatcounter,
             backup_marker: crate::backup::verified_marker(&db_path),
             indexnow_key,
             dev_fake_data,

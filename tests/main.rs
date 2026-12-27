@@ -25,5 +25,6 @@ mod template_lint;
 mod terminal;
 mod text_files;
 mod uptime;
+mod usage;
 mod web;
 mod write_lint;

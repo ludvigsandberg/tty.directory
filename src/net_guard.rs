@@ -681,6 +681,62 @@ impl<R: Resolve> Guard<R> {
     }
 }
 
+/// One plain-HTTP POST to a service on this machine (0.3.7: the self-hosted GoatCounter).
+/// `addr` comes from the operator's configuration, never from users, and must be a loopback
+/// address: anything else is refused without connecting. Returns the status code; the body
+/// is read and dropped (at most 64 KB). HTTP/1.1, no redirects, no pooling.
+pub async fn post_loopback(
+    addr: SocketAddr,
+    host_header: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Vec<u8>,
+    timeout: std::time::Duration,
+) -> Result<u16, FetchError> {
+    use http_body_util::BodyExt;
+    use hyper::body::Bytes;
+
+    if !canonical(addr.ip()).is_loopback() || !path.starts_with('/') {
+        return Err(FetchError::BadUrl);
+    }
+    let deadline = Instant::now() + timeout;
+    let tcp = match timeout_at(deadline, TcpStream::connect(addr)).await {
+        Err(_) => return Err(FetchError::Timeout),
+        Ok(Err(e)) => return Err(FetchError::Http(e.to_string())),
+        Ok(Ok(s)) => s,
+    };
+    let io = hyper_util::rt::TokioIo::new(tcp);
+    let (mut sender, conn) = timeout_at(deadline, hyper::client::conn::http1::handshake(io))
+        .await
+        .map_err(|_| FetchError::Timeout)?
+        .map_err(|e| FetchError::Http(e.to_string()))?;
+    let conn = tokio::spawn(conn);
+    let mut builder = hyper::Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(hyper::header::HOST, host_header)
+        .header(hyper::header::USER_AGENT, HTTPS_USER_AGENT);
+    for (k, v) in headers {
+        builder = builder.header(*k, *v);
+    }
+    let request = builder
+        .body(http_body_util::Full::new(Bytes::from(body)))
+        .map_err(|e| FetchError::Http(e.to_string()))?;
+    let result = async {
+        let resp = timeout_at(deadline, sender.send_request(request))
+            .await
+            .map_err(|_| FetchError::Timeout)?
+            .map_err(|e| FetchError::Http(e.to_string()))?;
+        let status = resp.status().as_u16();
+        let limited = http_body_util::Limited::new(resp.into_body(), 64 * 1024);
+        let _ = timeout_at(deadline, limited.collect()).await;
+        Ok(status)
+    }
+    .await;
+    conn.abort();
+    result
+}
+
 pub fn check_port(port: u16) -> Result<(), GuardError> {
     if port == 0 || DENIED_PORTS.contains(&port) {
         return Err(GuardError::BlockedPort(port));

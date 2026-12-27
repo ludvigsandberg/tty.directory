@@ -100,6 +100,22 @@ impl Ctx {
         }))
     }
 
+    /// Counts a session to tty.directory itself (0.3.7, D61) in the background: the day's
+    /// total and its unique clients (a salted hash of the IP, the salt discarded with the
+    /// day). Never slows the session; failures are logged once per failure, without the IP.
+    pub fn count_session(&self, ip: std::net::IpAddr, via: &'static str) {
+        if let Source::Db { pool, .. } = &self.source {
+            let pool = pool.clone();
+            tokio::spawn(async move {
+                if let Err(e) =
+                    crate::db::usage::record_session(&pool, crate::domain::now(), ip, via).await
+                {
+                    tracing::warn!(error = %e, "counting a terminal session");
+                }
+            });
+        }
+    }
+
     pub fn spawn_refresh(self: &Arc<Self>) {
         let store = self.store.clone();
         let source = self.source.clone();

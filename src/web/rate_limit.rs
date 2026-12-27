@@ -30,7 +30,12 @@ pub enum Action {
     Badge,
     /// `/previews.json` per IP (0.3.0): one request per list page view on a desktop.
     Preview,
+    /// Connect-command copy counts per IP (0.3.7, D61): a person copies a few commands.
+    Copy,
 }
+
+/// D61: counted copies per IP per hour; more are accepted but not counted.
+pub const COPY_PER_HOUR: u32 = 120;
 
 /// §9.1: verify attempts per claim per hour.
 pub const VERIFY_PER_HOUR: u32 = 10;
@@ -52,6 +57,7 @@ impl Action {
             Action::Export => EXPORT_PER_HOUR,
             Action::Badge => BADGE_PER_HOUR,
             Action::Preview => PREVIEW_PER_HOUR,
+            Action::Copy => COPY_PER_HOUR,
         }
     }
 }

@@ -396,7 +396,8 @@ pub fn page_for(site: Site<'_>, d: &Detail, now: i64, like: &LikeBox, chart: &Ma
             @if let Some(t) = &r.tagline { p.tagline { (t) } }
             // D40: a factual first sentence from structured data.
             (first_sentence(d))
-            div.connect.cm {
+            // data-slug: a copy here counts for this listing (D61); the badge copies don't.
+            div.connect.cm data-slug=(r.slug) {
                 @if c.tls { abbr.tls title=(TLS_HINT) { "TLS" } }
                 (copyable(&c.display, &c.copy, c.private.as_deref()))
                 @if r.uses_key_identity && r.protocol == Protocol::Ssh { span.kid title=(KEY_IDENTITY_NOTE) { "uses your SSH key" } }

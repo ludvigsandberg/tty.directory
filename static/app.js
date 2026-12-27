@@ -287,7 +287,23 @@
       clearTimeout(el._t);
       el._t = setTimeout(function () { label.textContent = 'Copy'; el.classList.remove('done'); }, 1200);
     };
-    copyText(text).then(function () { show('Copied'); }, function () { show('Failed'); });
+    copyText(text).then(function () {
+      show('Copied');
+      countCopy(el);
+    }, function () { show('Failed'); });
+  }
+
+  // 0.3.7 (D61): one more copy of this listing's connect command, counted per listing per
+  // day (nothing about who copied). Only listing commands (in a row, or the app page's
+  // connect line) carry a data-slug; fire-and-forget, never blocks or reports errors.
+  function countCopy(el) {
+    var holder = el.closest && el.closest('li.row[data-slug], .connect[data-slug]');
+    var slug = holder && holder.getAttribute('data-slug');
+    if (!slug || !window.fetch) return;
+    try {
+      fetch('/api/copy/' + encodeURIComponent(slug), { method: 'POST', keepalive: true, credentials: 'same-origin' })
+        .catch(function () {});
+    } catch (err) { /* counting is best-effort */ }
   }
 
   // Without JS commands are plain selectable text; with JS they become buttons. No

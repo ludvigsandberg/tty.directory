@@ -75,6 +75,24 @@ pub async fn index(
     }
 }
 
+/// `GET /admin/stats` (0.3.7, D61): sessions to tty.directory's terminals and connect copies,
+/// per day (last 30) and per month, and the most copied listings (last 30 days).
+pub async fn stats(State(state): State<AppState>, Viewer(viewer): Viewer) -> Response {
+    let user = admin_or_404!(state, viewer);
+    let t = now();
+    let load = async {
+        Ok::<_, sqlx::Error>(pages::UsageData {
+            days: crate::db::usage::daily(&state.pool, t, 30).await?,
+            months: crate::db::usage::monthly(&state.pool).await?,
+            top: crate::db::usage::top_copied(&state.pool, t, 30, 50).await?,
+        })
+    };
+    match load.await {
+        Ok(d) => pages::usage_page(state.site_for(Some(&user)), &d),
+        Err(e) => super::server_error("loading /admin/stats", e.into()),
+    }
+}
+
 /// `GET /admin/a/<slug>`: one app's admin actions.
 pub async fn app(
     State(state): State<AppState>,

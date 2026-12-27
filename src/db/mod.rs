@@ -16,6 +16,7 @@ pub mod listing;
 pub mod preview;
 pub mod probe;
 pub mod rightnow;
+pub mod usage;
 pub mod users;
 
 use std::path::Path;
