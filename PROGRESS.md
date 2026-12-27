@@ -21,7 +21,8 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
-| 0.3.4 — Players-first default sort (D50), greetings in other charsets (D51) | See "0.3.4" below. |
+| 0.3.5 — Static player counts (D52), capitalized kinds (D53), port audit | See "0.3.5" below. |
+| 0.3.4 — Players-first default sort (D50), greetings in other charsets (D51) | **Deployed 2026-12-27** (migration 14). See "0.3.4" below. |
 | 0.3.2–0.3.3 — Seed from mu*index and LociTerm (D49), page cache, import fix | **Deployed and imported 2026-12-26**: 958 new listings, 968 live after verification. |
 | 0.3.1 — MSSP snapshot fix, backup failure alert | **Deployed 2026-12-26.** Migration 12; 633 snapshots merged into 38. Nightly job verified every layer; `TTYD_BACKUP_MAX_AGE_HOURS=30` set and the 503 tested. See "0.3.1" below. |
 | M9.7 — Findability extension (D40) and newcomer guides (D41) | **Done, closed 2026-12-07** (hand check at 340 px passed). Also: the small-phone layout fix, launch safety (`ttyd init`, prod never creates a database, exit 78, empty-database warning), the write lint, and Docker `restart: on-failure:3`. |
@@ -80,6 +81,46 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.5 — Static counts, capitalized kinds, never-blank cells, write transactions (2026-12-27)
+
+- **Static counts** (D52, no migration):
+  - `db::listing` computes `players_static` per row from `player_samples`: at least `STATIC_MIN_SAMPLES` (90) in `STATIC_WINDOW_SECS` (48 h), covering `STATIC_MIN_SPAN_SECS` (47 h), `MIN = MAX > 0`. Raised from 20 samples at your request.
+  - Production check before deploy (2026-12-27 ~11:30 UTC): no listing qualifies. The longest histories have 100 samples over 47.7 h, and none is constant. 35 seeded listings have been constant for their ~14 h so far (時空幻境 at 53, Midgard 11, Rites of Passage 10, …). They qualify from about 2026-12-28 20:40 UTC only if they still haven't changed.
+  - `ListingRow::live_players()` is the count that counts. It's used by totals, the players sort, Busiest now, badges, JSON-LD and the app sentence. `players` is still what the row shows.
+  - Display: `.pl.ps` and `.sl .ps` in `--fg-3` with the `STATIC_HINT` title and screen-reader text. `/api/status.json` carries `players_static`, and app.js toggles the class and title on refresh. `/listings.json` has `players_static`.
+  - `DIRECTORY_PLAYERS_SQL` leaves out apps static at the end of the day; a unit test keeps its literal numbers in step with the constants.
+  - Terminal: the list's online column leaves static counts out; the app view says "(unchanged for 48 hours, may not be live)".
+  - Fixture: Bramblewood MUCK (71) is static, so the fake total is 2,018.
+- **Capitalized labels** (D53): `Kind::label`, `Protocol::label`, `Access::label`, `Status::label`.
+  - Used in the list's kind column, the app page's Kind line, the filter dropdown text, the Start here fallback note, the feed summary and the terminal.
+  - Values, URLs, `data-kind` and JSON are unchanged.
+- **Port audit** (no code): see the report in the session. Aardwolf publishes no MSSP on any port (mu*index reads its count from the login banner, which D10 rules out, and D10 stays: D55). ChatMUD was moved 7443 → 7777 in production, where its MSSP answers; it reports players since.
+- **No count: "–"** (D55):
+  - `players_cell` renders a dimmed `.pl.pn` "–" (aria-hidden) with the `NO_PLAYERS_HINT` title and screen-reader text, for every row without a fresh count, SSH apps included (the old D23 text said "simply empty").
+  - app.js `setPlayers` builds the same three cells on refresh.
+- **Uptime never blank** (D54):
+  - The listing query takes the daily figures for days before today plus today's raw checks (`checks_app_time` index), over the last 30 days. `uptime_days` (1–30) is how many calendar days that covers; `uptime_history` keeps the 24-hour rule.
+  - The list cell is the figure with "uptime, N days" for screen readers and the title "Over the last N days" under 30 days, or a dimmed `.ut.un` "new" with `UPTIME_NEW_HINT`.
+  - The chart label reads "New · checked for less than a day" (it was "Collecting data" / "No uptime data yet"). The terminal reads "new (<1 day)" or "99.4% (3 days)".
+  - `/api/status.json` adds `uptime_days`, and app.js `setUptime` mirrors the cell. The uptime sort already put `None` last.
+- **Write transactions** (the flaky `closed_port_is_rejected_with_a_readable_reason`):
+  - The cause: `submit` opened a deferred transaction, `unique_slug` read, then the `INSERT` wrote. If the scheduler (running in that test) committed in between, SQLite failed the upgrade at once with `SQLITE_BUSY_SNAPSHOT`, which `busy_timeout` doesn't retry: a 500. Reproduced 1 in 5 full runs of the lib tests.
+  - The same could hit a real submission, claim, admin action or probe write on production.
+  - Fix: `db::begin_write` (`BEGIN IMMEDIATE`) for all 26 transactions (the 0.3.3 known gap is closed). The new lint `write_lint::transactions_take_the_write_lock_up_front` rejects `.begin()` in `src/`. 0 failures in 30 full runs afterwards.
+- **Phone name overlap** (found in the 375 px screenshot, already there before 0.3.5): the name's `line-clamp` with 12 px hit-area padding let a clipped second line show over the tagline. It is now a single `nowrap` line with an ellipsis.
+- Tests:
+  - new `tests/static_players.rs`: 89 samples, 90 samples over only 44.5 h, exactly 90 over 47 h, recovery, 0 never static, the total and default sort, and the directory daily figures;
+  - new `tests/uptime.rs`: no checks and under 24 h are "new", a partial window (daily figures plus today's raw checks, 3 days), the full 30 days (older down days ignored), and the uptime sort putting "new" last;
+  - `ssh_apps_never_show_players`, `uptime_needs_24_hours_of_checks`, `under_a_day_is_new` and the app page test now expect "–" and "new" (the wording changed at your request);
+  - unit tests for totals and sort, and the SQL-constant sync;
+  - snapshots and the asserts for the fixture total and `Kind Pubnix:` updated for the intended changes;
+  - browser checks for dimming in light and dark, the tooltip, the refresh toggling both ways, capitalized kinds and options, the app page, "–" and "new" (server-rendered and after a refresh), and no blank Online or Uptime cell in any row.
+- Verified: fmt, clippy, tests (292 unit, 159 integration; lib tests 30 times in a row with no failure), browser check all passed. Seen: `1280-light.png`, `375-light.png`.
+- Assumptions:
+  - "Listings without MSSP" includes SSH apps, which can't have MSSP: they show "–" too, never a number.
+  - The day boundary is UTC, as for every daily figure; "N days" counts calendar days with checks, today included.
+  - The directory-wide daily figures use the same static rule at the end of each day.
 
 ## 0.3.4 — Players-first sort, greetings in other charsets (2026-12-27)
 
