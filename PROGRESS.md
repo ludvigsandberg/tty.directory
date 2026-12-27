@@ -21,7 +21,8 @@ Tracks where the build is against `SPEC.md` §21. Updated at the end of each mil
 | M9.6 — Raw TCP apps (`nc`), kind `ssh-app` → `app` (D38) | **Done, closed 2026-12-06.** Start here on phones: names only (confirmed). Sticky desktop column headers added during review. |
 | M9.8 — Status badges (D42) | **Done, closed 2026-12-08** ("Badges look great"; label background lightened to `#3a3b40` at your request; colors approved). |
 | 0.3.0 — History kept forever, history chart, greetings, probe history (D44–D48) | **Deployed 2026-12-24** (0.1.0 → 0.3.0, migrations 9–11). See "0.3.0" below. |
-| 0.3.5 — Static player counts (D52), capitalized kinds (D53), port audit | See "0.3.5" below. |
+| 0.3.6 — Listing details (D56), language filter (D57), English names and editorial descriptions (D58), greeting preview (D59) | See "0.3.6" below. |
+| 0.3.5 — Static player counts (D52), capitalized kinds (D53), never-blank cells (D54, D55), write transactions | **Deployed 2026-12-27.** See "0.3.5" below. |
 | 0.3.4 — Players-first default sort (D50), greetings in other charsets (D51) | **Deployed 2026-12-27** (migration 14). See "0.3.4" below. |
 | 0.3.2–0.3.3 — Seed from mu*index and LociTerm (D49), page cache, import fix | **Deployed and imported 2026-12-26**: 958 new listings, 968 live after verification. |
 | 0.3.1 — MSSP snapshot fix, backup failure alert | **Deployed 2026-12-26.** Migration 12; 633 snapshots merged into 38. Nightly job verified every layer; `TTYD_BACKUP_MAX_AGE_HOURS=30` set and the 503 tested. See "0.3.1" below. |
@@ -81,6 +82,54 @@ t feature blinkenlights-ascii-star-wars 8 --note "Star Wars, in ASCII"
 (Slugs as a fresh import of the seed creates them, checked on a scratch import. The site shows them within 30 seconds (the listing cache). With Docker instead: `docker compose exec ttyd ttyd feature …`.) Never feature FurryMUCK or SpinDizzy MUCK (adult areas).
 
 Toolchain: rustc / cargo 1.94.1, x86_64-pc-windows-msvc (dev machine), edition 2024.
+
+## 0.3.6 — Listing details, language filter, editorial descriptions, greeting preview (2026-12-27)
+
+- **Details** (D56): `domain::facts` (pure) from the latest MSSP, the `telnet_options` our session saw, the latest shown greeting (text, colours, and `app_previews.charset`, what its bytes were read as) and the latest SSH host key.
+  - Observed beats reported. Values only MSSP gives are marked "reported by the server" (`.rp`, title plus screen-reader text); unknown lines are omitted.
+  - On the app page / expanded row and in the terminal app view ("Online   since 1995"; "Host key" with the fingerprint unbroken, "Key type" below).
+- **Charset detection** (revises D51): `preview::detect_cjk`. It runs chardetng, takes only GBK, Big5 or EUC-KR, needs an error-free decode and ≥ 80 % CJK among the non-ASCII characters, and runs only when nothing is declared or recorded. `decode_observed` returns what was used; `Capture::Screen` carries it.
+- **Ideographic space fix** (found checking Doom of Lost Kingdoms): U+3000 went through `sanitize::screen_char` as a one-column space, so every full-width space in a CJK greeting shifted the rest of its row left. The screen now writes it as two spaces.
+- **Language filter** (D57): `app_meta.language` (normalized names, filled by `record_meta`, backfilled on start by `db::backfill_languages`), `Query.language`, the Filters dropdown and `data-lang` on rows. app.js filters the same way, and the parity test has five language queries.
+- **English names and editorial descriptions** (D58):
+  - Migration 0015: `name_en`, `description_source`, `description_refs`; plus `app_previews.charset`, `app_meta.language`, and a recapture of every greeting.
+  - `ttyd editorial FILE.csv [--dry-run]` (`src/editorial.rs`): sanitized; sources must be http(s); a description needs one. It never overwrites `description_source = 'owner'` (checked again inside the write); changes are logged without a user.
+  - The edit form marks a changed description as the owner's and drops its sources. Existing descriptions were migrated: imported and never edited → editorial, else owner.
+  - The admin app page shows who wrote it and the sources. The English name appears after the name in the row (in place of the tagline), under the heading on the app page, in `/listings.json` (`name_en`, `languages`), in JSON-LD (`alternateName`) and in the terminal ("English").
+- **Greeting preview** (D59):
+  - The screen alone: 1ch padding, no card; the caption ("Captured …" / "Last seen …") is below it; the popup gets `web::preview::screen` only.
+  - Line height: Geist Mono's cell. hhea/typo ascent 1005 + descent 295 per 1000 = 1.3, measured with fonttools and in the browser (131 px at 100 px), rounded down to whole pixels.
+  - The old box glyphs came from Courier New (Geist subset had none). Courier lacks rounded and heavy lines and sits on another baseline, so no line height could make them join.
+  - `static/fonts/GeistMonoBox.woff2` (4.0 KB): U+2500–259F from the same Geist Mono 1.9.2 release, same weights, loaded only for those characters. Built with:
+    - `python -m fontTools.varLib.instancer "GeistMono[wght].ttf" wght=400:500 -o inst.ttf`
+    - `python -m fontTools.subset inst.ttf --unicodes=U+2500-259F --layout-features='*' --flavor=woff2 --output-file=static/fonts/GeistMonoBox.woff2` (fonttools 4.69.1)
+  - Wide CJK cells: `preview::wide_cell` keeps a corner's stroke centred and runs its arms to the cell edges (`.wl`/`.wr`); full-width blocks are doubled.
+  - Checked on the fixture's new box-drawn CJK logo (light, rounded, double, heavy, blocks) and the QSL board at 3× zoom.
+- Crates: **chardetng** (Mozilla's encoding detector, used by Firefox; built on encoding_rs, already a dependency): guessing GBK/Big5/EUC-KR for undeclared greetings.
+- Tests:
+  - `domain::facts` unit tests: observed beats reported, missing omitted, CREATED plausibility, languages, host keys.
+  - The detector: GBK, Big5, CP437 art and Latin-1 not taken.
+  - `wide_cell` and U+3000.
+  - `tests/details.rs`: facts end to end; the language filter and English names; editorial import never replacing an owner's text, dry run, idempotence, sources private.
+  - The GBK greeting end to end in `tests/greetings.rs`.
+  - Changed tests, with reasons:
+    - the old "no charset → CP437" assertion, since D51 was revised at your request;
+    - the old caption texts and popup surface, now D59;
+    - the "one key: no Host key line" test, since the fingerprint is now always shown;
+    - snapshots for the new lines.
+  - The browser check covers:
+    - no card and 1ch padding;
+    - the caption below the screen;
+    - line height in whole pixels, ≤ 1.3 em;
+    - Geist's box glyphs loaded and at least a row tall;
+    - dark-mode contrast, and no edge in light mode;
+    - the popup as the screen alone;
+    - the language filter and the English name.
+- Verified: fmt, clippy, tests (301 unit, 162 integration), browser check all passed.
+- Assumptions:
+  - "Negotiated" means offered by the server in our session: we still refuse every option but MSSP (as /about says), so nothing more is negotiated.
+  - Bold box glyphs are synthesized from weight 500.
+  - The descriptions themselves are added after deploy, in batches (`seed/editorial-*.csv`).
 
 ## 0.3.5 — Static counts, capitalized kinds, never-blank cells, write transactions (2026-12-27)
 
