@@ -6,6 +6,7 @@ use maud::{Markup, html};
 use crate::db::detail::Detail;
 use crate::domain::connect::{self, KEY_IDENTITY_NOTE, TLS_HINT};
 use crate::domain::labels::{access_label, safe_url, short_url, tls_note_label, users_label};
+use crate::domain::listing::STATIC_HINT;
 use crate::domain::text::{ago, rfc3339, span, thousands, utc_stamp, ymd};
 use crate::domain::{Kind, Protocol, State, Status};
 use crate::web::pages::directory::copyable;
@@ -31,7 +32,15 @@ fn status_line(d: &Detail, now: i64) -> Markup {
             @match r.status {
                 Status::Up => {
                     span.st-word { "Up" }
-                    @if let Some(p) = r.players { " · " (thousands(p)) " online" }
+                    @if let Some(p) = r.players {
+                        " · "
+                        @if r.players_static {
+                            span.ps title=(STATIC_HINT) { (thousands(p)) " online" }
+                            span.sr { ". " (STATIC_HINT) }
+                        } @else {
+                            (thousands(p)) " online"
+                        }
+                    }
                     @if let Some(c) = &checked { " · " (c) }
                     @if let Some(since) = d.status_since { " · up for " (time(since, span(now - since))) }
                 }
@@ -155,7 +164,7 @@ pub fn expanded(d: &Detail, now: i64, like: &LikeBox, chart: &Markup) -> Markup 
                 }
             }
             dl.meta {
-                dt { "Kind" } dd { (r.kind.as_str()) " · " (r.protocol.as_str()) }
+                dt { "Kind" } dd { (r.kind.label()) " · " (r.protocol.label()) }
                 dt { "Users" } dd { (users_label(r.multi_user)) }
                 dt { "Access" } dd { (access_label(r.access)) }
                 @if r.protocol == Protocol::TelnetTls {
@@ -239,9 +248,13 @@ fn sentence(d: &Detail) -> Sentence {
                 "down for over 14 days".to_string()
             } else {
                 match r.status {
-                    Status::Up => format!("up{}", players(r.players)),
+                    // Static counts (D52) aren't claimed as live in prose.
+                    Status::Up => format!("up{}", players(r.live_players())),
                     Status::Degraded => {
-                        format!("up, though its last check failed{}", players(r.players))
+                        format!(
+                            "up, though its last check failed{}",
+                            players(r.live_players())
+                        )
                     }
                     Status::Down => "down".to_string(),
                     Status::Unknown => unreachable!("filtered above"),

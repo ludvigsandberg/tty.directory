@@ -433,7 +433,7 @@ async fn telnet_session_end_to_end() {
     let s = c.line("s kolmardens").await;
     assert!(s.contains("Search \"kolmardens\": 1 app\r\n") && s.contains("Kolmardens Fyrtorn"));
     let k = c.line("k pubnix").await;
-    assert!(k.contains("Kind pubnix: ") && k.contains("tilde.town"));
+    assert!(k.contains("Kind Pubnix: ") && k.contains("tilde.town"));
     assert!(c.line("new").await.contains("New this week: "));
     assert!(c.line("bogus").await.contains("Unknown command \"bogus\""));
     assert!(c.line("999").await.contains("There's no number 999 here."));

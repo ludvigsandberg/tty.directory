@@ -11,7 +11,7 @@ Status    Up, 212 online, checked 1 min ago, up for 12 days
 Uptime    [ #############################] 99.9% (30 days)
           #=up  +=partly down  .=down  blank=no data
 
-Kind      mud
+Kind      MUD
 Protocol  telnet
 Users     Multi-user
 Access    Open: just connect

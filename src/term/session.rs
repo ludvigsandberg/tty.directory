@@ -345,8 +345,7 @@ impl Session {
                         .live()
                         .filter(|r| r.kind == k && self.keep(r))
                         .collect();
-                    let heading =
-                        self.titled(format!("Kind {}: {}", k.as_str(), count(rows.len())));
+                    let heading = self.titled(format!("Kind {}: {}", k.label(), count(rows.len())));
                     self.start_list(heading, rows, &snap)
                 }
                 None => self.say("Kinds: mud, bbs, app, pubnix, other. For example: k mud"),

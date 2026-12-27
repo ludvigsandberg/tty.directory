@@ -11,7 +11,7 @@ Status    Down for 2 h 10 min, last up 2 h ago
 Uptime    [.#####.#####.#####.#####.###..] 71.2% (30 days)
           #=up  +=partly down  .=down  blank=no data
 
-Kind      bbs
+Kind      BBS
 Protocol  telnet
 Users     Multi-user
 Access    Open: just connect

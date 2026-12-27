@@ -411,6 +411,10 @@ kbd {
 .row .kd, .row .pl, .row .ut, .row .lk { font-size: var(--t-13); }
 .row .kd, .row .ut, .row .lk { color: var(--fg-2); }
 .row .pl { color: var(--fg); }
+/* A static count (D52): shown, but dimmed; the title says why. */
+.row .pl.ps, .sl .ps { color: var(--fg-3); cursor: help; }
+/* No player count (D55) and new uptime (D54): dimmed, the title says why. */
+.row .pl.pn, .row .ut.un, .sl .un { color: var(--fg-3); cursor: help; }
 
 .cm { display: flex; align-items: center; gap: var(--s-8); min-width: 0; }
 
@@ -934,8 +938,13 @@ input.short { width: 9rem; max-width: 40vw; }
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  /* 20 px line, 44 px hit area (12 px above into the row padding, 12 px below). */
-  .nm a { grid-area: nm; line-height: 20px; padding: var(--s-12) 0; margin: calc(-1 * var(--s-12)) 0; }
+  /* 20 px line, 44 px hit area (12 px above into the row padding, 12 px below). One line
+     that never wraps: with line-clamp the clipped second line showed through the padding
+     and overlapped the tagline. */
+  .nm a {
+    grid-area: nm; line-height: 20px; padding: var(--s-12) 0; margin: calc(-1 * var(--s-12)) 0;
+    display: block; white-space: nowrap; text-overflow: ellipsis;
+  }
   .tg { grid-area: tg; }
   .pl { grid-area: pl; align-self: center; }
   .ut { grid-area: ut; align-self: center; }

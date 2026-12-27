@@ -62,8 +62,9 @@ pub fn for_row(row: Option<&ListingRow>) -> Badge {
         ("dormant".to_string(), GRAY)
     } else {
         match r.status {
-            // `players` is the fresh MSSP count only (None when stale, and for SSH apps).
-            Status::Up => match r.players {
+            // The fresh MSSP count only (None when stale, and for SSH apps); a static count
+            // (0.3.5) may not be live, so the badge doesn't claim it.
+            Status::Up => match r.live_players() {
                 Some(n) if n > 0 => (format!("up · {} online", thousands(n)), UP),
                 _ => ("up".to_string(), UP),
             },

@@ -79,11 +79,11 @@ fn answering(r: &ListingRow) -> bool {
 pub fn busiest(rows: &[ListingRow]) -> Vec<&ListingRow> {
     let mut v: Vec<&ListingRow> = rows
         .iter()
-        .filter(|r| answering(r) && r.players.is_some())
+        .filter(|r| answering(r) && r.live_players().is_some())
         .collect();
     v.sort_by(|a, b| {
-        b.players
-            .cmp(&a.players)
+        b.live_players()
+            .cmp(&a.live_players())
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     v.truncate(MAX_BUSIEST);
@@ -160,7 +160,7 @@ pub fn sections<'a>(rows: &'a [ListingRow], events: &[BackUpEvent], now: i64) ->
         .into_iter()
         .map(|r| Entry {
             row: r,
-            signal: Signal::Online(r.players.unwrap_or(0)),
+            signal: Signal::Online(r.live_players().unwrap_or(0)),
         })
         .collect();
     push(SectionKind::Busiest, busy, &mut seen);

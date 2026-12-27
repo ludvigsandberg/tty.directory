@@ -12,7 +12,10 @@
 use maud::{Markup, html};
 
 use crate::domain::connect::{self, KEY_IDENTITY_NOTE, TLS_HINT};
-use crate::domain::listing::{self, Headline, KIND_TABS, ListingRow, Query, SORT_HEADERS, Sort};
+use crate::domain::listing::{
+    self, Headline, KIND_TABS, ListingRow, NO_PLAYERS_HINT, Query, SORT_HEADERS, STATIC_HINT, Sort,
+    UPTIME_NEW_HINT,
+};
 use crate::domain::text::{ago, percent, thousands};
 use crate::domain::{Access, Protocol, State, Status};
 use crate::web::pages::category;
@@ -22,12 +25,7 @@ pub const ONLINE_TITLE: &str = "A lower bound: only apps that report players via
 pub const TERMINAL_COMMANDS: [&str; 2] = ["ssh tty.directory", "telnet tty.directory"];
 
 fn status_label(s: Status) -> &'static str {
-    match s {
-        Status::Up => "Up",
-        Status::Degraded => "Degraded",
-        Status::Down => "Down",
-        Status::Unknown => "Unknown",
-    }
+    s.label()
 }
 
 /// Accessible label and hover title for a row's status dot ("Up · checked 2 min ago").
@@ -62,6 +60,7 @@ fn select<T: Copy + PartialEq>(
     all_label: &str,
     values: &[T],
     current: Option<T>,
+    value: impl Fn(T) -> &'static str,
     text: impl Fn(T) -> &'static str,
 ) -> Markup {
     html! {
@@ -70,7 +69,8 @@ fn select<T: Copy + PartialEq>(
             select name=(name) {
                 option value="" selected[current.is_none()] { (all_label) }
                 @for v in values {
-                    option value=(text(*v)) selected[current == Some(*v)] { (text(*v)) }
+                    // The value stays the lowercase URL form; the text is capitalized (D53).
+                    option value=(value(*v)) selected[current == Some(*v)] { (text(*v)) }
                 }
             }
         }
@@ -131,9 +131,9 @@ fn controls(q: &Query, placeholder: &str) -> Markup {
                         }
                     }
                 }
-                (select("protocol", "Protocol", "Any", Protocol::ALL, q.protocol, Protocol::as_str))
-                (select("access", "Access", "Any", Access::ALL, q.access, Access::as_str))
-                (select("status", "Status", "Any", Status::ALL, q.status, Status::as_str))
+                (select("protocol", "Protocol", "Any", Protocol::ALL, q.protocol, Protocol::as_str, Protocol::label))
+                (select("access", "Access", "Any", Access::ALL, q.access, Access::as_str, Access::label))
+                (select("status", "Status", "Any", Status::ALL, q.status, Status::as_str, Status::label))
                 label.check {
                     input type="checkbox" name="multi" value="1" checked[q.multi];
                     " Multi-user only"
@@ -170,6 +170,39 @@ fn sort_header(q: &Query, sort: Sort, label: &str, class: &str) -> Markup {
     }
 }
 
+/// The Online cell. A count; a static count (D52) dimmed with a tooltip; no count at all
+/// (D55) a dimmed "–" with a tooltip. app.js `setPlayers` builds the same cells.
+fn players_cell(r: &ListingRow) -> Markup {
+    html! {
+        @match r.players {
+            Some(p) if r.players_static => span.pl.ps title=(STATIC_HINT) {
+                (thousands(p)) span.sr { " online. " (STATIC_HINT) }
+            },
+            Some(p) => span.pl { (thousands(p)) span.sr { " online" } },
+            None => span.pl.pn title=(NO_PLAYERS_HINT) {
+                span aria-hidden="true" { "–" } span.sr { "No player count. " (NO_PLAYERS_HINT) }
+            },
+        }
+    }
+}
+
+/// The Uptime cell (D54): the figure over the last 30 days, or the part of them with checks
+/// (then the title says how long); "new", dimmed, under 24 hours of checks. app.js
+/// `setUptime` builds the same cells.
+fn uptime_cell(r: &ListingRow) -> Markup {
+    let period = listing::uptime_period(r.uptime_days);
+    html! {
+        @match r.uptime30 {
+            Some(u) => span.ut title=[(r.uptime_days < 30).then(|| format!("Over the last {period}"))] {
+                (percent(u)) "%" span.sr { " uptime, " (period) }
+            },
+            None => span.ut.un title=(UPTIME_NEW_HINT) {
+                "new" span.sr { " uptime. " (UPTIME_NEW_HINT) }
+            },
+        }
+    }
+}
+
 fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
     let c = connect::command(
         r.protocol,
@@ -200,13 +233,9 @@ fn row(r: &ListingRow, ranks: &[usize; 4], visible: bool, now: i64) -> Markup {
                 }
                 @if let Some(t) = &r.tagline { " " span.tg { (t) } }
             }
-            span.kd { (r.kind.as_str()) }
-            span.pl {
-                @if let Some(p) = r.players { (thousands(p)) span.sr { " online" } }
-            }
-            span.ut {
-                @if let Some(u) = r.uptime30 { (percent(u)) "%" span.sr { " uptime, 30 days" } }
-            }
+            span.kd { (r.kind.label()) }
+            (players_cell(r))
+            (uptime_cell(r))
             // Zero likes show nothing (design tweak); screen readers still hear "No likes".
             span.lk {
                 span.lkc { @if r.likes > 0 { (r.likes) } }

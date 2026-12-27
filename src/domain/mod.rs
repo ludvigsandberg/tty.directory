@@ -70,6 +70,53 @@ impl Kind {
             other => other.parse(),
         }
     }
+
+    /// How the kind is written for people (D53): `MUD`, `BBS`, `App`, `Pubnix`, `Other`.
+    /// `as_str` stays the stored, URL and `data-kind` value.
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Mud => "MUD",
+            Kind::Bbs => "BBS",
+            Kind::App => "App",
+            Kind::Pubnix => "Pubnix",
+            Kind::Other => "Other",
+        }
+    }
+}
+
+impl Protocol {
+    /// How the protocol is written for people (D53), e.g. in the filter dropdown.
+    pub fn label(self) -> &'static str {
+        match self {
+            Protocol::Ssh => "SSH",
+            Protocol::Telnet => "Telnet",
+            Protocol::TelnetTls => "Telnet + TLS",
+            Protocol::Tcp => "TCP",
+        }
+    }
+}
+
+impl Access {
+    /// The short form for the filter dropdown (D53); [`labels::access_label`] is the long one.
+    pub fn label(self) -> &'static str {
+        match self {
+            Access::Open => "Open",
+            Access::Guest => "Guest",
+            Access::Registration => "Registration",
+        }
+    }
+}
+
+impl Status {
+    /// Capitalized for people (D53).
+    pub fn label(self) -> &'static str {
+        match self {
+            Status::Up => "Up",
+            Status::Degraded => "Degraded",
+            Status::Down => "Down",
+            Status::Unknown => "Unknown",
+        }
+    }
 }
 text_enum!(
     /// Lifecycle state (SPEC §5).

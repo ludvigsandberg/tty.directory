@@ -236,7 +236,7 @@ pub fn welcome(rows: &[ListingRow], events: &[BackUpEvent], w: usize, h: usize, 
                 "{:>4}  {}  {}  ",
                 numbered.len(),
                 pad(&cut(&one_line(&e.row.name), name_w), name_w),
-                pad(e.row.kind.as_str(), KIND_W),
+                pad(e.row.kind.label(), KIND_W),
             );
             let signal = match e.signal {
                 Signal::Online(p) => format!("{:>num_w$} online", thousands(p)),
@@ -333,12 +333,14 @@ pub fn list(heading: &str, rows: &[&ListingRow], page: usize, w: usize, h: usize
         lines.push("No apps match.".to_string());
     }
     for (i, r) in rows.iter().enumerate().skip(page * per).take(per) {
-        let online = r.players.map(thousands).unwrap_or_default();
+        // No dimming in a plain terminal, so static counts (D52) stay out of the column;
+        // the app view shows them with a note.
+        let online = r.live_players().map(thousands).unwrap_or_default();
         let row = format!(
             "{:>4}  {}  {}  {}  {}  {:>6}",
             i + 1,
             pad(&cut(&one_line(&r.name), name_w), name_w),
-            pad(r.kind.as_str(), KIND_W),
+            pad(r.kind.label(), KIND_W),
             pad(r.protocol.as_str(), 10),
             pad(r.status.as_str(), 8),
             online
@@ -394,7 +396,14 @@ fn status_line(d: &Detail, now: i64) -> String {
         Status::Up => {
             parts.push("Up".into());
             if let Some(p) = r.players {
-                parts.push(format!("{} online", thousands(p)));
+                if r.players_static {
+                    parts.push(format!(
+                        "{} online (unchanged for 48 hours, may not be live)",
+                        thousands(p)
+                    ));
+                } else {
+                    parts.push(format!("{} online", thousands(p)));
+                }
             }
             parts.extend(checked);
             if let Some(s) = d.status_since {
@@ -435,12 +444,16 @@ pub fn details(d: &Detail, w: usize, now: i64, base_url: &str) -> View {
             w,
         ));
     }
-    // The listing's rule: a percentage only after 24 hours of checks (design tweak).
-    // At most 59 characters with the label and strip, so it fits 60 columns.
-    let pct = match (d.row.uptime30, d.days.iter().any(|x| x.total > 0)) {
-        (Some(p), _) => format!(" {}% (30 days)", percent(p)),
-        (None, true) => " collecting data".into(),
-        (None, false) => " no data yet".into(),
+    // The listing's rule (D54): a percentage over the days there are, after 24 hours of
+    // checks; before that "new". At most 59 characters with the label and strip, so it
+    // fits 60 columns.
+    let pct = match d.row.uptime30 {
+        Some(p) => format!(
+            " {}% ({})",
+            percent(p),
+            crate::domain::listing::uptime_period(d.row.uptime_days)
+        ),
+        None => " new (<1 day)".into(),
     };
     lines.push(format!(
         "{}[{}]{pct}",
@@ -466,7 +479,7 @@ pub fn details(d: &Detail, w: usize, now: i64, base_url: &str) -> View {
     if let Some(tl) = &r.tagline {
         lines.extend(kv("Tagline", &one_line(tl), w));
     }
-    lines.extend(kv("Kind", r.kind.as_str(), w));
+    lines.extend(kv("Kind", r.kind.label(), w));
     lines.extend(kv("Protocol", r.protocol.as_str(), w));
     lines.extend(kv("Users", users_label(r.multi_user), w));
     lines.extend(kv("Access", access_label(r.access), w));

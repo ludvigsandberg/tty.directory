@@ -27,7 +27,9 @@ struct Raw {
     players: Option<i64>,
     meta_at: Option<i64>,
     likes: i64,
+    uptime_history: bool,
     uptime30: Option<f64>,
+    uptime_days: i64,
     live_at: Option<i64>,
     tags: Option<String>,
     imported: bool,
@@ -35,6 +37,7 @@ struct Raw {
     featured_note: Option<String>,
     genre: Option<String>,
     multi_user: bool,
+    players_static: bool,
 }
 
 const SELECT: &str =
@@ -44,16 +47,32 @@ const SELECT: &str =
         a.featured_note, a.multi_user,
         (SELECT COUNT(*) FROM likes l JOIN users u ON u.id = l.user_id
           WHERE l.app_id = a.id AND u.is_banned = 0 AND u.github_created_at <= ?1) AS likes,
-        -- 30-day uptime only once the app has at least 24 hours of checks (design tweak):
-        -- its first check is a day old, or it has daily figures from before yesterday
-        -- (checks themselves are kept only 7 days).
-        CASE WHEN (SELECT MIN(c.checked_at) FROM checks c WHERE c.app_id = a.id) <= ?4
-               OR EXISTS (SELECT 1 FROM daily_uptime d0 WHERE d0.app_id = a.id
-                          AND d0.checks_total > 0 AND d0.day < ?5)
-        THEN (SELECT CAST(SUM(d.checks_ok) AS REAL) * 100.0 / SUM(d.checks_total) FROM daily_uptime d
-              WHERE d.app_id = a.id AND d.day >= ?2 AND d.checks_total > 0)
-        END AS uptime30,
-        (SELECT group_concat(t.tag, ' ') FROM app_tags t WHERE t.app_id = a.id) AS tags
+        -- Uptime (D54): shown once the app has at least 24 hours of checks: its first check
+        -- is a day old, or it has daily figures from before yesterday (checks themselves
+        -- are kept only 7 days). Before that it shows as new.
+        COALESCE((SELECT MIN(c.checked_at) FROM checks c WHERE c.app_id = a.id) <= ?4
+          OR EXISTS (SELECT 1 FROM daily_uptime d0 WHERE d0.app_id = a.id
+                     AND d0.checks_total > 0 AND d0.day < ?5), 0) AS uptime_history,
+        -- Over the last 30 days, or as much of them as there are: the daily figures for
+        -- days before today, plus today's raw checks (today's daily row is only rebuilt
+        -- hourly). Through the (app_id, day) and (app_id, checked_at) keys.
+        (SELECT CAST(SUM(ok) AS REAL) * 100.0 / SUM(total) FROM (
+           SELECT d.checks_ok AS ok, d.checks_total AS total FROM daily_uptime d
+           WHERE d.app_id = a.id AND d.day >= ?2 AND d.day < ?9 AND d.checks_total > 0
+           UNION ALL
+           SELECT SUM(c.ok), COUNT(*) FROM checks c WHERE c.app_id = a.id AND c.checked_at >= ?10)
+        ) AS uptime30,
+        -- How many calendar days the figure covers, today included (1–30).
+        CAST(julianday(?9) - julianday(COALESCE(
+           (SELECT MIN(d.day) FROM daily_uptime d
+            WHERE d.app_id = a.id AND d.day >= ?2 AND d.day < ?9 AND d.checks_total > 0), ?9))
+           AS INTEGER) + 1 AS uptime_days,
+        (SELECT group_concat(t.tag, ' ') FROM app_tags t WHERE t.app_id = a.id) AS tags,
+        -- 0.3.5: a static count (STATIC_*): at least 90 samples in 48 h covering 47 h or
+        -- more, all the same, above 0. Through the (app_id, sampled_at) key.
+        COALESCE((SELECT COUNT(*) >= ?7 AND MAX(ps.sampled_at) - MIN(ps.sampled_at) >= ?8
+                         AND MIN(ps.players) = MAX(ps.players) AND MIN(ps.players) > 0
+                  FROM player_samples ps WHERE ps.app_id = a.id AND ps.sampled_at >= ?6), 0) AS players_static
  FROM apps a
  LEFT JOIN app_status s ON s.app_id = a.id
  LEFT JOIN app_meta m ON m.app_id = a.id
@@ -65,7 +84,7 @@ const SELECT: &str =
                      AND a.owner_id IS NOT a.submitted_by))
    AND (?3 IS NULL OR a.slug = ?3)";
 
-/// How much check history an app needs before its 30-day uptime is shown (design tweak).
+/// How much check history an app needs before its uptime is shown (design tweak, D54).
 pub const UPTIME_MIN_HISTORY_SECS: i64 = 86400;
 
 /// Every publicly listable app. `min_like_account_age_secs`: likes only count from
@@ -77,6 +96,14 @@ pub async fn load(
 ) -> sqlx::Result<Vec<ListingRow>> {
     load_where(pool, now, min_like_account_age_secs, None).await
 }
+
+/// A player count is static (D52) when every MSSP sample in this window is the same...
+pub const STATIC_WINDOW_SECS: i64 = 48 * 3600;
+/// ...there are at least this many of them (MSSP is sampled every 30 minutes, ~96 in 48 h)...
+pub const STATIC_MIN_SAMPLES: i64 = 90;
+/// ...and they cover at least this long, so a quiet night or a new listing isn't static.
+/// 0 is never static (empty MUDs are normal).
+pub const STATIC_MIN_SPAN_SECS: i64 = 47 * 3600;
 
 /// One publicly listable app by slug (`None` if it doesn't exist or isn't public).
 pub async fn load_one(
@@ -103,6 +130,11 @@ async fn load_where(
         .bind(slug)
         .bind(now - UPTIME_MIN_HISTORY_SECS)
         .bind(ymd(now - UPTIME_MIN_HISTORY_SECS))
+        .bind(now - STATIC_WINDOW_SECS)
+        .bind(STATIC_MIN_SAMPLES)
+        .bind(STATIC_MIN_SPAN_SECS)
+        .bind(ymd(now))
+        .bind(now.div_euclid(86400) * 86400)
         .fetch_all(pool)
         .await?;
     Ok(raws.into_iter().map(|r| to_row(r, now)).collect())
@@ -138,7 +170,9 @@ fn to_row(r: Raw, now: i64) -> ListingRow {
         status_since: r.status_since,
         last_checked_at: r.last_checked_at,
         likes: r.likes,
-        uptime30: r.uptime30,
+        // Under 24 hours of checks: no figure yet, shown as "new" (D54).
+        uptime30: r.uptime30.filter(|_| r.uptime_history),
+        uptime_days: r.uptime_days.clamp(1, 30),
         live_at: r.live_at,
         tags,
         imported: r.imported,
@@ -146,5 +180,6 @@ fn to_row(r: Raw, now: i64) -> ListingRow {
         featured_note: r.featured_note,
         genre: r.genre,
         multi_user: r.multi_user,
+        players_static: r.players_static,
     }
 }

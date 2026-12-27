@@ -268,13 +268,25 @@ const PLAYERS_DAILY_SQL: &str =
 /// `players_avg` is the sum over reporting apps of each app's average that day (from
 /// `players_daily`, sums over samples); `players_peak` the busiest hour's total (each app's
 /// average in that hour, summed; from `player_samples`). The peak never shrinks.
-const DIRECTORY_PLAYERS_SQL: &str = "INSERT INTO directory_daily (day, players_avg, players_peak)
+///
+/// Apps whose count was static at the end of the day (D52: the 48 hours before `?3` hold at
+/// least 90 samples covering 47 hours, all the same value above 0) are left out of both. The
+/// numbers are `listing::STATIC_*`; a test keeps them in step.
+pub(crate) const DIRECTORY_PLAYERS_SQL: &str = "WITH static AS (
+       SELECT app_id FROM player_samples
+       WHERE sampled_at >= ?3 - 172800 AND sampled_at < ?3
+       GROUP BY app_id
+       HAVING COUNT(*) >= 90 AND MAX(sampled_at) - MIN(sampled_at) >= 169200
+          AND MIN(players) = MAX(players) AND MIN(players) > 0)
+     INSERT INTO directory_daily (day, players_avg, players_peak)
      SELECT ?1,
-       (SELECT SUM(CAST(players_sum AS REAL) / samples) FROM players_daily WHERE day = ?1),
+       (SELECT SUM(CAST(players_sum AS REAL) / samples) FROM players_daily
+        WHERE day = ?1 AND app_id NOT IN static),
        (SELECT CAST(ROUND(MAX(total)) AS INTEGER) FROM
           (SELECT SUM(avg_p) AS total FROM
              (SELECT app_id, (sampled_at - ?2) / 3600 AS h, AVG(players) AS avg_p
-              FROM player_samples WHERE sampled_at >= ?2 AND sampled_at < ?3 GROUP BY app_id, h)
+              FROM player_samples WHERE sampled_at >= ?2 AND sampled_at < ?3
+                AND app_id NOT IN static GROUP BY app_id, h)
            GROUP BY h))
      WHERE EXISTS (SELECT 1 FROM players_daily WHERE day = ?1)
      ON CONFLICT(day) DO UPDATE SET
@@ -417,4 +429,19 @@ pub async fn apply_dormant(pool: &SqlitePool, now: i64) -> sqlx::Result<u64> {
     .execute(pool)
     .await?
     .rows_affected())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::listing::{STATIC_MIN_SAMPLES, STATIC_MIN_SPAN_SECS, STATIC_WINDOW_SECS};
+
+    #[test]
+    fn the_directory_static_rule_matches_the_listing() {
+        assert!(DIRECTORY_PLAYERS_SQL.contains(&format!("?3 - {STATIC_WINDOW_SECS} ")));
+        assert!(DIRECTORY_PLAYERS_SQL.contains(&format!("COUNT(*) >= {STATIC_MIN_SAMPLES} ")));
+        assert!(DIRECTORY_PLAYERS_SQL.contains(&format!(
+            "MAX(sampled_at) - MIN(sampled_at) >= {STATIC_MIN_SPAN_SECS}\n"
+        )));
+    }
 }

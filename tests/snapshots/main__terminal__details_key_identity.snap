@@ -11,7 +11,7 @@ Status    Degraded, the last check failed, checked 5 min ago
 Uptime    [###+#####+#####+#####+#####+##] 96.4% (30 days)
           #=up  +=partly down  .=down  blank=no data
 
-Kind      app
+Kind      App
 Protocol  ssh
 Users     Multi-user
 Access    Open: just connect

@@ -18,7 +18,7 @@ This description is fake data for layout work (TTYD_DEV_FAKE_DATA).
 
 Tagline   A sprawling high-fantasy world where seasons change and the dead do
           not stay buried
-Kind      mud
+Kind      MUD
 Protocol  telnet+tls
 Users     Multi-user
 Access    Open: just connect

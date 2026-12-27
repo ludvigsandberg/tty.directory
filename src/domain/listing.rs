@@ -13,6 +13,21 @@ use crate::sanitize::{clean_line, truncate_chars};
 /// Player data older than this is not "fresh" and is ignored everywhere (SPEC §10).
 pub const PLAYERS_FRESH_SECS: i64 = 3600;
 pub const MAX_QUERY_CHARS: usize = 100;
+/// The tooltip on a static player count (D52).
+pub const STATIC_HINT: &str = "This count hasn't changed in 48 hours and may not be live";
+/// The tooltip on "–" in the Online column: no fresh MSSP count (D10, D55).
+pub const NO_PLAYERS_HINT: &str = "This server doesn't report a player count (MSSP)";
+/// The tooltip on "new" in the Uptime column (D54).
+pub const UPTIME_NEW_HINT: &str = "Checked for less than a day";
+
+/// The uptime period in words (D54): "30 days", "3 days", "1 day".
+pub fn uptime_period(days: i64) -> String {
+    if days == 1 {
+        "1 day".into()
+    } else {
+        format!("{days} days")
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ListingRow {
@@ -35,8 +50,11 @@ pub struct ListingRow {
     /// Fresh MSSP player count only (see [`fresh_players`]). Always `None` for SSH apps.
     pub players: Option<i64>,
     pub likes: i64,
-    /// 30-day uptime in percent, if any checks exist.
+    /// Uptime in percent over the last 30 days, or the part of them with checks (D54).
+    /// `None` = new: less than 24 hours of checks (or none), shown as "new".
     pub uptime30: Option<f64>,
+    /// How many calendar days `uptime30` covers, today included (1–30).
+    pub uptime_days: i64,
     pub live_at: Option<i64>,
     pub tags: Vec<String>,
     /// Added by the seed importer (never in New this week or the feed, D11).
@@ -49,6 +67,10 @@ pub struct ListingRow {
     pub genre: Option<String>,
     /// Shared live with other users (D32).
     pub multi_user: bool,
+    /// 0.3.5: the count hasn't changed in 48 hours (at least 20 samples, above 0) and may
+    /// not be live. Still shown (dimmed), but left out of totals, the players sort and
+    /// directory-wide figures ([`ListingRow::live_players`]). Clears as soon as it changes.
+    pub players_static: bool,
 }
 
 /// What "Start here" says about an app (D31): the curator's note, else the MSSP genre,
@@ -57,7 +79,7 @@ pub fn start_here_note(r: &ListingRow) -> String {
     r.featured_note
         .clone()
         .or_else(|| r.genre.clone())
-        .unwrap_or_else(|| r.kind.as_str().to_string())
+        .unwrap_or_else(|| r.kind.label().to_string())
 }
 
 /// "Start here": featured live apps by rank, at most 8 (§10).
@@ -109,6 +131,12 @@ pub fn fresh_players(players: Option<i64>, sampled_at: Option<i64>, now: i64) ->
 }
 
 impl ListingRow {
+    /// The player count that counts (0.3.5): fresh and not static. What totals, the players
+    /// sort, Busiest now and badges use; `players` is what the row shows.
+    pub fn live_players(&self) -> Option<i64> {
+        self.players.filter(|_| !self.players_static)
+    }
+
     /// Lowercased search text: name, tagline, host, tags and kind (SPEC §12.8).
     pub fn haystack(&self) -> String {
         let mut s = String::new();
@@ -288,7 +316,7 @@ fn kind_slot(k: Kind) -> usize {
 /// Each kind's own signal (D25): apps with MSSP players first by players desc, then the
 /// rest by 30-day uptime desc, then name.
 fn by_kind_signal(a: &ListingRow, b: &ListingRow) -> Ordering {
-    desc_opt(a.players, b.players)
+    desc_opt(a.live_players(), b.live_players())
         .then_with(|| desc_opt(a.uptime30, b.uptime30))
         .then_with(|| by_name(a, b))
 }
@@ -306,8 +334,9 @@ pub fn compare(sort: Sort, a: &ListingRow, b: &ListingRow) -> Ordering {
             .cmp(&a.likes)
             .then_with(|| kind_slot(a.kind).cmp(&kind_slot(b.kind)))
             .then_with(|| by_kind_signal(a, b)),
-        // Known players first by players desc; then everything by likes desc (D23).
-        Sort::Players => desc_opt(a.players, b.players)
+        // Known players first by players desc; then everything by likes desc (D23). A
+        // static count (0.3.5) sorts as no count.
+        Sort::Players => desc_opt(a.live_players(), b.live_players())
             .then_with(|| b.likes.cmp(&a.likes))
             .then_with(|| by_name(a, b)),
         Sort::Newest => desc_opt(a.live_at, b.live_at).then_with(|| by_name(a, b)),
@@ -382,8 +411,9 @@ pub struct Totals {
 pub fn totals(rows: &[ListingRow]) -> Totals {
     let live = rows.iter().filter(|r| r.state == State::Live);
     Totals {
-        online_total: live.clone().filter_map(|r| r.players).sum(),
-        reporting: live.clone().filter(|r| r.players.is_some()).count(),
+        // Static counts (0.3.5) don't count: they may not be live.
+        online_total: live.clone().filter_map(|r| r.live_players()).sum(),
+        reporting: live.clone().filter(|r| r.live_players().is_some()).count(),
         live_count: live.clone().count(),
         up_count: live.filter(|r| r.status == Status::Up).count(),
     }
@@ -536,6 +566,7 @@ pub(crate) mod tests {
             players: None,
             likes: 0,
             uptime30: None,
+            uptime_days: 30,
             live_at: None,
             tags: vec![],
             imported: false,
@@ -543,13 +574,14 @@ pub(crate) mod tests {
             featured_note: None,
             genre: None,
             multi_user: true,
+            players_static: false,
         }
     }
 
     #[test]
     fn start_here_note_falls_back() {
         let mut r = row("a");
-        assert_eq!(start_here_note(&r), "mud");
+        assert_eq!(start_here_note(&r), "MUD");
         r.genre = Some("Fantasy".into());
         assert_eq!(start_here_note(&r), "Fantasy");
         r.featured_note = Some("Good first MUD".into());
@@ -743,6 +775,21 @@ pub(crate) mod tests {
                 up_count: 1,
             }
         );
+    }
+
+    #[test]
+    fn static_counts_are_shown_but_not_counted_or_sorted() {
+        let mut rows = vec![row("frozen"), row("busy"), row("none")];
+        rows[0].players = Some(500);
+        rows[0].players_static = true;
+        rows[1].players = Some(4);
+        let t = totals(&rows);
+        assert_eq!((t.online_total, t.reporting), (4, 1));
+        assert_eq!(rows[0].live_players(), None);
+        assert_eq!(rows[0].players, Some(500), "still shown");
+        assert_eq!(Query::default().sort, Sort::Players);
+        let o = order(&rows, Sort::Players);
+        assert_eq!(rows[o[0]].slug, "busy", "{o:?}");
     }
 
     #[test]

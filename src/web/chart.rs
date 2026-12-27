@@ -13,6 +13,7 @@
 
 use maud::{Markup, html};
 
+use crate::domain::listing::UPTIME_NEW_HINT;
 use crate::domain::range::{Bucket, Range, Series, Shade, period};
 use crate::domain::text::{percent, thousands};
 
@@ -99,16 +100,14 @@ fn player_runs(s: &Series) -> Vec<String> {
 /// strip's colours: hourly as the strip always did, daily and weekly only below 99 %. Hover
 /// shows the bucket under the pointer in the label (app.js); without JS each bar has a
 /// `<title>` and the hidden table has every value. `collecting`: under 24 hours of checks,
-/// so no percentage yet (the list's rule).
+/// so no percentage yet: "new" (the list's rule, D54).
 pub fn range_chart(slug: &str, s: &Series, offered: &[Range], collecting: bool) -> Markup {
     let n = s.buckets.len().max(1);
     let gap = if n <= GAP_UNTIL { GAP } else { 0 };
     let unit = BAR_W + GAP;
     let vb_w = n as u32 * unit - gap;
     let players = s.has_players();
-    // "Collecting data" only when some checks exist; none at all is "No uptime data yet"
-    // (the strip's rule).
-    let collecting = collecting && s.uptime().is_some();
+    // Under 24 hours of checks, or none at all: "new", as in the list (D54).
     let pct = if collecting { None } else { s.uptime() };
     let title = format!(
         "{} · {}",
@@ -117,8 +116,7 @@ pub fn range_chart(slug: &str, s: &Series, offered: &[Range], collecting: bool) 
     );
     let summary = match pct {
         Some(p) => format!("{}% uptime", percent(p)),
-        None if collecting => "Collecting data".to_string(),
-        None => "No uptime data yet".to_string(),
+        None => format!("New · {}", UPTIME_NEW_HINT.to_lowercase()),
     };
     let tips: Vec<String> = s.buckets.iter().map(|b| bucket_text(s, b)).collect();
     let runs = player_runs(s);
@@ -285,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn collecting_shows_no_percentage() {
+    fn under_a_day_is_new() {
         let rows = Rows {
             hourly_checks: vec![(NOW / 3600 * 3600 - 3600, 12, 12)],
             oldest: Some(NOW - 3600),
@@ -294,7 +292,16 @@ mod tests {
         let s = build(Range::Day, &rows, NOW);
         let html = range_chart("x", &s, &available(rows.oldest, NOW), true).into_string();
         assert!(
-            html.contains("data-default=\"Collecting data\">Collecting data<"),
+            html.contains(
+                "data-default=\"New · checked for less than a day\">New · checked for less than a day<"
+            ),
+            "{html}"
+        );
+        // No checks at all reads the same (D54: never a blank, never a second wording).
+        let none = build(Range::Day, &Rows::default(), NOW);
+        let html = range_chart("x", &none, &[Range::Day], true).into_string();
+        assert!(
+            html.contains(">New · checked for less than a day<"),
             "{html}"
         );
     }

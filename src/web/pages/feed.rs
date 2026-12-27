@@ -35,7 +35,7 @@ fn summary(r: &ListingRow) -> String {
     let head = r
         .tagline
         .clone()
-        .unwrap_or_else(|| format!("A {} on {}.", r.kind.as_str(), r.protocol.as_str()));
+        .unwrap_or_else(|| format!("A {} on {}.", r.kind.label(), r.protocol.label()));
     format!("{head} Connect: {}", c.copy)
 }
 

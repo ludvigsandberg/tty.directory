@@ -607,6 +607,36 @@ await load(BASE + '/', { width: 1280, height: 1000, js: false });
 check((await evaluate(`document.querySelector('#aardwolf .nm a').getAttribute('href')`)) === '/a/aardwolf', 'no-JS: names link to /a/<slug>');
 check(await evaluate(`getComputedStyle(document.getElementById('pc')).visibility === 'hidden'`), 'no-JS: private connect toggle not usable/visible');
 
+// ---- Static player counts (D52) and capitalized kinds (D53) ----
+for (const scheme of ['light', 'dark']) {
+  await load(BASE + '/', { width: 1280, height: 1000, scheme });
+  const st = await evaluate(`(() => {
+    const s = document.querySelector('#bramblewood-muck .pl'), n = document.querySelector('#aardwolf .pl');
+    const probe = document.createElement('span'); probe.style.color = 'var(--fg-3)'; document.body.appendChild(probe);
+    const fg3 = getComputedStyle(probe).color; probe.remove();
+    return { cls: s.className, title: s.getAttribute('title'), color: getComputedStyle(s).color, normal: getComputedStyle(n).color, fg3,
+      kinds: [...new Set([...document.querySelectorAll('#list .kd')].map(k => k.textContent))].sort().join(' '),
+      opts: [...document.querySelectorAll('select[name=protocol] option, select[name=access] option, select[name=status] option')].map(o => o.textContent + '=' + o.value).join(' ') }; })()`);
+  check(st.cls === 'pl ps' && st.title === "This count hasn't changed in 48 hours and may not be live", `${scheme}: static count has the class and tooltip (${st.cls} / ${st.title})`);
+  check(st.color === st.fg3 && st.color !== st.normal, `${scheme}: static count is dimmed (${st.color} vs ${st.normal})`);
+  check(st.kinds === 'App BBS MUD Other Pubnix' || st.kinds === 'App BBS MUD Pubnix', `${scheme}: kinds are capitalized (${st.kinds})`);
+  check(st.opts.includes('SSH=ssh') && st.opts.includes('Telnet + TLS=telnet+tls') && st.opts.includes('Open=open') && st.opts.includes('Up=up'), `${scheme}: filter options capitalized, values lowercase (${st.opts})`);
+}
+// D55: no count is a dimmed "–" with a tooltip; D54: no uptime figure is a dimmed "new".
+const blanks = await evaluate(`(() => {
+  const c = (sel) => { const e = document.querySelector(sel); return e.className + '|' + e.getAttribute('title') + '|' + e.textContent; };
+  const empty = [...document.querySelectorAll('#list > li.row')].filter(r => !r.querySelector('.pl').textContent || !r.querySelector('.ut').textContent).map(r => r.id);
+  return { pl: c('#pixelwar .pl'), ut: c('#nullspace .ut'), empty, dim: getComputedStyle(document.querySelector('#nullspace .ut')).color }; })()`);
+check(blanks.pl === "pl pn|This server doesn't report a player count (MSSP)|–No player count. This server doesn't report a player count (MSSP)", `no count: dimmed dash with tooltip (${blanks.pl})`);
+check(blanks.ut === 'ut un|Checked for less than a day|new uptime. Checked for less than a day', `no uptime figure: dimmed "new" with tooltip (${blanks.ut})`);
+check(blanks.empty.length === 0, `no row has a blank Online or Uptime cell (${blanks.empty.slice(0, 5)})`);
+const order0 = await visibleSlugs();
+check(order0.indexOf('bramblewood-muck') > order0.indexOf('ironhold'), 'static count sorts below lower live counts');
+await load(BASE + '/a/bramblewood-muck', { width: 375, height: 900, scheme: 'dark' });
+const slStatic = await evaluate(`(() => { const p = document.querySelector('.sl .ps'); return p ? p.textContent + '|' + p.getAttribute('title') : null; })()`);
+check(slStatic === "71 online|This count hasn't changed in 48 hours and may not be live", `app page: static count dimmed with tooltip (${slStatic})`);
+check((await evaluate(`[...document.querySelectorAll('dt')].find(d => d.textContent === 'Kind').nextElementSibling.textContent`)) === 'MUD · Telnet', 'app page: Kind line capitalized');
+
 // ---- Live status refresh (/api/status.json), served a modified copy via DevTools ----
 errors = [];
 await load(BASE + '/', { width: 1280, height: 1000 });
@@ -614,6 +644,13 @@ const real = await (await fetch(BASE + '/api/status.json')).json();
 check(real.apps && real.apps.aardwolf && real.apps.aardwolf.status === 'up', 'status.json has the rows');
 const fake = JSON.parse(JSON.stringify(real));
 Object.assign(fake.apps.aardwolf, { status: 'down', label: 'Down', title: 'Down · checked just now', players: 7, players_text: '7' });
+// D52: a count turns static, and the static one recovers.
+check(real.apps['bramblewood-muck'] && real.apps['bramblewood-muck'].players_static === true, 'status.json flags the static count');
+fake.apps.discworld.players_static = true;
+delete fake.apps['bramblewood-muck'].players_static;
+// D54/D55: a count disappears and an uptime figure arrives, with a partial period.
+delete fake.apps.achaea.players; delete fake.apps.achaea.players_text;
+Object.assign(fake.apps.nullspace, { uptime30: 97.5, uptime_text: '97.5%', uptime_days: 1 });
 fake.live_count_text = '99';
 const fakeBody = Buffer.from(JSON.stringify(fake)).toString('base64');
 listeners.push((m) => {
@@ -631,6 +668,14 @@ const refreshed = await evaluate(`(() => { const r = document.getElementById('aa
   pl: r.querySelector('.pl').textContent, live: document.getElementById('live-n').textContent }; })()`);
 check(refreshed.status === 'down' && refreshed.cls === 'st st-down' && refreshed.label === 'Down' && refreshed.title === 'Down · checked just now', `refresh updates the status dot in place (${JSON.stringify(refreshed)})`);
 check(refreshed.pl === '7 online' && refreshed.live === '99', `refresh updates players and header counts (${refreshed.pl} / ${refreshed.live})`);
+const staticAfter = await evaluate(`(() => { const d = document.querySelector('#discworld .pl'), b = document.querySelector('#bramblewood-muck .pl');
+  return { d: d.className + '|' + d.getAttribute('title') + '|' + d.textContent, b: b.className + '|' + b.getAttribute('title') + '|' + b.textContent }; })()`);
+check(staticAfter.d === "pl ps|This count hasn't changed in 48 hours and may not be live|98 online. This count hasn't changed in 48 hours and may not be live", `refresh dims a count that turned static (${staticAfter.d})`);
+check(staticAfter.b === 'pl|null|71 online', `refresh undims a count that changed (${staticAfter.b})`);
+const blanksAfter = await evaluate(`(() => { const c = (sel) => { const e = document.querySelector(sel); return e.className + '|' + e.getAttribute('title') + '|' + e.textContent; };
+  return { pl: c('#achaea .pl'), ut: c('#nullspace .ut') }; })()`);
+check(blanksAfter.pl === "pl pn|This server doesn't report a player count (MSSP)|–No player count. This server doesn't report a player count (MSSP)", `refresh shows the dash when a count goes (${blanksAfter.pl})`);
+check(blanksAfter.ut === 'ut|Over the last 1 day|97.5% uptime, 1 day', `refresh replaces "new" with a figure and its period (${blanksAfter.ut})`);
 const orderAfter = await visibleSlugs();
 check(JSON.stringify(orderBefore) === JSON.stringify(orderAfter), 'refresh never reorders or hides rows');
 await send('Fetch.disable');

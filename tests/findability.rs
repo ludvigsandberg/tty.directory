@@ -450,11 +450,13 @@ async fn uptime_needs_24_hours_of_checks() {
     // The expanded row's history chart follows the same rule (0.3.0).
     let (_, page) = get(&app, "/a/young", &[]).await;
     assert!(
-        page.contains("data-default=\"Collecting data\">Collecting data<"),
+        page.contains(
+            "data-default=\"New · checked for less than a day\">New · checked for less than a day<"
+        ),
         "{page}"
     );
     let (_, page) = get(&app, "/a/old", &[]).await;
-    assert!(page.contains("% uptime\">") && !page.contains(">Collecting data<"));
+    assert!(page.contains("% uptime\">") && !page.contains(">New · checked"));
 }
 
 #[tokio::test]

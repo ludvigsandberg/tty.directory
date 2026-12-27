@@ -16,7 +16,7 @@ Shared 256x128 canvas. One pixel every 30 seconds. No accounts.
 This description is fake data for layout work (TTYD_DEV_FAKE_DATA).
 
 Tagline   Shared 256x128 canvas. One pixel every 30 seconds. No accounts.
-Kind      app
+Kind      App
 Protocol  ssh
 Users     Multi-user
 Access    Open: just connect

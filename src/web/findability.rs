@@ -128,6 +128,8 @@ fn listing_json(r: &ListingRow, x: Option<&Extra>, base: &str) -> Value {
         "uptime_30d_percent": r.uptime30.map(|u| (u * 10.0).round() / 10.0),
         "players": r.players,
         "players_source": r.players.map(|_| "MSSP"),
+        // D52: unchanged for 48 hours, may not be live.
+        "players_static": r.players.map(|_| r.players_static),
         "verified_owner": x.is_some_and(|x| x.verified_owner),
         "added": opt_time(r.live_at.or(x.map(|x| x.created_at))),
         "updated": opt_time(x.map(|x| x.updated_at)),
@@ -314,7 +316,7 @@ pub fn app_ld(r: &ListingRow, x: Option<&Extra>, base: &str, description: &str) 
         prop("last_checked_at", opt_time(r.last_checked_at)),
         prop("multi_user", json!(r.multi_user)),
     ];
-    if let Some(p) = r.players {
+    if let Some(p) = r.live_players() {
         props.push(prop("players_online", json!(p)));
     }
     let mut v = json!({

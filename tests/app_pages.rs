@@ -204,7 +204,8 @@ async fn app_pages_only_for_public_states() {
     }
     let (_, body) = get(&app, "/a/live-one", &[]).await;
     assert!(body.contains("Not checked yet"), "no app_status yet");
-    assert!(body.contains("No uptime data yet"));
+    // D54: no checks reads "new", never a blank.
+    assert!(body.contains(">New · checked for less than a day<"));
 }
 
 #[tokio::test]

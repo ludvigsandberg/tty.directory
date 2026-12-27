@@ -177,6 +177,8 @@ pub fn rows(now: i64, count: usize) -> Vec<ListingRow> {
                 },
                 likes: fx.likes,
                 uptime30: (fx.uptime >= 0.0).then_some(fx.uptime),
+                // The fixture's history always spans 30 days (see `detail`).
+                uptime_days: 30,
                 live_at: Some(now - fx.age_days * 86400 - i as i64 * 3600),
                 tags: {
                     let mut t: Vec<String> =
@@ -193,6 +195,8 @@ pub fn rows(now: i64, count: usize) -> Vec<ListingRow> {
                     None
                 },
                 multi_user: fx.multi,
+                // One app whose MSSP count never moves, so the dimmed count shows.
+                players_static: round == 0 && fx.name == "Bramblewood MUCK",
                 // Genre comes from MSSP, so only apps that report players have one.
                 genre: match fx.players {
                     P::No => None,

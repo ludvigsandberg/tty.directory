@@ -998,10 +998,17 @@ struct AppStatusJson {
     players: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     players_text: Option<String>,
+    /// The count hasn't changed in 48 hours (D52): shown dimmed, left out of the total.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    players_static: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     uptime30: Option<f64>,
+    /// Absent = new: under 24 hours of checks, shown as "new" (D54).
     #[serde(skip_serializing_if = "Option::is_none")]
     uptime_text: Option<String>,
+    /// How many days the figure covers (1–30), with a figure only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uptime_days: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -1039,8 +1046,10 @@ async fn status_json(State(state): State<AppState>) -> Response {
                 title,
                 players: r.players,
                 players_text: r.players.map(thousands),
+                players_static: r.players.is_some() && r.players_static,
                 uptime30: r.uptime30.map(|u| (u * 10.0).round() / 10.0),
                 uptime_text: r.uptime30.map(|u| format!("{}%", percent(u))),
+                uptime_days: r.uptime30.map(|_| r.uptime_days),
             };
             (r.slug.clone(), v)
         })

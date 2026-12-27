@@ -561,19 +561,52 @@
   // status is kept on the row so the next filter action uses it.
 
   var REFRESH_MS = 60000;
+  // Same texts as `STATIC_HINT`, `NO_PLAYERS_HINT` and `UPTIME_NEW_HINT` in
+  // src/domain/listing.rs.
+  var STATIC_HINT = "This count hasn't changed in 48 hours and may not be live";
+  var NO_PLAYERS_HINT = "This server doesn't report a player count (MSSP)";
+  var UPTIME_NEW_HINT = 'Checked for less than a day';
 
-  function setCell(cell, text, srText) {
+  // Rebuilds a cell as the server renders it: `base` plus `extra` classes, an optional
+  // title, the visible text (aria-hidden when `hide`) and screen-reader text.
+  function fillCell(cell, base, extra, title, text, srText, hide) {
     if (!cell) return;
-    var want = text ? text + srText : '';
-    if (cell.textContent === want) return;
+    cell.className = extra ? base + ' ' + extra : base;
+    if (title) cell.setAttribute('title', title);
+    else cell.removeAttribute('title');
+    if (cell.textContent === text + srText) return;
     cell.textContent = '';
-    if (text) {
-      cell.appendChild(document.createTextNode(text));
-      var sr = document.createElement('span');
-      sr.className = 'sr';
-      sr.textContent = srText;
-      cell.appendChild(sr);
+    var t;
+    if (hide) {
+      t = document.createElement('span');
+      t.setAttribute('aria-hidden', 'true');
+      t.textContent = text;
+    } else {
+      t = document.createTextNode(text);
     }
+    cell.appendChild(t);
+    var sr = document.createElement('span');
+    sr.className = 'sr';
+    sr.textContent = srText;
+    cell.appendChild(sr);
+  }
+
+  // directory.rs `players_cell`: a count, a static count (D52), or no count (D55).
+  function setPlayers(cell, s) {
+    if (!s.players_text) fillCell(cell, 'pl', 'pn', NO_PLAYERS_HINT, '–', 'No player count. ' + NO_PLAYERS_HINT, true);
+    else if (s.players_static) fillCell(cell, 'pl', 'ps', STATIC_HINT, s.players_text, ' online. ' + STATIC_HINT);
+    else fillCell(cell, 'pl', '', '', s.players_text, ' online');
+  }
+
+  // directory.rs `uptime_cell` (D54): the figure and its period, or "new".
+  function setUptime(cell, s) {
+    if (!s.uptime_text) {
+      fillCell(cell, 'ut', 'un', UPTIME_NEW_HINT, 'new', ' uptime. ' + UPTIME_NEW_HINT);
+      return;
+    }
+    var days = s.uptime_days || 30;
+    var period = days === 1 ? '1 day' : days + ' days';
+    fillCell(cell, 'ut', '', days < 30 ? 'Over the last ' + period : '', s.uptime_text, ' uptime, ' + period);
   }
 
   function applyStatus(d) {
@@ -589,8 +622,8 @@
         dot.setAttribute('aria-label', s.label);
       }
       dot.setAttribute('title', s.title);
-      setCell(r.el.querySelector('.pl'), s.players_text, ' online');
-      setCell(r.el.querySelector('.ut'), s.uptime_text, ' uptime, 30 days');
+      setPlayers(r.el.querySelector('.pl'), s);
+      setUptime(r.el.querySelector('.ut'), s);
     });
     // Update only the numbers present; the line's form (online total vs. live/up counts,
     // D27) changes on the next page load, never in place.

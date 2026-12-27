@@ -113,10 +113,20 @@ async fn server_side_filters_and_sorts() {
 async fn ssh_apps_never_show_players() {
     let app = fake_app().await;
     let (_, body) = get(&app, "/", &[]).await;
+    // No number, ever (D23); since 0.3.5 a dimmed "–" says why (D55).
+    let row = body
+        .split("<li class=\"row\" id=\"pixelwar\"")
+        .nth(1)
+        .unwrap();
+    assert!(
+        row.contains(
+            "<span class=\"pl pn\" title=\"This server doesn't report a player count (MSSP)\">"
+        ),
+        "SSH row players cell is the no-count dash"
+    );
     assert_eq!(
-        cell(&body, "pixelwar", "pl"),
-        "",
-        "SSH row players cell must be empty"
+        cell(&body, "pixelwar", "pl pn"),
+        "<span aria-hidden=\"true\">–</span><span class=\"sr\">No player count. This server doesn't report a player count (MSSP)</span>"
     );
     // Telnet rows show the number only (the word "online" is screen-reader text).
     assert_eq!(
@@ -381,7 +391,9 @@ async fn status_json_shape() {
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["live_count"], 43);
     assert_eq!(v["live_count_text"], "43");
-    assert_eq!(v["online_total_text"], "2,089");
+    // 2,089 reported, less Bramblewood MUCK's static 71 (D52).
+    assert_eq!(v["online_total_text"], "2,018");
+    assert_eq!(v["apps"]["bramblewood-muck"]["players_static"], true);
     // The fixture has many reporting apps and > 100 players: online form (D27).
     assert_eq!(v["headline"], "online");
     assert!(v["up_count"].as_u64().unwrap() > 0);
