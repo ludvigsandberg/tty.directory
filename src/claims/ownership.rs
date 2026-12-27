@@ -158,7 +158,7 @@ pub async fn verify(
     match app.verified_owner() {
         Some(owner) if owner != user_id => {
             if owner_still_proves(pool, checker, app, owner).await? {
-                let mut tx = pool.begin().await?;
+                let mut tx = crate::db::begin_write(pool).await?;
                 audit::record(
                     &mut tx,
                     now,
@@ -176,7 +176,7 @@ pub async fn verify(
             let until = claim
                 .pending_transfer_until
                 .unwrap_or(now + TRANSFER_DELAY_SECS);
-            let mut tx = pool.begin().await?;
+            let mut tx = crate::db::begin_write(pool).await?;
             claims::set_pending(&mut tx, claim.id, method.as_str(), until, now).await?;
             if claim.pending_transfer_until.is_none() {
                 let owner_login = claims::login_of(&mut tx, owner).await?;
@@ -202,7 +202,7 @@ pub async fn verify(
         }
         current => {
             let reconfirm = current == Some(user_id);
-            let mut tx = pool.begin().await?;
+            let mut tx = crate::db::begin_write(pool).await?;
             let reason = if reconfirm {
                 "owner_reverified"
             } else {
@@ -267,7 +267,7 @@ pub async fn settle(
         && owner != claim.user_id
         && owner_still_proves(pool, checker, &app, owner).await?
     {
-        let mut tx = pool.begin().await?;
+        let mut tx = crate::db::begin_write(pool).await?;
         claims::cancel_pending(&mut tx, claim.id).await?;
         audit::record(
             &mut tx,
@@ -290,7 +290,7 @@ pub async fn settle(
         .matched()
         .is_some();
     if !still {
-        let mut tx = pool.begin().await?;
+        let mut tx = crate::db::begin_write(pool).await?;
         claims::cancel_pending(&mut tx, claim.id).await?;
         audit::record(
             &mut tx,
@@ -321,7 +321,7 @@ async fn transfer_now(
     action: &str,
     now: i64,
 ) -> sqlx::Result<()> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let from = match app.verified_owner() {
         Some(o) => claims::login_of(&mut tx, o).await?,
         None => "-".into(),
@@ -375,7 +375,7 @@ pub async fn block_transfer(
     ) else {
         return Ok(false);
     };
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let who = claims::login_of(&mut tx, claim.user_id).await?;
     claims::cancel_pending(&mut tx, claim.id).await?;
     audit::record(
@@ -515,7 +515,7 @@ pub async fn release(pool: &SqlitePool, actor: i64, app: &App, now: i64) -> sqlx
     let Some(owner) = app.verified_owner() else {
         return Ok(false);
     };
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let login = claims::login_of(&mut tx, owner).await?;
     claims::release(&mut tx, app.id, now).await?;
     audit::record(

@@ -93,6 +93,17 @@ pub async fn open(path: &Path, mode: OpenMode) -> Result<SqlitePool> {
         .with_context(|| format!("opening database {}", path.display()))
 }
 
+/// Every transaction starts here: `BEGIN IMMEDIATE` takes the write lock up front, waiting
+/// up to the busy timeout. A deferred `pool.begin()` that reads and then writes fails at once
+/// with `SQLITE_BUSY_SNAPSHOT` (517) if another connection committed in between, and the
+/// busy timeout doesn't help: the importer in 0.3.3, a submission racing the scheduler in
+/// 0.3.5. `tests/write_lint.rs` rejects `.begin()` in `src/`.
+pub async fn begin_write(
+    pool: &SqlitePool,
+) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Sqlite>> {
+    pool.begin_with("BEGIN IMMEDIATE").await
+}
+
 /// In-memory database for tests. Single connection, so all queries see the same DB.
 pub async fn open_memory() -> Result<SqlitePool> {
     let opts = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(true);

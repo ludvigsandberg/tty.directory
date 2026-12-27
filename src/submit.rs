@@ -143,7 +143,7 @@ pub async fn submit<R: Resolve>(
     if let Some(msg) = guard_check(guard, &app).await {
         return Ok(Outcome::Blocked(msg));
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     match apps::insert_verifying(&mut tx, &app, false, Some(user.user_id), t).await {
         Ok((id, slug)) => {
             tx.commit().await?;
@@ -248,7 +248,7 @@ pub async fn edit<R: Resolve>(
     } else {
         Follow::NoOwner
     };
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let r = apps::update_fields(&mut tx, app.id, &new, reverify, Some(user.user_id), t).await;
     match r {
         Ok(()) => {

@@ -123,7 +123,7 @@ pub async fn set_banned(
     reason: &str,
     now: i64,
 ) -> sqlx::Result<Result<(), Refused>> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let row: Option<(String, bool, bool)> =
         sqlx::query_as("SELECT github_login, is_admin, is_banned FROM users WHERE id = ?")
             .bind(user_id)
@@ -169,7 +169,7 @@ pub async fn set_hidden(
     reason: &str,
     now: i64,
 ) -> sqlx::Result<Result<(), Refused>> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let row: Option<(String, State)> = sqlx::query_as("SELECT slug, state FROM apps WHERE id = ?")
         .bind(app_id)
         .fetch_optional(&mut *tx)
@@ -227,7 +227,7 @@ pub async fn delete_app(
     action: &str,
     now: i64,
 ) -> sqlx::Result<bool> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let slug: Option<String> = sqlx::query_scalar("SELECT slug FROM apps WHERE id = ?")
         .bind(app_id)
         .fetch_optional(&mut *tx)

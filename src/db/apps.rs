@@ -339,7 +339,7 @@ pub async fn set_featured(
     } else {
         note
     };
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let found: Option<(i64, State)> = sqlx::query_as("SELECT id, state FROM apps WHERE slug = ?")
         .bind(slug)
         .fetch_optional(&mut *tx)
@@ -391,7 +391,7 @@ pub async fn set_owner_dormant(
     dormant: bool,
     now: i64,
 ) -> sqlx::Result<bool> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let r = if dormant {
         sqlx::query(
             "UPDATE apps SET state = 'dormant', dormant_by_owner = 1, updated_at = ?
@@ -432,7 +432,7 @@ pub async fn set_probe_opt_out(
     opt_out: bool,
     now: i64,
 ) -> sqlx::Result<bool> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let r = sqlx::query(
         "UPDATE apps SET probe_opt_out = ?, updated_at = ? WHERE id = ? AND probe_opt_out <> ?",
     )

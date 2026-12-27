@@ -336,7 +336,7 @@ pub async fn run<R: Resolve>(
         // slug check) and then writes; if the running server commits in between, SQLite
         // can't upgrade it and fails at once with "database is locked" instead of waiting
         // out the busy timeout (seen in production, 0.3.2, with probes writing).
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = crate::db::begin_write(pool).await?;
         let written = match reverify {
             Some(m) => apps::reverify(&mut tx, m.id, now())
                 .await

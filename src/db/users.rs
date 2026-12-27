@@ -119,7 +119,7 @@ pub async fn toggle_like(
     app_id: i64,
     now: i64,
 ) -> sqlx::Result<bool> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let removed = sqlx::query("DELETE FROM likes WHERE user_id = ? AND app_id = ?")
         .bind(user_id)
         .bind(app_id)
@@ -235,7 +235,7 @@ pub async fn verifying_count(pool: &SqlitePool, user_id: i64) -> sqlx::Result<i6
 /// submissions becomes NULL (the listings stay); apps they own are released. One audit
 /// row records it (the login is kept in `detail` so the entry stays readable).
 pub async fn delete_account(pool: &SqlitePool, user_id: i64, now: i64) -> sqlx::Result<()> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let login: Option<String> = sqlx::query_scalar("SELECT github_login FROM users WHERE id = ?")
         .bind(user_id)
         .fetch_optional(&mut *tx)

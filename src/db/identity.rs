@@ -45,7 +45,7 @@ pub fn mssp_fingerprint(raw: &BTreeMap<String, Vec<String>>) -> [u8; 32] {
 /// and merges those that now match, keeping the earliest row (its data as first seen) with
 /// the latest `last_seen`. Returns rows deleted. Does nothing once every row is version 2.
 pub async fn rekey_mssp(pool: &SqlitePool) -> sqlx::Result<usize> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let rows: Vec<(i64, i64, String, i64, i64)> = sqlx::query_as(
         "SELECT id, app_id, data, first_seen, last_seen FROM mssp_snapshots
          WHERE fp_version < ? ORDER BY app_id, first_seen, id",

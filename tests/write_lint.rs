@@ -144,6 +144,32 @@ fn configured_paths_are_used_only_by_the_cli() {
     );
 }
 
+/// Every transaction in `src/` starts with `db::begin_write` (`BEGIN IMMEDIATE`): a deferred
+/// `.begin()` that reads and then writes fails at once if another connection committed in
+/// between (`SQLITE_BUSY_SNAPSHOT`), which made submissions fail while the scheduler wrote.
+#[test]
+fn transactions_take_the_write_lock_up_front() {
+    let mut rs = Vec::new();
+    files(Path::new("src"), "rs", &mut rs);
+    let mut bad = Vec::new();
+    for f in rs {
+        let r = rel(&f);
+        let text = std::fs::read_to_string(&f).unwrap();
+        for (n, line) in text.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            if code.contains(".begin()") || (r != "src/db/mod.rs" && code.contains(".begin_with("))
+            {
+                bad.push(format!("{r}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "use crate::db::begin_write instead:\n{}",
+        bad.join("\n")
+    );
+}
+
 fn starts_fn(line: &str) -> bool {
     let t = line.trim_start();
     let t = t

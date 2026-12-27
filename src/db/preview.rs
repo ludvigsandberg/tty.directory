@@ -161,7 +161,7 @@ pub async fn record_capture(
     now: i64,
     result: &Capture,
 ) -> sqlx::Result<()> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query("UPDATE apps SET capture_tried_at = ? WHERE id = ?")
         .bind(now)
         .bind(app_id)
@@ -206,7 +206,7 @@ pub async fn set_capture_opt_out(
     opt_out: bool,
     now: i64,
 ) -> sqlx::Result<bool> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let r = sqlx::query(
         "UPDATE apps SET capture_opt_out = ?, updated_at = ? WHERE id = ? AND capture_opt_out <> ?",
     )
@@ -255,7 +255,7 @@ pub async fn set_hidden(
     hidden: bool,
     now: i64,
 ) -> sqlx::Result<bool> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     let r = sqlx::query("UPDATE apps SET preview_hidden = ? WHERE id = ? AND preview_hidden <> ?")
         .bind(hidden)
         .bind(app.id)

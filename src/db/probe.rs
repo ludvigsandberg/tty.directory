@@ -81,7 +81,7 @@ pub async fn record(
     now: i64,
     o: &Outcome,
 ) -> sqlx::Result<Recorded> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
 
     sqlx::query("INSERT INTO checks (app_id, checked_at, ok, latency_ms, error_kind) VALUES (?, ?, ?, ?, ?)")
         .bind(app_id)
@@ -198,7 +198,7 @@ pub async fn record(
 /// in range), appends a `player_samples` row; records the snapshot and boot time (D48).
 /// MSSP data never touches `apps` (D18).
 pub async fn record_meta(pool: &SqlitePool, app_id: i64, now: i64, m: &Meta) -> sqlx::Result<()> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query(
         "INSERT INTO app_meta (app_id, players, reported_name, reported_uptime, codebase, genre, website, raw_json, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -307,7 +307,7 @@ pub async fn rebuild_day(pool: &SqlitePool, start: i64, now: i64) -> sqlx::Resul
     if !day_is_complete(start, now) {
         return Ok(false);
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     for sql in [DAILY_UPTIME_SQL, PLAYERS_DAILY_SQL, DIRECTORY_PLAYERS_SQL] {
         sqlx::query(sql)
             .bind(ymd(start))
